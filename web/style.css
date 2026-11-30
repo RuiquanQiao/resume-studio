@@ -1587,8 +1587,14 @@ mark.w-add { background: color-mix(in srgb, var(--ok) 30%, transparent); }
 .dbv-fval .dbv-fin { width: 100%; }
 .dbv-check { display: flex; align-items: center; gap: 8px; padding: 4px 4px; border-radius: var(--r-sm); cursor: pointer; }
 .dbv-check:hover { background: var(--hover); }
+/* an open inline list takes a line of its own under its row: in the row itself it made the row tall and pushed
+   the row's other controls (升序/降序, ×) to its middle and past the panel's edge (user, 2026-11-30) */
+.dbv-pop .row { flex-wrap: wrap; }
+.dbv-pop .row > .dbv-pick { display: contents; }
+.dbv-pop .row > .dbv-pick > .dbv-inlist { order: 99; flex: 1 0 100%; margin-top: 0; }
+.dbv-sortpanel { width: 340px; max-width: calc(100vw - 32px); }
 .dbv-sortrow { margin-bottom: 6px; }
-.dbv-sortrow select:first-child { flex: 1; }
+.dbv-sortrow .dbv-sortkey { flex: 1; min-width: 0; }
 .dbv-p { margin: 2px 4px 8px; font-size: var(--fs-meta); }
 .dbv-proplist { display: flex; flex-direction: column; }
 .dbv-proprow { display: flex; align-items: center; gap: 6px; padding: 2px 2px; border-radius: var(--r-sm); font-size: var(--fs-body); }
@@ -1700,6 +1706,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .dbv-card { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel);
   box-shadow: var(--shadow-sm); font-size: var(--fs-meta); cursor: pointer; min-width: 0; }
 .dbv-card:hover { background: var(--hover); }
+/* the row a right-click menu is open for keeps its hover colour, so it is clear which row the menu acts on */
+.htable tbody tr.dbv-ctx, .htable.dbv tbody tr.dbv-ctx > .frz, .dbv-card.dbv-ctx, .dbv-grow.dbv-ctx { background: var(--hover); }
 .dbv-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dbv-card.dragging { opacity: .45; }
 .dbv-cardtitle { font-weight: 600; font-size: var(--fs-body); overflow-wrap: anywhere; }

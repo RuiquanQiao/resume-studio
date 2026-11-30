@@ -558,7 +558,7 @@ def test_chat_streams_markdown_tools_and_resumes(page, server, fake_claude):
     page.wait_for_function("() => document.querySelectorAll('.msg-ai').length === 2", timeout=10000)
     second = calls(fake_claude)[1]["argv"]
     assert "--resume" in second
-    assert "Claude 知道你正在看" in page.inner_text("#chat-context")
+    assert "Claude 已获知当前页面" in page.inner_text("#chat-context")
 
 
 def test_chat_rows_show_what_claude_code_shows_and_stay_open(page, server, fake_claude):
@@ -1864,6 +1864,61 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         pg.wait_for_selector("#company-scan:not([aria-busy])")
     finally:
         gate.set()
+
+
+def test_a_table_row_has_a_right_click_menu_and_sorts_stay_in_line(page, server):
+    """User, 2026-11-30: deleting a row of 投递进度 took opening it first, and with two sorts set the second one's
+    升序/降序 and × sat halfway down its open list and past the panel's edge."""
+    pg = page
+    hunt = server.inst.hunt
+    c = hunt.add_company({"name": "星河科技"})
+    a1 = hunt.add_application(c["id"], {"role": "服务端研发工程师", "url": "https://careers.xinghe.example/1"})
+    hunt.add_application(c["id"], {"role": "算法工程师"})
+    pg.keyboard.press("Control+3")
+    pg.wait_for_selector(f".dbv-view[data-table=apps] tbody tr[data-id='{a1['id']}']")
+    row = f".dbv-view[data-table=apps] tbody tr[data-id='{a1['id']}']"
+    # the menu: open, the role's page, its link, delete; the row stays marked while it is open, and the whole menu
+    # is on screen even from a row at the window's foot
+    pg.set_viewport_size({"width": 1440, "height": 520})
+    pg.click(row + " td:nth-child(3)", button="right", position={"x": 20, "y": 20})
+    menu = ".float .menu-item"
+    pg.wait_for_selector(menu + ":has-text('打开岗位页面')")
+    labels = [x.strip() for x in pg.locator(menu).all_inner_texts()]
+    assert labels == ["打开", "打开岗位页面", "复制链接", "删除此投递"], labels
+    assert pg.evaluate(f"() => document.querySelector(\"{row}\").classList.contains('dbv-ctx')")
+    assert pg.evaluate("() => { const p = document.querySelector('.float'); return p.scrollHeight <= p.clientHeight && p.getBoundingClientRect().bottom <= innerHeight; }")
+    pg.wait_for_timeout(250)                                             # past the fade-in
+    pg.screenshot(path=str(ART / "hunt-row-menu-light.png"))
+    pg.keyboard.press("Escape")
+    assert not pg.evaluate(f"() => document.querySelector(\"{row}\").classList.contains('dbv-ctx')")
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    pg.click(row + " td:first-child", button="right")
+    pg.click(menu + ":has-text('删除此投递')")
+    pg.click(".modal .btn.danger, .modal .btn.danger-soft")
+    wait_until(lambda: all(x["id"] != a1["id"] for x in hunt.applications()), msg="deleted from the menu")
+    pg.wait_for_selector(row, state="detached")
+    # two sorts, the second's list open: each row's direction and × stay on the line of its property
+    pg.evaluate("() => { DBV.tables.apps.views[0].sorts = [{key: 'events', dir: 'desc'}, {key: 'role', dir: 'asc'}]; paintHunt(); }")
+    pg.click("#dbv-apps-sort")
+    pg.locator(".float .select.dbv-sortkey").nth(1).click()
+    pg.wait_for_selector(".float.dbv-sortpanel .dbv-inlist:not([hidden])")
+    geo = pg.evaluate("""() => { const p = document.querySelector('.float.dbv-sortpanel').getBoundingClientRect();
+      return [...document.querySelectorAll('.dbv-sortrow')].map((r) => {
+        const k = r.querySelector('.dbv-sortkey').getBoundingClientRect(), s = r.querySelector('.seg').getBoundingClientRect(),
+              x = r.querySelector('.btn.icon').getBoundingClientRect();
+        return {mid: [k.top + k.height / 2, s.top + s.height / 2, x.top + x.height / 2], segLeft: s.left, right: x.right, panel: p.right}; }); }""")
+    for g in geo:
+        assert max(g["mid"]) - min(g["mid"]) < 2 and g["right"] <= g["panel"], geo
+    assert abs(geo[0]["segLeft"] - geo[1]["segLeft"]) < 1, geo            # the rows line up
+    pg.screenshot(path=str(ART / "hunt-sorts-open-light.png"))
+    pg.keyboard.press("Escape")
+    # default views saved in English before the interface was Chinese show in Chinese; a name the user gave stays
+    pg.evaluate("""() => { const vs = DBV.tables.apps.views; ['Active', 'All', 'Board'].forEach((n, i) => { vs[i].name = n; delete vs[i].src; });
+      vs.push({id: 'v9', name: 'My picks', columns: [], filters: [], sorts: [], group: '', folded: [], layout: 'table'}); paintHunt(); }""")
+    tabs = [x.strip() for x in pg.locator(".dbv-view[data-table=apps] .dbv-tab").all_inner_texts()]
+    assert tabs[:3] == ["进行中", "全部", "看板"] and "My picks" in tabs, tabs
+    # a filter's values are listed with 、 in Chinese
+    assert "待投递、已投递" in pg.inner_text(".dbv-view[data-table=apps] .dbv-chip[data-key=status]")
 
 
 def test_a_link_the_scan_found_is_added_without_the_ai(page, server):
@@ -3419,7 +3474,7 @@ def test_autofill_sites_are_the_users_to_pick(page_all, server):
         pg.click(".menu-item >> text=从列表中移除")
         pg.click(".modal .btn.danger-soft")
         wait_until(lambda: sid not in [s["id"] for s in server.req("GET", "/api/autofill")[1]["sites"]], msg=f"{sid} removed")
-    pg.wait_for_selector("#fillspace >> text=你在哪些网站上有个人资料？")
+    pg.wait_for_selector("#fillspace >> text=已在哪些网站建立个人资料？")
     pg.screenshot(path=str(ART / "autofill-no-sites-light.png"))
     assert "LinkedIn" not in pg.inner_text("#chat .chat-welcome")   # no site to name
     assert pg.locator("#fillspace .btn.primary").count() == 0                 # the known sites lead, "another" doesn't outshine them

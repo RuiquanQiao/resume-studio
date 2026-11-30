@@ -65,6 +65,14 @@ function dbvTable(table, defaults) {
   return DBV.tables[table];
 }
 const dbvView = (tb) => tb.views.find((v) => v.id === tb.active) || tb.views[0];
+// a default view keeps the name it was saved with, in the language of that day ("Active", "All"… in a table made
+// before the interface was Chinese: user's screenshot, 2026-11-30). While that name is still the default's own
+// (`src`, its English), it shows in today's language; a name the user gave is shown as typed.
+function dbvName(o, v) {
+  const d = (o.defaults || []).find((x) => x.id === v.id);
+  // v.src: saved with a default view and dropped when it is renamed, so a later change of language follows too
+  return d && d.src && (v.src === d.src || v.name === d.src || v.name === d.name) ? d.name : v.name;
+}
 
 function dbvSave(table, repaint) {
   clearTimeout(DBV.timers[table]);
@@ -298,7 +306,7 @@ function dbvTabs(o, tb, repaint) {
       onclick: (e) => {
         if (!on) { tb.active = v.id; dbvSave(o.table, repaint); return; }
         dbvViewMenu(e.currentTarget, o, tb, v, repaint);
-      } }, icon(LAYOUT_ICONS[v.layout] || "table"), h("span", null, v.name), on && icon("chev"));
+      } }, icon(LAYOUT_ICONS[v.layout] || "table"), h("span", null, dbvName(o, v)), on && icon("chev"));
   });
   const add = h("button", { type: "button", class: "btn icon sm ghost dbv-addview", title: t("Add a view"), "aria-label": t("Add a view"),
     onclick: (e) => openMenu(e.currentTarget, dbvLayouts(o).map((l) => ({ label: t(LAYOUT_NAMES[l]), icon: LAYOUT_ICONS[l],
@@ -319,8 +327,8 @@ function dbvAddView(o, tb, layout, repaint) {
 function dbvViewMenu(anchor, o, tb, v, repaint) {
   openMenu(anchor, [
     { label: t("Rename"), icon: "pen", onClick: async () => {
-      const f = await formModal({ title: t("Rename the view"), ok: t("Save"), fields: [{ key: "name", label: t("Name"), value: v.name, required: true }] });
-      if (f) { v.name = f.name; dbvSave(o.table, repaint); }
+      const f = await formModal({ title: t("Rename the view"), ok: t("Save"), fields: [{ key: "name", label: t("Name"), value: dbvName(o, v), required: true }] });
+      if (f) { v.name = f.name; delete v.src; dbvSave(o.table, repaint); }
     } },
     ...dbvLayouts(o).filter((l) => l !== v.layout).map((l) => ({ label: t(LAYOUT_AS[l]), icon: LAYOUT_ICONS[l], onClick: () => {
       v.layout = l;
@@ -329,7 +337,7 @@ function dbvViewMenu(anchor, o, tb, v, repaint) {
     } })),
     { label: t("Duplicate"), icon: "copy", onClick: () => {
       const c = JSON.parse(JSON.stringify(v));
-      c.id = dbvNewId(tb); c.name = t("{name} copy", { name: v.name });
+      c.id = dbvNewId(tb); c.name = t("{name} copy", { name: dbvName(o, v) }); delete c.src;
       tb.views.splice(tb.views.indexOf(v) + 1, 0, c);
       tb.active = c.id;
       dbvSave(o.table, repaint);
@@ -337,7 +345,7 @@ function dbvViewMenu(anchor, o, tb, v, repaint) {
     "sep",
     // its filters, sorts and columns go with it: asked first, like every other delete
     { label: t("Delete this view"), icon: "trash", danger: true, disabled: tb.views.length < 2, onClick: async () => {
-      if (!(await modal({ title: t("Delete the view “{name}”?", { name: v.name }), message: t("Its filters, sorting and columns go with it. The rows themselves are untouched."),
+      if (!(await modal({ title: t("Delete the view “{name}”?", { name: dbvName(o, v) }), message: t("Its filters, sorting and columns go with it. The rows themselves are untouched."),
         ok: t("Delete view"), danger: true }))) return;
       tb.views = tb.views.filter((x) => x !== v);
       tb.active = tb.views[0].id;
@@ -373,7 +381,7 @@ function dbvFilterChips(o, view, repaint) {
     if (!["empty", "not_empty"].includes(f.op)) {
       if (p.type === "select") {
         const labels = (Array.isArray(f.value) ? f.value : [f.value]).map((v) => ((p.options() || []).find((x) => x.value === v) || {}).label).filter(Boolean);
-        what += labels.length ? " " + labels.join(", ") : "";
+        what += labels.length ? " " + labels.join(/^(zh|ja)/.test(document.documentElement.lang || "") ? "、" : ", ") : "";   // 、 in Chinese and Japanese
       } else if (f.value) what += " " + f.value;
     }
     return h("button", { type: "button", class: "dbv-chip", "data-key": f.key, onclick: (e) => dbvFilterPanel(e.currentTarget, o, view, f, repaint) },
@@ -1150,8 +1158,32 @@ function dbView(o) {
     : view.layout === "map" && o.located ? dbvMapEl(o, rows, o.repaint)
     : view.layout === "board" ? dbvBoardEl(o, view, cols, rows, o.repaint) : dbvTableEl(o, view, cols, rows, o.repaint);
   if (DBV.refit) { DBV.refit = false; requestAnimationFrame(() => dbvRefit()); }   // drawn before its pane existed: fit it now
-  return h("div", { class: "dbv-view", "data-table": o.table, "data-layout": view.layout },
+  const el = h("div", { class: "dbv-view", "data-table": o.table, "data-layout": view.layout },
     h("div", { class: "dbv-bar" }, dbvTabs(o, tb, o.repaint), h("span", { class: "spacer" }), dbvTools(o, tb, view, cols, o.repaint)),
     dbvFilterChips(o, view, o.repaint),
     body);
+  el.addEventListener("contextmenu", (e) => dbvRowMenu(e, o));
+  return el;
+}
+
+// a row's right-click menu, as in every table app (user, 2026-11-30: deleting a row took opening it first). Open is
+// always there; o.rowMenu(row) adds the table's own (open its link, delete…). A text field keeps the text menu.
+function dbvRowMenu(e, o) {
+  if (e.target.closest("input, textarea, .dbv-grouphead, thead")) return;
+  const at = e.target.closest("[data-id]");
+  if (!at) return;
+  const row = o.rows.find((r) => String(o.rowId(r)) === at.dataset.id);
+  if (!row) return;
+  e.preventDefault();
+  e.stopPropagation();   // the window's text menu (ui.js) would open over this one
+  const sel = String(getSelection() || "");
+  const items = [
+    { label: t("Open"), icon: "chevRight", onClick: () => o.open(row) },
+    ...(o.rowMenu ? o.rowMenu(row) : []),
+    sel && "sep",
+    sel && { label: t("Copy"), icon: "copy", hint: "Ctrl+C", keepFocus: true, onClick: () => document.execCommand("copy") },
+  ].filter(Boolean);
+  while (items.length && items[items.length - 1] === "sep") items.pop();
+  at.classList.add("dbv-ctx");
+  openMenu(pointAnchor(e.clientX, e.clientY), items, { minWidth: 200, onClose: () => at.classList.remove("dbv-ctx") });
 }

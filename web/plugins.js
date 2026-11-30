@@ -358,6 +358,13 @@ function pluginTable(tab) {
       h("span", { class: "spacer" }), search),
     dbView({ table: tab.id, props: pluginProps(p, c), rows: shown, rowId: (r) => r.id,
       open: (r) => openPluginRecord(p.id, c.id, r.id), repaint: paintPluginspace, dated: pluginDated(c),
+      rowMenu: (r) => ["sep", { label: t("Delete"), icon: "trash", danger: true, onClick: async () => {
+        if (!(await modal({ title: t("Delete “{name}”?", { name: r[titleProp(c).key] || t("Untitled") }), message: t("This record is removed from {name}.", { name: L(p.manifest.name) }), ok: t("Delete"), danger: true }))) return;
+        try { await api("DELETE", `/api/plugins/${p.id}/records/${c.id}/${r.id}`); }
+        catch (e) { toast(e.message); return; }
+        PL.records[p.id][c.id] = pluginRows(p.id, c.id).filter((x) => x.id !== r.id);
+        paintPluginspace();
+      } }],
       defaults: (c.views || [{ id: "v1", name: { en: "All" } }]).map((v) => ({ id: v.id, name: L(v.name), layout: v.layout || "table", group: v.group || "" })),
       empty: h("div", { class: "plugin-empty" },
         h("p", null, t("No {items} yet. Add one here, or ask the AI on the left to find them for you.", { items: L(c.name) }))) }),

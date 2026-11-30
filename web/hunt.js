@@ -430,13 +430,13 @@ function appProps() {
 }
 
 const APP_VIEWS = () => [
-  { id: "v1", name: t("Active"), filters: [{ key: "status", op: "is", value: OPEN_STATES }] },
-  { id: "v2", name: t("All") },
-  { id: "v3", name: t("Board"), layout: "board", group: "status" },
-  { id: "v4", name: t("Calendar"), layout: "calendar" },
-  { id: "v5", name: t("Gantt"), layout: "gantt" },
-  { id: "v6", name: t("Map"), layout: "map" },
-];
+  { id: "v1", src: "Active", filters: [{ key: "status", op: "is", value: OPEN_STATES }] },
+  { id: "v2", src: "All" },
+  { id: "v3", src: "Board", layout: "board", group: "status" },
+  { id: "v4", src: "Calendar", layout: "calendar" },
+  { id: "v5", src: "Gantt", layout: "gantt" },
+  { id: "v6", src: "Map", layout: "map" },
+].map((v) => ({ ...v, name: t(v.src) }));
 
 // ---- where a role is: cities, hybrid, remote with the region it is open to (docs/JOB_HUNT.md, 2026-10-21) ----
 const PLACE_KINDS = { onsite: "On site", hybrid: "Hybrid", remote: "Remote" };
@@ -773,11 +773,23 @@ function appsTable() {
       h("button", { class: "btn sm", id: "hunt-ics", title: t("Every interview, test and deadline as an .ics file, opened in your calendar app (Outlook…)"),
         disabled: !d.applications.some((a) => (a.schedule || []).some((e) => e.at)), onclick: () => exportIcs({}) }, icon("calendar"), t("Add to my calendar"))),
     dbView({ table: "apps", props: appProps(), rows: shown, rowId: (a) => a.id, open: (a) => openHunt("app", a.id), defaults: APP_VIEWS(), repaint: paintHunt,
+      rowMenu: appRowMenu,
       dated: appDated, located: appLocated, pin: pinPlace, sub: (a) => (huntCompany(a.company) || {}).name || "",
       empty: !d.applications.length
         ? h("div", null, h("div", { class: "t" }, t("No applications yet")),
           h("p", null, t("Add one here, or a company with the roles you apply for on its own site (网申).")))
         : t("Nothing matches") }),
+  ];
+}
+
+// a row's right-click menu in the applications table (dbview.js dbvRowMenu adds Open): short, as in Notion, so
+// Delete is always in sight; the status is changed in its own cell
+function appRowMenu(a) {
+  return [
+    a.url && { label: t("Open the role's page"), icon: "external", onClick: () => openInBrowser(a.url) },
+    a.url && { label: t("Copy link"), icon: "link", onClick: () => copyText(a.url) },
+    "sep",
+    { label: t("Delete this application"), icon: "trash", danger: true, onClick: () => deleteApp(a) },
   ];
 }
 
@@ -1772,7 +1784,13 @@ function companiesTable() {
     d.companies.length > 0 && reportBar(),
     languagesBar(d.companies),
     dbView({ table: "companies", props: companyProps(), rows: shown, rowId: (c) => c.id, open: (c) => openHunt("company", c.id),
-      defaults: [{ id: "v1", name: t("All companies") }, { id: "v2", name: t("Map"), layout: "map" }], repaint: paintHunt,
+      rowMenu: (c) => [
+        c.site && { label: t("Open its site"), icon: "external", onClick: () => openInBrowser(c.site) },
+        c.site && { label: t("Open it in Resume Studio's browser"), icon: "globe", onClick: () => openOnSite(c.site) },
+        "sep",
+        { label: t("Delete this company"), icon: "trash", danger: true,
+          onClick: () => deleteCompany(c, d.applications.filter((a) => a.company === c.id).length) }],
+      defaults: [{ id: "v1", src: "All companies", name: t("All companies") }, { id: "v2", src: "Map", name: t("Map"), layout: "map" }], repaint: paintHunt,
       located: companyLocated, pin: pinPlace, sub: (c) => c.industry || "",
       empty: !d.companies.length
         ? h("div", null, h("div", { class: "t" }, t("No companies yet")), h("p", null, t("Add the companies you're applying to; the AI can tell you about each one.")))
@@ -1878,7 +1896,7 @@ function platformsTable() {
     tableTools(h("button", { class: "btn sm" + (sites.length ? " primary" : ""), id: "hunt-new-platform", onclick: () => siteDialog(null) }, icon("plus"), t("Add a platform")),
       addCompanySitePick(Object.values(companies))),
     sites.length ? dbView({ table: "platforms", props, rows: sites.filter((s) => matches(s.name, s.home)), rowId: (s) => s.id,
-      open: (s) => openHunt("platform", s.id, { tab: "platforms" }), defaults: [{ id: "v1", name: t("All sites"), group: "kind", by_type: true }], repaint: paintHunt, empty: t("Nothing matches") }) : noSitesCard(),
+      open: (s) => openHunt("platform", s.id, { tab: "platforms" }), defaults: [{ id: "v1", src: "All sites", name: t("All sites"), group: "kind", by_type: true }], repaint: paintHunt, empty: t("Nothing matches") }) : noSitesCard(),
   ];
 }
 
