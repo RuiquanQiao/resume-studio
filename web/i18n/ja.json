@@ -2584,5 +2584,7 @@
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}：会社と異なるドメインの {sites} の運営者が記載されていません",
  "{url} isn't one of {company}'s careers sites: {sites}": "{url} は {company} の採用サイトではありません：{sites}",
  "The last read of {site} didn't finish. Read it again below.": "前回の {site} の読み取りは完了しませんでした。下で再度読み取ってください。",
- "The change stopped because the browser tab was handed to the user.": "ブラウザのタブがユーザーに引き渡されたため、この変更は停止されました。"
+ "The change stopped because the browser tab was handed to the user.": "ブラウザのタブがユーザーに引き渡されたため、この変更は停止されました。",
+ "Not on {site}'s profile": "{site} のプロフィールにない項目",
+ "{site}'s online resume has no section for these entries of your resume, so they are not in the copy and are never pushed. If {site} does have such a section, have the AI record the route anew.": "{site} のオンライン履歴書には、以下の経歴に対応する欄がないため、コピーには含まれず、反映もされません。{site} に該当する欄がある場合は、AI にルートを記録し直させてください。"
 }

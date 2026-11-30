@@ -1374,6 +1374,10 @@ button.fg-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-h
 .fi-hint { font-size: var(--fs-meta); white-space: nowrap; }
 .fi-ref-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fact-title); align-self: center; }
 .fill-add { align-self: flex-start; }
+.fsk-note { margin: 0 2px 2px; font-size: var(--fs-body); line-height: 1.55; max-width: 72ch; }
+.fsk-row { gap: 10px; align-items: baseline; min-width: 0; }
+.fsk-sec { flex: none; font-weight: 600; color: var(--text); }
+.fsk-names { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ff-line { height: 32px; }
 .ff.changed .ff-to { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); background: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); }
 .ff.conflict .ff-to { border-color: var(--warn); }

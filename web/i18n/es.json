@@ -2788,5 +2788,7 @@
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}: no se indica quién gestiona {sites}, bajo otro dominio que el de la empresa",
  "{url} isn't one of {company}'s careers sites: {sites}": "{url} no es un sitio de empleo de {company}: {sites}",
  "The last read of {site} didn't finish. Read it again below.": "La última lectura de {site} no se completó. Vuelva a leerlo a continuación.",
- "The change stopped because the browser tab was handed to the user.": "El cambio se detuvo porque la pestaña del navegador se cedió al usuario."
+ "The change stopped because the browser tab was handed to the user.": "El cambio se detuvo porque la pestaña del navegador se cedió al usuario.",
+ "Not on {site}'s profile": "No está en el perfil de {site}",
+ "{site}'s online resume has no section for these entries of your resume, so they are not in the copy and are never pushed. If {site} does have such a section, have the AI record the route anew.": "El currículum en línea de {site} no tiene una sección para estas entradas de su currículum, por lo que no están en la copia y nunca se envían. Si {site} sí tiene esa sección, pida a la IA que registre la ruta de nuevo."
 }

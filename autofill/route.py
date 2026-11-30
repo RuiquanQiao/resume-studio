@@ -126,9 +126,11 @@ def run(browser: Any, site: Site, route: dict, base: dict | None = None,
     scope = covers({"pages": pages})
     # a section that had entries and now reads as empty: a page that signed out, or a redesign; far less likely a
     # wiped profile
+    # (basics "had" something only with a value in it: an empty profile keeps {"headline": "", "about": ""}, and
+    # that read again is no failure; 拼多多, 2026-11-30)
     for sec in scope:
         if sec in ("basics", "skills"):
-            had = bool((base or {}).get(sec))
+            had = bool((base or {}).get(sec)) and (sec != "basics" or any((base or {})["basics"].values()))
             now = bool(cur.get(sec)) and (sec != "basics" or any(cur["basics"].values()))
         else:
             had = any(i.get("section") == sec for i in (base or {}).get("items") or [])

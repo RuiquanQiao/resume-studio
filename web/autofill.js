@@ -457,7 +457,28 @@ function copyArea(v) {
         h("button", { class: "btn sm", onclick: () => addItem(sec, m.fields) }, icon("plus"), t("Add to the copy"))))),
       ADD_ONE[sec] && h("button", { type: "button", class: "btn sm ghost fill-add", onclick: () => addItem(sec, {}) }, icon("plus"), t(ADD_ONE[sec]))));
   }
+  out.push(skippedGroup(v, ref.skipped || []));
   return h("div", { class: "fill-copy" }, out);
+}
+
+// the resume's entries the site has no section for (拼多多: projects and internships): one quiet row per resume
+// section, with what to do if the site does have one. Never a silent gap.
+function skippedGroup(v, skipped) {
+  if (!skipped.length) return null;
+  const site = fillSite();
+  const bySec = new Map();
+  for (const s of skipped) bySec.set(s.section, [...(bySec.get(s.section) || []), s.label || t("(untitled)")]);
+  // 、 between names in Chinese and Japanese (ListFormat's 和 runs into Latin names: "Agentic Coding和Programming")
+  const sep = /^(zh|ja)/.test(document.documentElement.lang || "") ? "、" : ", ";
+  return h("div", { class: "fill-group fill-skipped", id: "fill-skipped" },
+    h("div", { class: "fg-title" }, t("Not on {site}'s profile", { site: site.name })),
+    h("p", { class: "muted fsk-note" },
+      t("{site}'s online resume has no section for these entries of your resume, so they are not in the copy and are never pushed. If {site} does have such a section, have the AI record the route anew.", { site: site.name }),
+      " ", h("button", { type: "button", class: "linkish", disabled: !ui.chat.available, title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
+        t("Record the route anew"))),
+    [...bySec].map(([sec, labels]) => h("div", { class: "fi same fsk-row" },
+      h("span", { class: "fsk-sec" }, sec),
+      h("span", { class: "fsk-names" }, labels.join(sep)))));
 }
 
 async function addItem(section, fields) {

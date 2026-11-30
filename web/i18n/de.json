@@ -2788,5 +2788,7 @@
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}: Betreiber von {sites} nicht angegeben, unter einer anderen Domain als der des Unternehmens",
  "{url} isn't one of {company}'s careers sites: {sites}": "{url} ist keine Karriereseite von {company}: {sites}",
  "The last read of {site} didn't finish. Read it again below.": "Das letzte Lesen von {site} wurde nicht abgeschlossen. Lesen Sie die Website unten erneut.",
- "The change stopped because the browser tab was handed to the user.": "Die Änderung wurde angehalten, da der Browser-Tab an den Benutzer übergeben wurde."
+ "The change stopped because the browser tab was handed to the user.": "Die Änderung wurde angehalten, da der Browser-Tab an den Benutzer übergeben wurde.",
+ "Not on {site}'s profile": "Nicht im Profil bei {site}",
+ "{site}'s online resume has no section for these entries of your resume, so they are not in the copy and are never pushed. If {site} does have such a section, have the AI record the route anew.": "Der Online-Lebenslauf bei {site} hat für diese Einträge Ihres Lebenslaufs keinen Abschnitt; sie sind daher nicht in der Kopie und werden nie übertragen. Falls {site} einen solchen Abschnitt doch hat, lassen Sie die KI die Route neu aufzeichnen."
 }

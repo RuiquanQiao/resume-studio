@@ -2584,5 +2584,7 @@
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}: 회사와 다른 도메인인 {sites}의 운영 주체가 기재되지 않았습니다",
  "{url} isn't one of {company}'s careers sites: {sites}": "{url}은(는) {company}의 채용 사이트가 아닙니다: {sites}",
  "The last read of {site} didn't finish. Read it again below.": "{site}의 마지막 읽기가 완료되지 않았습니다. 아래에서 다시 읽으십시오.",
- "The change stopped because the browser tab was handed to the user.": "브라우저 탭이 사용자에게 넘겨져 이 변경이 중지되었습니다."
+ "The change stopped because the browser tab was handed to the user.": "브라우저 탭이 사용자에게 넘겨져 이 변경이 중지되었습니다.",
+ "Not on {site}'s profile": "{site} 프로필에 없는 항목",
+ "{site}'s online resume has no section for these entries of your resume, so they are not in the copy and are never pushed. If {site} does have such a section, have the AI record the route anew.": "{site} 온라인 이력서에는 아래 경력에 해당하는 항목이 없어 사본에 포함되지 않으며 반영되지도 않습니다. {site}에 해당 항목이 있다면 AI가 경로를 새로 기록하도록 하십시오."
 }

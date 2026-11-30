@@ -2584,5 +2584,7 @@
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}：{sites} 与公司官网不在同一域名，尚未说明其运营方",
  "{url} isn't one of {company}'s careers sites: {sites}": "{url} 不是 {company} 的招聘网站：{sites}",
  "The last read of {site} didn't finish. Read it again below.": "上次读取 {site} 未完成，请在下方重新读取。",
- "The change stopped because the browser tab was handed to the user.": "浏览器标签页已交由用户操作，此项修改已停止。"
+ "The change stopped because the browser tab was handed to the user.": "浏览器标签页已交由用户操作，此项修改已停止。",
+ "Not on {site}'s profile": "{site} 网申简历中无对应栏目",
+ "{site}'s online resume has no section for these entries of your resume, so they are not in the copy and are never pushed. If {site} does have such a section, have the AI record the route anew.": "{site} 的网申简历中无对应栏目，以下经历未纳入副本，也不会推送。如 {site} 实际设有此类栏目，请由 AI 重新记录路线。"
 }

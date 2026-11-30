@@ -164,6 +164,22 @@ def test_signed_out_by_address():
     assert PRESETS["boss"].signed_out("https://www.zhipin.com/web/user/?ka=header-login")
 
 
+def test_entries_a_site_has_no_section_for_reach_the_window(server):
+    """拼多多 (2026-11-30): its online resume was recorded with education and awards only, and the resume's projects
+    and internships disappeared from the suggestions without a word. They come back as the reference's "skipped"."""
+    st, r = server.req("POST", "/api/autofill/sites", {"name": "Careers", "home": "https://careers.example.com/resume"})
+    assert st == 200, r
+    sid = r.get("id") or r["site"]["id"]
+    now = {"url": "https://careers.example.com/resume", "basics": {"about": ""},
+           "items": [i for i in SITE_NOW["items"] if i["section"] == "education"], "skills": [],
+           "site": {"sections": ["education", "awards"], "basics": ["about"]}}
+    st, r = server.req("POST", f"/api/autofill/{sid}/current", now)
+    assert st == 200, r
+    ref = server.req("GET", f"/api/autofill/{sid}")[1]["reference"]
+    assert ref["skipped"] and all(s["label"] and s["section"] for s in ref["skipped"]), ref["skipped"]
+    assert any(s["key"] == "EXP-002" for s in ref["skipped"])    # QuizLoom, a project: said, not dropped
+
+
 # ---- the routes Claude and the window use ---------------------------------------------------
 def test_routes_from_a_read_to_edits_to_report(server, data_file):
     st, r = server.req("GET", "/api/autofill")
