@@ -1980,7 +1980,7 @@
  "New this week": "本周新增",
  "No open role at the companies you follow is in your tracks yet. Scan them, or widen a track's words.": "你关注的公司中暂无符合赛道的在招岗位。请先扫描这些公司，或放宽赛道的关键词。",
  "No tracks were saved. Its chat says why.": "未保存任何赛道，原因见相应对话。",
- "None of its roles is in your tracks. Change your tracks, or show all.": "该公司的岗位均不在你的赛道内。请调整赛道，或显示全部。",
+ "None of its roles is in your tracks. Change your tracks, or show all.": "该公司的岗位均不在已设置的赛道内。请调整赛道，或显示全部。",
  "One track per kind of role you go for. A role is picked for you when its title has one of a track's words; separate words with commas, and join two with + when a title needs both. Two or three letters (AI, ML) count only as a whole word.": "每类岗位对应一条赛道。岗位标题包含某赛道的任一关键词时，即会匹配到该赛道；关键词之间用逗号分隔，需同时出现的两个词用 + 连接。两三个字母的词（AI、ML）仅按完整单词匹配。",
  "Only roles in your tracks": "仅显示赛道内的岗位",
  "Open roles from every company you follow whose titles fall in one of your tracks, newest first. Nothing here uses the AI: it is your tracks' words against each title.": "你关注的所有公司中、标题属于任一赛道的在招岗位，按发布时间由新到旧排列。此处不使用 AI：仅用赛道关键词逐一比对标题。",

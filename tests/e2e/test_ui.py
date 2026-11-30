@@ -3585,6 +3585,25 @@ def test_an_ai_button_checks_its_work_when_the_chat_ends(page_all):
     assert not out["warn"] and out["say"] == "测试大学 的招聘网址现已全部支持自动扫描" and out["again"] is None, out
 
 
+def test_a_chat_the_user_stopped_is_never_sent_back_by_itself(page_all):
+    """User, 2026-11-30: pressing Stop on a button's chat was answered with "尚未完成，Claude 继续处理" and the
+    same prompt sent again. The server's chat.done says cancelled (error is null then), and a stopped chat's
+    work is over: no check, nothing sent, the button stops spinning."""
+    pg = page_all
+    c = {"id": "C92", "name": "测试学院", "postings": {"needs": "claude", "unrouted": ["https://join.test.example/x"]}}
+    pg.evaluate("""() => { const real = api;
+      api = async (m, p, b) => p.endsWith('/learn-tried') ? {} : p.includes('check-chat') ? {messages: []} : real(m, p, b);
+      toast('-'); }""")   # AI_CHECK reads the last toast
+    out = pg.evaluate(AI_CHECK, {"run": "askLearn([{id: 'C92', name: '测试学院', unrouted: ['https://join.test.example/x']}])",
+                                 "data": {"companies": [c], "applications": []}, "finish": False})
+    assert len(out["sent"]) == 1 and pg.evaluate("AI_WORK.has('learn:C92')"), out
+    pg.evaluate("""async () => { try { await onChatEvent('chat.done', {chat: 'check-chat', ok: false, error: null, cancelled: true}); } catch (e) {} }""")
+    pg.wait_for_timeout(300)
+    assert pg.evaluate("window.sent.length") == 1, pg.evaluate("window.sent")
+    assert not pg.evaluate("AI_WORK.has('learn:C92')")
+    assert "尚未完成" not in (pg.evaluate("(document.querySelector('#toast span') || {}).textContent") or "")
+
+
 def test_every_hunt_ai_button_checks_its_own_result(page_all):
     pg = page_all
     url = "https://jobs.example.com/p/7"
@@ -3938,6 +3957,48 @@ def test_tracks_are_set_in_a_dialog_and_pick_roles_from_every_company(page, serv
     assert pg.locator(".picked-row .pr-title").all_inner_texts() == ["AI 产品经理"]
     assert "星河科技" in pg.inner_text(".picked-tools ~ .note-bar.warn")    # read in part: roles may be missing
     posts.settings(tracks=[])
+
+
+def test_role_search_finds_every_word_a_row_shows(page, server):
+    """User, 2026-11-30: typing "校招" in a company's role search found nothing (it read only title, place and kind)
+    and then said "none of its roles is in your tracks". Every word a row shows is searched, on the company's page
+    and in Matching roles, and a search that finds nothing says so, not that the tracks hide them."""
+    pg = page
+    hunt = server.inst.hunt
+    posts = hunt.scanner.postings
+    c = hunt.add_company({"name": "检索测试公司", "site": "https://careers.search.example/campus"})
+    posts.merge(c["id"], [
+        {"title": "研发工程师 甲", "url": "https://careers.search.example/job/1", "batch": "campus", "posted": "2026-08-31"},
+        {"title": "研发工程师 乙", "url": "https://careers.search.example/job/2", "batch": "social", "posted": "2026-11-28"},
+    ], how="route")
+    posts.settings(tracks=[{"id": "T1", "name": "研发赛道", "keywords": ["研发"]}])
+    pg.evaluate("() => { localStorage.removeItem('fold:company-postings'); H.pq = ''; H.pq2 = ''; H.pall = false; }")
+    pg.keyboard.press("Control+3")
+    campus, posted = pg.evaluate("() => [t('Campus'), t('posted {date}', { date: '2026-08-31' })]")
+    titles = lambda sel: sorted(pg.locator(sel + " .pr-title").all_inner_texts())   # noqa: E731
+
+    pg.evaluate(f"() => openHunt('company', '{c['id']}')")
+    card = ".hunt-wrap.is-page .postings-card"
+    pg.wait_for_selector(card + " .post-row")
+    for q, want in ((campus, ["研发工程师 甲"]), (posted, ["研发工程师 甲"]), ("2026-11", ["研发工程师 乙"]), ("研发赛道", ["研发工程师 甲", "研发工程师 乙"])):
+        pg.fill("#posting-search", q)
+        assert titles(card) == sorted(want), q
+    pg.fill("#posting-search", "无此内容")
+    pg.wait_for_selector("#company-search-none")
+    assert pg.locator(card + " .post-row").count() == 0
+    none_tracks = pg.evaluate("() => t('None of its roles is in your tracks. Change your tracks, or show all.')")
+    assert none_tracks not in pg.inner_text(card)                    # the search hid them, not the tracks
+    pg.screenshot(path=str(ART / "hunt-role-search-none.png"), clip=pg.locator(card).bounding_box())
+    pg.fill("#posting-search", "")
+
+    pg.click(".hunt-tab[data-tab=picked]")
+    pg.wait_for_selector(".picked-row")
+    pg.fill("#picked-search", campus)
+    assert titles(".picked-list") == ["研发工程师 甲"]
+    pg.fill("#picked-search", "")
+    posts.settings(tracks=[])
+    pg.click(".hunt-tab[data-tab=companies]")
+    pg.wait_for_selector(".hunt-wrap:not(.is-page)")
 
 
 def test_want_to_apply_asks_the_ai_to_assess_the_role(page, server, fake_claude):

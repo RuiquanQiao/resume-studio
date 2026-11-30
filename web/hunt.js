@@ -1187,6 +1187,17 @@ function trackTags(p) {
   return ts.length ? h("span", { class: "trk-tags" }, ts.map((x) => h("span", { class: "trk-tag", "data-track": x }, trackName(by[x])))) : null;
 }
 
+// a role's search text: every word its row shows (title, company, place, kind, batch, tracks, "new", dates),
+// so whatever the user reads on a row finds it (user, 2026-11-30: "校招" found nothing)
+function postingMatches(p, q, extra = []) {
+  if (!q) return true;
+  const by = Object.fromEntries(huntTracks().map((tr) => [tr.id, tr]));
+  return [p.title, p.company_name, p.location, p.category, p.batch && t(BATCH_NAMES[p.batch] || p.batch), p.batch,
+    ...(p.tracks || []).filter((x) => by[x]).map((x) => trackName(by[x])),
+    p.posted && t("posted {date}", { date: p.posted }), p.deadline && t("closes {date}", { date: p.deadline }), ...extra]
+    .filter(Boolean).join(" ").toLowerCase().includes(q);
+}
+
 // the tracks, in the head of Today: what is set up, one click to change it
 function tracksButton() {
   const trs = huntTracks().filter((tr) => (tr.keywords || []).length);
@@ -1347,9 +1358,10 @@ function pickedPage() {
   const cur = trs.some((tr) => tr.id === H.ptrack) ? H.ptrack : "";
   const q = (H.pq2 || "").trim().toLowerCase();
   const fresh = H.pnew ? new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10) : "";
+  const byCo = Object.fromEntries(d.companies.map((c) => [c.id, c]));
   const shown = m.postings.filter((p) => (!cur || p.tracks.includes(cur)) && (!p.app || H.papplied)
     && (!fresh || (p.first_seen || "").slice(0, 10) >= fresh)
-    && (!q || [p.title, p.company_name, p.location, p.category].join(" ").toLowerCase().includes(q)));
+    && postingMatches(p, q, [byCo[p.company] && byCo[p.company].short_of && shortOfText(byCo[p.company])]));
   // best fit first: a role whose description was compared with its track's resume, by its score; the rest after,
   // newest first as before
   const byFit = H.psort === "fit" && m.ranked;
@@ -1359,7 +1371,6 @@ function pickedPage() {
   const seg = (id, label, n) => h("button", { type: "button", class: "trk-seg" + (cur === id ? " on" : ""), "aria-pressed": String(cur === id),
     onclick: () => { H.ptrack = id; H.plimit2 = 0; paintHunt(); } }, label, h("span", { class: "n" }, String(n)));
   const limit = H.plimit2 || 150;
-  const byCo = Object.fromEntries(d.companies.map((c) => [c.id, c]));
   const row = (p) => h("div", { class: "post-row picked-row", "data-id": p.id },
     byCo[p.company] ? companyLogo(byCo[p.company]) : null,
     h("div", { class: "pr-main" },
@@ -1452,7 +1463,9 @@ function postingsCard(v) {
   const fresh = new Set(sc.new || []);
   const q = (H.pq || "").trim().toLowerCase();
   const showAll = !!H.pall;
-  const shown = open.filter((p) => (showAll || inTracks(p)) && (!q || [p.title, p.location, p.category].join(" ").toLowerCase().includes(q)));
+  const shown = open.filter((p) => (showAll || inTracks(p)) && postingMatches(p, q, [fresh.has(p.id) && t("new")]));
+  // nothing shown because of the search, not the tracks: say that, never "none is in your tracks"
+  const searchHid = q && !shown.length && open.some((p) => showAll || inTracks(p));
   const hidden = open.length - open.filter(inTracks).length;
   const limit = H.plimit || 120;
   const busy = scanning(c.id) || sc.running;
@@ -1525,6 +1538,7 @@ function postingsCard(v) {
       showAll ? t("Only roles in your tracks") : t("Show all ({n} more)", { n: hidden }))),
     shown.length ? h("div", { class: "post-list" }, shown.slice(0, limit).map(row),
       shown.length > limit && h("button", { class: "btn sm ghost", onclick: () => { H.plimit = limit + 200; paintHunt(); } }, t("Show {n} more", { n: Math.min(200, shown.length - limit) })))
+      : searchHid ? h("p", { class: "muted card-p", id: "company-search-none" }, t("Nothing matches"))
       : open.length > 0 && h("p", { class: "muted card-p" }, t("None of its roles is in your tracks. Change your tracks, or show all."),
         " ", h("button", { class: "linkish", onclick: () => editTracks() }, t("Edit tracks"))),
     stale.length > 0 && h("details", { class: "post-closed", id: "company-stale" },
