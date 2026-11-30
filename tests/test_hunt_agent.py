@@ -1610,7 +1610,7 @@ def test_picked_roles_get_their_descriptions_read_and_ranked_by_their_tracks_res
     assert m["total"] == 3 and m["unread"] == 3 and m["ranked"] and all(p["fit"] is None for p in m["postings"])
     r = server.req("POST", "/api/hunt/matches/read")[1]
     assert r["started"] == 3
-    end = _t.time() + 10
+    end = _t.time() + 60   # returns once done; 10 s ran out on a loaded machine
     while hunt.descriptions.status() and _t.time() < end:
         _t.sleep(0.05)
     m = server.req("GET", "/api/hunt/matches")[1]
@@ -1653,7 +1653,7 @@ def test_a_scan_never_opens_role_pages_and_want_to_apply_reads_one_and_ranks_it(
     hunt.descriptions.pause = 0
     hunt.scanner.plan = lambda c: []          # the other company's scan reads nothing: no site
     hunt.scanner.start(["C2"])                # the user scans 万象科技 with the browser open
-    end = _t.time() + 10
+    end = _t.time() + 60   # returns once done; 10 s ran out on a loaded machine
     while (hunt.scanner.batch or hunt.descriptions.status()) and _t.time() < end:
         _t.sleep(0.05)
     _t.sleep(0.2)
@@ -1662,7 +1662,7 @@ def test_a_scan_never_opens_role_pages_and_want_to_apply_reads_one_and_ranks_it(
     # Want to apply reads that one role's page, and the picked list ranks it by that description
     r = server.req("POST", "/api/hunt/postings/P1/apply")[1]
     aid = r["application"]["id"]
-    end = _t.time() + 10
+    end = _t.time() + 60   # returns once done; 10 s ran out on a loaded machine
     while not server.req("GET", f"/api/hunt/apps/{aid}")[1]["application"]["jd"] and _t.time() < end:
         _t.sleep(0.05)
     assert opened == [base + "1"]
@@ -1700,7 +1700,8 @@ def test_a_scan_reads_and_scores_its_companys_matching_roles_and_a_score_follows
     hunt.scanner.plan = lambda c: []
 
     def settle():
-        end = _t.time() + 10
+        # returns as soon as the scan is done; 10 s ran out on a loaded machine (2026-11-30, a full run of 33 min)
+        end = _t.time() + 60
         while (hunt.scanner.batch or hunt.descriptions.status()) and _t.time() < end:
             _t.sleep(0.05)
     by = lambda: {p["title"]: p for p in server.req("GET", "/api/hunt/matches")[1]["postings"]}  # noqa: E731

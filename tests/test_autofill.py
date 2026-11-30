@@ -549,6 +549,9 @@ def test_a_browser_work_started_closes_itself_when_the_work_is_done(live, fake_s
         busy["on"] = True
         assert not b.close_if_idle(after=0) and b.status()["state"] == "running"
         busy["on"] = False
+        # the browser's own watcher asks every 2 s with `idle_close`: the same 30 s here, or it sets "closing" back
+        # between the call and the read (2026-11-30: every run, once publishing the status had slowed down)
+        b.idle_close = 30
         assert not b.close_if_idle(after=30) and not b.status()["closing"]   # the wait counts from the end of the reply
         b.last_used -= 20                                          # the last seconds: the window may keep it open
         assert not b.close_if_idle(after=30) and b.status()["closing"]
