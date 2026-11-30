@@ -41,7 +41,8 @@ import re
 import time
 from typing import Any, Callable
 
-from core.browser import BrowserError
+from core.browser import BrowserError, UserHasControl
+from core.i18n import t
 
 from . import route, signin
 from .profile import norm_date, norm_text, same
@@ -544,6 +545,10 @@ class _Run:
             if not e.saved and e.kind != "signed_out":
                 self.cancel()
             raise
+        except UserHasControl as e:
+            # the user has the tab (signing in, or took it over): the change stops; its note is shown in the window,
+            # so it says so formally, never with the refusal's instruction to the AI
+            raise self.fail(t("The change stopped because the browser tab was handed to the user."), "browser") from e
         except BrowserError as e:
             failed = self.fail(f"the browser stopped: {e}")
             if not self.saved:

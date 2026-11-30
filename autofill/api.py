@@ -341,6 +341,11 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         except route.RouteBroken as e:
             fill.check_failed(site, str(e), e.signed_out, e.sign_in)
             return {"ok": False, "error": str(e), "page": e.page, "signed_out": e.signed_out, "sign_in": e.sign_in}
+        except UserHasControl as e:
+            # the tab is the user's (signing in, or taken over): the check waits for them, nothing failed. Its text
+            # is the AI's instruction (what to run), so it goes to the AI only, never into what the window shows
+            fill.save(site.id, checking=None)
+            return {"ok": False, "paused": e.mode, "error": str(e)}
         except (BrowserError, HttpError) as e:
             fill.check_failed(site, str(e))
             return {"ok": False, "error": str(e)}
@@ -563,6 +568,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     # ---- what Claude sends back (scripts/browser.py) --------------------------------------
     def check_text(site: Site, res: dict) -> str:
+        if res.get("paused"):
+            return str(res.get("error"))   # what to run while the user has the tab
         if not res.get("ok", True):
             return f"the route didn't read {site.name}: {res.get('error')}"
         v = fill.view(site)

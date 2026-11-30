@@ -2681,8 +2681,8 @@
  "the site": "le site",
  "{site} wants you to sign in. Sign in in the browser window, then choose “I've signed in” on the bar at the bottom of the page: the AI then goes on reading.": "{site} demande une connexion. Connectez-vous dans la fenêtre du navigateur, puis choisissez « Connexion effectuée » dans la barre en bas de la page : l'IA reprend la lecture.",
  "Pressing {combo}": "Appui sur {combo}",
- "The route no longer reads {site} ({error}). {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "La route ne lit plus {site} ({error}). Vous êtes toujours connecté à {site} : le site a donc probablement changé ; l'IA peut le relire et enregistrer la route à nouveau.",
- "Resume Studio couldn't read {site} ({error}). The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "Resume Studio n'a pas pu lire {site} ({error}). La connexion a peut-être expiré, ou le site a changé. Connectez-vous à {site}, puis recherchez à nouveau les mises à jour ; si la lecture échoue encore, l'IA peut enregistrer la route à nouveau.",
+ "The route no longer reads {site}. {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "La route ne lit plus {site}. Vous êtes toujours connecté à {site}, le site a donc probablement changé ; l'IA peut le relire et enregistrer la route à nouveau.",
+ "Resume Studio couldn't read {site}. The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "Resume Studio n'a pas pu lire {site}. La connexion a peut-être expiré, ou le site a changé. Connectez-vous à {site}, puis recherchez à nouveau les mises à jour ; s'il reste illisible, demandez à l'IA d'enregistrer la route à nouveau.",
  "{site} asks to sign in ({how})": "{site} demande une connexion ({how})",
  "The page's read script stopped: {error}": "Le script de lecture de la page s'est arrêté : {error}",
  "the read script says so": "le script de lecture l'indique",
@@ -2786,5 +2786,7 @@
  "Withdraw this finding": "Retirer cette conclusion",
  "no site lists roles (verified by the AI)": "aucun site ne publie d'offres (vérifié par l'IA)",
  "{company}: not said who runs {sites}, under another domain than the company's": "{company} : exploitant de {sites} non indiqué, sous un autre domaine que celui de l'entreprise",
- "{url} isn't one of {company}'s careers sites: {sites}": "{url} n'est pas un site carrières de {company} : {sites}"
+ "{url} isn't one of {company}'s careers sites: {sites}": "{url} n'est pas un site carrières de {company} : {sites}",
+ "The last read of {site} didn't finish. Read it again below.": "La dernière lecture de {site} n'a pas abouti. Relisez-le ci-dessous.",
+ "The change stopped because the browser tab was handed to the user.": "La modification a été interrompue, car l'onglet du navigateur a été confié à l'utilisateur."
 }

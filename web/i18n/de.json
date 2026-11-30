@@ -2681,8 +2681,8 @@
  "the site": "die Website",
  "{site} wants you to sign in. Sign in in the browser window, then choose “I've signed in” on the bar at the bottom of the page: the AI then goes on reading.": "{site} erfordert eine Anmeldung. Melden Sie sich im Browserfenster an und wählen Sie dann unten auf der Seite in der Leiste „Angemeldet“: Die KI liest dann weiter.",
  "Pressing {combo}": "Drückt {combo}",
- "The route no longer reads {site} ({error}). {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "Die Route liest {site} nicht mehr ({error}). Bei {site} sind Sie weiterhin angemeldet, die Website wurde also vermutlich geändert; die KI kann sie erneut lesen und die Route neu aufzeichnen.",
- "Resume Studio couldn't read {site} ({error}). The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "Resume Studio konnte {site} nicht lesen ({error}). Möglicherweise ist die Anmeldung abgelaufen oder die Website wurde geändert. Melden Sie sich bei {site} an und suchen Sie erneut nach Aktualisierungen; lässt sie sich dann weiterhin nicht lesen, zeichnet die KI die Route neu auf.",
+ "The route no longer reads {site}. {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "Die Route liest {site} nicht mehr. Sie sind bei {site} weiterhin angemeldet, die Website hat sich daher vermutlich geändert; die KI kann sie erneut lesen und die Route neu aufzeichnen.",
+ "Resume Studio couldn't read {site}. The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "Resume Studio konnte {site} nicht lesen. Die Anmeldung ist möglicherweise abgelaufen, oder die Website hat sich geändert. Melden Sie sich bei {site} an und prüfen Sie erneut auf Aktualisierungen; lässt sie sich weiterhin nicht lesen, lassen Sie die KI die Route neu aufzeichnen.",
  "{site} asks to sign in ({how})": "{site} verlangt eine Anmeldung ({how})",
  "The page's read script stopped: {error}": "Das Leseskript der Seite wurde abgebrochen: {error}",
  "the read script says so": "das Leseskript meldet es",
@@ -2786,5 +2786,7 @@
  "Withdraw this finding": "Diese Feststellung zurückziehen",
  "no site lists roles (verified by the AI)": "keine Website listet Stellen (von der KI geprüft)",
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}: Betreiber von {sites} nicht angegeben, unter einer anderen Domain als der des Unternehmens",
- "{url} isn't one of {company}'s careers sites: {sites}": "{url} ist keine Karriereseite von {company}: {sites}"
+ "{url} isn't one of {company}'s careers sites: {sites}": "{url} ist keine Karriereseite von {company}: {sites}",
+ "The last read of {site} didn't finish. Read it again below.": "Das letzte Lesen von {site} wurde nicht abgeschlossen. Lesen Sie die Website unten erneut.",
+ "The change stopped because the browser tab was handed to the user.": "Die Änderung wurde angehalten, da der Browser-Tab an den Benutzer übergeben wurde."
 }

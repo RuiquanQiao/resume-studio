@@ -2681,8 +2681,8 @@
  "the site": "el sitio",
  "{site} wants you to sign in. Sign in in the browser window, then choose “I've signed in” on the bar at the bottom of the page: the AI then goes on reading.": "{site} requiere iniciar sesión. Inicia sesión en la ventana del navegador y elige «Ya he iniciado sesión» en la barra de la parte inferior de la página: la IA seguirá leyendo.",
  "Pressing {combo}": "Pulsando {combo}",
- "The route no longer reads {site} ({error}). {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "La ruta ya no lee {site} ({error}). Su sesión en {site} sigue iniciada, así que probablemente el sitio ha cambiado; la IA puede leerlo de nuevo y volver a registrar la ruta.",
- "Resume Studio couldn't read {site} ({error}). The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "Resume Studio no pudo leer {site} ({error}). Puede que la sesión haya caducado o que el sitio haya cambiado. Inicie sesión en {site} y vuelva a buscar actualizaciones; si sigue sin poder leerse, la IA puede volver a registrar la ruta.",
+ "The route no longer reads {site}. {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "La ruta ya no lee {site}. Su sesión en {site} sigue iniciada, por lo que es probable que el sitio haya cambiado; la IA puede volver a leerlo y registrar la ruta de nuevo.",
+ "Resume Studio couldn't read {site}. The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "Resume Studio no pudo leer {site}. Es posible que la sesión haya caducado o que el sitio haya cambiado. Inicie sesión en {site} y vuelva a buscar actualizaciones; si sigue sin poder leerse, pida a la IA que registre la ruta de nuevo.",
  "{site} asks to sign in ({how})": "{site} pide iniciar sesión ({how})",
  "The page's read script stopped: {error}": "El script de lectura de la página se detuvo: {error}",
  "the read script says so": "el script de lectura lo indica",
@@ -2786,5 +2786,7 @@
  "Withdraw this finding": "Retirar esta conclusión",
  "no site lists roles (verified by the AI)": "ningún sitio publica vacantes (verificado por la IA)",
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}: no se indica quién gestiona {sites}, bajo otro dominio que el de la empresa",
- "{url} isn't one of {company}'s careers sites: {sites}": "{url} no es un sitio de empleo de {company}: {sites}"
+ "{url} isn't one of {company}'s careers sites: {sites}": "{url} no es un sitio de empleo de {company}: {sites}",
+ "The last read of {site} didn't finish. Read it again below.": "La última lectura de {site} no se completó. Vuelva a leerlo a continuación.",
+ "The change stopped because the browser tab was handed to the user.": "El cambio se detuvo porque la pestaña del navegador se cedió al usuario."
 }

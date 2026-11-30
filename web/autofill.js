@@ -333,9 +333,10 @@ function syncCard(v) {
     const err = (v.last_check || {}).error;
     return h("div", { class: "fill-card fill-start" },
       h("h2", null, t("Read your {site} profile once", { site: site.name })),
-      // a read that was tried and didn't finish says so, not only "read it once"
+      // a read that was tried and didn't finish says so, not only "read it once". Only in the window's own words:
+      // the recorded error is the AI's (often English, sometimes an instruction to it), never shown here
       err && !v.signed_out && h("div", { class: "fill-banner warn" }, icon("alert"), h("span", { class: "nb-text" },
-        (v.last_check || {}).signed_out ? t("{site} wants you to sign in.", { site: site.name }) : t("The last check didn't finish.") + " " + err)),
+        (v.last_check || {}).signed_out ? t("{site} wants you to sign in.", { site: site.name }) : t("The last read of {site} didn't finish. Read it again below.", { site: site.name }))),
       h("ol", { class: "fill-steps" },
         h("li", null, t("Sign in to {site} once in Resume Studio's browser (“Open {site}” above).", { site: site.name })),
         h("li", null, t("The AI reads your profile there and records how to read it: which pages, and where each field is.")),
@@ -384,9 +385,9 @@ function syncCard(v) {
       ? t("Reads {site} by the recorded route ({n} page), without AI.", { site: site.name, n: r.pages }, "Reads {site} by the recorded route ({n} pages), without AI.")
       : t("No read route yet: “Check for updates” lets the AI read {site} and record one.", { site: site.name })),
     r.broken && !unsure && h("div", { class: "fill-banner warn" }, icon("alert"),
-      h("span", { class: "nb-text" }, t("The route no longer reads {site} ({error}). {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.", { site: site.name, error: r.broken }))),
+      h("span", { class: "nb-text" }, t("The route no longer reads {site}. {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.", { site: site.name }))),
     unsure && h("div", { class: "fill-banner warn", id: "fill-unsure" }, icon("alert"),
-      h("span", { class: "nb-text" }, t("Resume Studio couldn't read {site} ({error}). The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.", { site: site.name, error: r.broken })),
+      h("span", { class: "nb-text" }, t("Resume Studio couldn't read {site}. The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.", { site: site.name })),
       h("button", { class: "btn sm primary", onclick: openSite }, icon("external"), t("Sign in to {site}", { site: site.name })),
       h("button", { class: "btn sm", disabled: !ui.chat.available, title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
         icon("sparkle"), t("Record the route anew"))),

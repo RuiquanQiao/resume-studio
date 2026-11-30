@@ -2486,8 +2486,8 @@
  "the site": "このサイト",
  "{site} wants you to sign in. Sign in in the browser window, then choose “I've signed in” on the bar at the bottom of the page: the AI then goes on reading.": "{site} へのサインインが必要です。ブラウザーウィンドウでサインインし、ページ下部のバーで「サインインしました」を選んでください。AI が読み取りを続けます。",
  "Pressing {combo}": "{combo} キーを押しています",
- "The route no longer reads {site} ({error}). {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "このルートでは {site} を読み取れなくなりました（{error}）。{site} へのログインは有効なため、サイトが変更された可能性があります。AI が再度読み取り、ルートを記録し直せます。",
- "Resume Studio couldn't read {site} ({error}). The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "{site} を読み取れませんでした（{error}）。ログインの有効期限切れ、またはサイトの変更が考えられます。{site} にログインしてから再度更新を確認してください。それでも読み取れない場合は、AI にルートを記録し直させてください。",
+ "The route no longer reads {site}. {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "このルートでは {site} を読み取れなくなりました。{site} へのログインは有効なため、サイトが変更された可能性があります。AI が再度読み取り、ルートを記録し直すことができます。",
+ "Resume Studio couldn't read {site}. The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "{site} を読み取れませんでした。ログインの有効期限が切れたか、サイトが変更された可能性があります。{site} にログインしてから再度更新を確認してください。それでも読み取れない場合は、AI にルートを記録し直させてください。",
  "{site} asks to sign in ({how})": "{site} がログインを求めています（{how}）",
  "The page's read script stopped: {error}": "ページの読み取りスクリプトが停止しました：{error}",
  "the read script says so": "読み取りスクリプトがログイン画面を検出",
@@ -2582,5 +2582,7 @@
  "Withdraw this finding": "この結論を取り消す",
  "no site lists roles (verified by the AI)": "求人一覧のあるサイトなし（AI 確認済み）",
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}：会社と異なるドメインの {sites} の運営者が記載されていません",
- "{url} isn't one of {company}'s careers sites: {sites}": "{url} は {company} の採用サイトではありません：{sites}"
+ "{url} isn't one of {company}'s careers sites: {sites}": "{url} は {company} の採用サイトではありません：{sites}",
+ "The last read of {site} didn't finish. Read it again below.": "前回の {site} の読み取りは完了しませんでした。下で再度読み取ってください。",
+ "The change stopped because the browser tab was handed to the user.": "ブラウザのタブがユーザーに引き渡されたため、この変更は停止されました。"
 }

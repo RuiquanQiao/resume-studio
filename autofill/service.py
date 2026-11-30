@@ -342,18 +342,32 @@ class Autofill:
         have = {s.lower() for s in local.get("skills") or []}
         return {"items": per, "basics": basics, "missing": missing, "skills": [s for s in want["skills"] if s.lower() not in have]}
 
+    @staticmethod
+    def _paused(err: Any) -> bool:
+        """A refusal while the user had the tab (core/handoff.py), recorded as a failed check before 2026-11-30: the
+        check only waited, and the text is an instruction to the AI. Never shown as a failure."""
+        return isinstance(err, str) and err.startswith("paused: the user ")
+
+    def _checked(self, st: dict) -> tuple[dict | None, str | None]:
+        """The last check and the broken route as the window shows them, without such a refusal."""
+        lc, broken = st.get("last_check"), st.get("route_broken")
+        if lc and self._paused(lc.get("error")):
+            lc = {k: v for k, v in lc.items() if k != "error"}
+        return lc, None if self._paused(broken) else broken
+
     def view(self, site: Site) -> dict:
         st = self.load(site.id)
         subset, lang = self.target(site, st)
         base, local = self.copies(site.id, st)
         st = self.load(site.id)
         r = st.get("route")
+        last_check, broken = self._checked(st)
         return {"site": site.public(), "subset_id": str(subset.get("id")), "lang": lang,
                 "local": local, "base": base, "synced": base is not None, "synced_at": st.get("synced_at") or st.get("read_at"),
                 "conflicts": st.get("conflicts") or {}, "notes": st.get("notes") or [],
-                "last_check": st.get("last_check"), "checking": st.get("checking"),
+                "last_check": last_check, "checking": st.get("checking"),
                 "route": {"recorded": bool(r), "pages": len((r or {}).get("pages") or []), "covers": route.covers(r),
-                          "at": st.get("route_at"), "broken": st.get("route_broken")},
+                          "at": st.get("route_at"), "broken": broken},
                 "recipes": sorted((st.get("recipes") or {}).keys()), "recipe_broken": st.get("recipe_broken") or {},
                 "pending": self.pending(site, st), "reference": self.reference(site, local, st),
                 "signed_out": bool(st.get("signed_out")), "read_chat": st.get("read_chat"),
@@ -366,7 +380,7 @@ class Autofill:
             pend = [p for p in self.pending(site, st) if p["checked"]] if st.get("base") or st.get("current") else None
             out.append({**site.public(), "synced_at": st.get("synced_at") or st.get("read_at"), "signed_out": bool(st.get("signed_out")),
                         "changes": len(pend) if pend is not None else None, "conflicts": len(st.get("conflicts") or {}),
-                        "check_error": (st.get("last_check") or {}).get("error") or "",
+                        "check_error": (self._checked(st)[0] or {}).get("error") or "",
                         "logo_url": "" if site.kind == "company" else self.logo_url(site.id, site.home)})
         return out
 

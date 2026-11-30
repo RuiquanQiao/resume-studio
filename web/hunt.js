@@ -1849,7 +1849,7 @@ function platformsTable() {
           onclick: (e) => { e.stopPropagation(); openHunt("company", s.company); } }, KIND.company)
         : h("span", { class: "c-muted" }, KIND[kind(s)]) },
     { key: "profile", label: t("Profile status"), type: "custom", width: 180, group: true, get: (s) => PROFILE[profile(s)],
-      render: (s) => s.check_error ? h("span", { class: "fs-status bad", title: s.check_error }, icon("alert"), PROFILE.failed)
+      render: (s) => s.check_error ? h("span", { class: "fs-status bad" }, icon("alert"), PROFILE.failed)
         : h("span", { class: "c-muted" }, !s.synced_at ? t("Not read yet") : s.conflicts ? t("{n} conflict", { n: s.conflicts }, "{n} conflicts")
         : s.changes ? t("{n} change to push", { n: s.changes }, "{n} changes to push") : t("In step")) },
     { key: "signin", label: t("Sign-in"), type: "custom", width: 130, get: (s) => (s.signed_out ? t("Sign in") : s.synced_at ? t("Signed in") : ""),
@@ -2428,7 +2428,7 @@ function companyProfileField(c) {
           : t("First give the address where you sign up, above.")),
         h("button", { class: "btn sm", id: "company-profile-add", disabled: !c.site, onclick: () => addCompanySite(c) }, icon("plus"), t("Keep a copy of it"))));
   }
-  const state = s.check_error ? h("span", { class: "fs-status bad", title: s.check_error }, icon("alert"), t("The last check didn't finish."))
+  const state = s.check_error ? h("span", { class: "fs-status bad" }, icon("alert"), t("The last check didn't finish."))
     : s.signed_out ? h("span", { class: "state-chip s-warn" }, t("Sign in"))
     : h("span", { class: "c-muted" }, !s.synced_at ? t("Not read yet") : s.conflicts ? t("{n} conflict", { n: s.conflicts }, "{n} conflicts")
       : s.changes ? t("{n} change to push", { n: s.changes }, "{n} changes to push") : t("In step"));

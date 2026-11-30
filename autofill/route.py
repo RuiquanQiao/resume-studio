@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from core.browser import BrowserError
+from core.browser import BrowserError, UserHasControl
 from core.i18n import t
 
 from . import signin
@@ -92,6 +92,8 @@ def run(browser: Any, site: Site, route: dict, base: dict | None = None,
             progress(n, len(pages), p["url"])
         try:
             here = browser.open(p["url"])
+        except UserHasControl:   # the tab is the user's (signing in): a wait, never a broken route
+            raise
         except BrowserError as e:
             raise RouteBroken(str(e), p["url"]) from e
         url = str(here.get("url") or p["url"])
@@ -100,6 +102,8 @@ def run(browser: Any, site: Site, route: dict, base: dict | None = None,
             raise RouteBroken(t("{site} asks to sign in ({how})", site=site.name, how=how), p["url"], signed_out=True)
         try:
             out = browser.run_script(p["script"], timeout=90)
+        except UserHasControl:
+            raise
         except BrowserError as e:
             raise broken(t("The page's read script stopped: {error}", error=e), p["url"]) from e
         if isinstance(out, dict) and out.get("signed_out") is True:   # the script saw the sign-in itself

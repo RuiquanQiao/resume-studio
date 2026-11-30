@@ -2486,8 +2486,8 @@
  "the site": "该网站",
  "{site} wants you to sign in. Sign in in the browser window, then choose “I've signed in” on the bar at the bottom of the page: the AI then goes on reading.": "{site} 需要登录。请在浏览器窗口中登录，然后点击页面底部控制条上的「已完成登录」，AI 随后继续读取。",
  "Pressing {combo}": "正在按 {combo} 键",
- "The route no longer reads {site} ({error}). {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "此路线已无法读取 {site}（{error}）。{site} 的登录状态仍然有效，网站可能已改版；AI 可重新读取并记录路线。",
- "Resume Studio couldn't read {site} ({error}). The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "无法读取 {site}（{error}）。可能是登录已失效，也可能是网站已改版。请先登录 {site} 后重新检查更新；如仍无法读取，再由 AI 重新记录路线。",
+ "The route no longer reads {site}. {site} still has you signed in, so the site has probably changed; the AI can read it again and record the route anew.": "此路线已无法读取 {site}。{site} 的登录状态仍然有效，网站可能已改版；AI 可重新读取并记录路线。",
+ "Resume Studio couldn't read {site}. The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.": "无法读取 {site}。可能是登录已失效，也可能是网站已改版。请先登录 {site} 后重新检查更新；如仍无法读取，再由 AI 重新记录路线。",
  "{site} asks to sign in ({how})": "{site} 要求登录（{how}）",
  "The page's read script stopped: {error}": "页面读取脚本中止：{error}",
  "the read script says so": "读取脚本检测到登录提示",
@@ -2582,5 +2582,7 @@
  "Withdraw this finding": "撤销此结论",
  "no site lists roles (verified by the AI)": "各网站均未提供岗位列表（AI 已核实）",
  "{company}: not said who runs {sites}, under another domain than the company's": "{company}：{sites} 与公司官网不在同一域名，尚未说明其运营方",
- "{url} isn't one of {company}'s careers sites: {sites}": "{url} 不是 {company} 的招聘网站：{sites}"
+ "{url} isn't one of {company}'s careers sites: {sites}": "{url} 不是 {company} 的招聘网站：{sites}",
+ "The last read of {site} didn't finish. Read it again below.": "上次读取 {site} 未完成，请在下方重新读取。",
+ "The change stopped because the browser tab was handed to the user.": "浏览器标签页已交由用户操作，此项修改已停止。"
 }

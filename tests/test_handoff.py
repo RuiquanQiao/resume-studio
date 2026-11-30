@@ -195,6 +195,42 @@ def test_a_recorded_sign_in_check_asks_the_site(live, data_file, auth_site):
     assert b.handoff.get(b.tab_of[chat]).mode == "ai"
 
 
+def test_a_check_while_the_user_signs_in_waits_and_says_nothing_of_it_in_the_window(live, data_file, fake_site):
+    """拼多多 (2026-11-30): the AI ran `sync` while the user was signing in on its tab. The refusal, an instruction
+    written for the AI ("paused: … Run `python …browser.py …` wait-signed-in …"), was recorded as the check's failure
+    and shown on the card in English, after "上次检查未完成。". Waiting for a sign-in is no failed check: the AI gets
+    the instruction, the window records nothing, and what an old copy recorded is not shown."""
+    from autofill.sites import PRESETS
+    from test_autofill import FAKE_ROUTE_SCRIPT
+    fill, b = live.inst.fill, live.inst.browser
+    site = fill.site("linkedin")
+    r, errs = fill.set_route(site, {"pages": [{"url": PRESETS["linkedin"].home, "reads": ["basics", "experience", "education", "skills"],
+                                                "script": FAKE_ROUTE_SCRIPT}]})
+    assert not errs, errs
+    st, res = live.req("POST", "/api/autofill/linkedin/check", {"wait": True})
+    assert st == 200 and res["ok"], res
+    before = live.req("GET", "/api/autofill/linkedin")[1]["last_check"]
+
+    b.handoff.ask_sign_in(b.tab_of["check:linkedin"], "LinkedIn")   # the user is signing in on that tab
+    p = cli(data_file, "sync", "linkedin")
+    text = out(p)
+    assert "wait-signed-in" in text and "didn't read" not in text, text   # the AI is told what to run, not "it failed"
+    v = live.req("GET", "/api/autofill/linkedin")[1]
+    assert v["last_check"] == before and not v["route"]["broken"] and not v["checking"], v["last_check"]
+    s = next(x for x in live.req("GET", "/api/autofill")[1]["sites"] if x["id"] == "linkedin")
+    assert s["check_error"] == "", s
+
+    # a copy that recorded the refusal as a failure (before 2026-11-30) shows no failure either
+    fill.save("linkedin", last_check={"at": time.time(), "mode": "route", "signed_out": False, "sign_in": "",
+                                      "error": "paused: the user is signing in to LinkedIn on this page, and the tab is theirs"},
+              route_broken="paused: the user is signing in to LinkedIn on this page, and the tab is theirs")
+    v = live.req("GET", "/api/autofill/linkedin")[1]
+    assert not (v["last_check"] or {}).get("error") and not v["route"]["broken"], v
+    s = next(x for x in live.req("GET", "/api/autofill")[1]["sites"] if x["id"] == "linkedin")
+    assert s["check_error"] == "", s
+    live.req("POST", "/api/browser/stop", {})
+
+
 def test_the_users_own_click_takes_over_and_the_ais_doesnt(live, data_file, fake_site):
     """While the AI works, the user clicking in its tab takes the tab: the AI's next command is refused with what to
     run, `wait` returns once they hand it back. The AI's own clicks never count as the user's."""
