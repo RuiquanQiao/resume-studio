@@ -226,6 +226,8 @@ def test_the_window_opens_on_applying_with_its_table_drawn(speed_ctx, server):
     times = pg.evaluate("""() => { const r = performance.getEntriesByType('resource');
         const end = (s) => (r.find((e) => e.name.endsWith(s)) || {}).responseEnd, start = (s) => (r.find((e) => e.name.endsWith(s)) || {}).startTime;
         return { hunt: start('/api/hunt'), app: end('/app.js'), state: start('/api/state') }; }""")
-    assert times["hunt"] < times["app"] and times["state"] < times["app"], times   # asked for before the scripts were in
+    # asked for before the scripts were in. From a local server both land within a millisecond, either way round
+    # (2026-11-30: 27.3 against 27.1 ms); the slowness this guards against asked hundreds of ms after the scripts ran
+    assert times["hunt"] < times["app"] + 20 and times["state"] < times["app"] + 20, times
     pg.wait_for_selector("#editor .doc-wrap", state="attached")                     # and the document is there after
     pg.close()
