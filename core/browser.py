@@ -673,6 +673,19 @@ class ManagedBrowser:
         self.pages.setdefault(tid, {"type": "page", "url": "about:blank", "title": "", "opener": None})
         return tid
 
+    def _in_front(self, tid: str) -> bool:
+        """The tab is the one the window shows. A tab never driven (no session) counts as in front: it is the
+        user's, so nothing is assumed."""
+        sid = self.sessions.get(tid)
+        if sid is None or self.conn is None:
+            return True
+        try:
+            r = self.conn.send("Runtime.evaluate", {"expression": "document.visibilityState", "returnByValue": True},
+                               session=sid, timeout=3.0)
+            return (r.get("result") or {}).get("value") != "hidden"
+        except Exception:  # noqa: BLE001 - can't tell: leave it alone
+            return True
+
     def _track(self, t: dict) -> None:
         if t.get("type") != "page" or t.get("targetId") in self.closed:
             return
@@ -813,6 +826,15 @@ class ManagedBrowser:
             return self.status()
         finally:
             self.returning = False
+
+    def adopt_window_tab(self) -> None:
+        """The work this thread does takes the window's own tab: after the user signed in without remote control and
+        switched back, the page they signed in on opens there (end_sign_in), and it is the page this work asked them
+        to sign in on. Any other time a chat never takes that tab (see _session_locked)."""
+        with self.lock:
+            tid = self.tab_of.get(None)
+            if self.work is not None and tid in self.pages:
+                self.current = tid
 
     def leave_browse(self) -> bool:
         """The user asked, from the window, for work on the browser (check for updates, push changes, show it): a
@@ -1027,10 +1049,21 @@ class ManagedBrowser:
             # one, so a chat coming back to its tab finds its page there; past MAX_TABS, one whose work is done
             claimed = {t for k, t in self.tab_of.items() if k is not None and k != key}
             pages = [t for t in reversed(self.pages) if not self._taken(t, key)]
-            free = [t for t in [self.tab_of.get(None), *pages] if t in pages and t not in claimed]
-            if not free and len(self.pages) >= MAX_TABS:
-                free = pages
-            tid = free[0] if free else self._new_tab()
+            if self.shown and key is not None:
+                # the user can see the window: a chat's work opens a tab of its own and never takes the page the user
+                # is on (user, 2026-11-30: the AI navigated away the careers page they were reading); that page stays
+                # as it was in its tab. The new tab is in front, not in the background: a hidden tab isn't drawn and
+                # its timers slow to once a second, so work there stalls (a recipe push timed out), and the user
+                # watches and takes over there. Past MAX_TABS it reuses one left by finished work, never the window's
+                # own, one the user opened, or the one in front.
+                free = [t for t in pages if t in claimed and t != self.tab_of.get(None) and not self._in_front(t)] \
+                    if len(self.pages) >= MAX_TABS else []
+                tid = free[0] if free else self._new_tab()
+            else:
+                free = [t for t in [self.tab_of.get(None), *pages] if t in pages and t not in claimed]
+                if not free and len(self.pages) >= MAX_TABS:
+                    free = pages
+                tid = free[0] if free else self._new_tab()
             self.current = tid
         if not (key or "").startswith("read:") and self.last_tab != tid:
             self.last_tab = tid

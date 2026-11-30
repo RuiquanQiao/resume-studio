@@ -622,6 +622,23 @@ def test_showing_the_browser_reopens_it_with_a_window_and_keeps_each_works_page(
     assert b.status()["shown"] is False
 
 
+def test_a_chat_never_takes_the_page_the_user_is_reading(live, fake_site):
+    """User, 2026-11-30: with Resume Studio's browser shown and a careers page open in it, a chat's `open` navigated
+    that same tab away. A chat now opens a tab of its own, and the user's page stays as it was."""
+    b = live.inst.browser
+    b.stop()
+    assert live.req("POST", "/api/browser/start", {})[1]["shown"] is True
+    b.open(fake_site + "/linkedin/profile.html")                  # the window's own tab: what the user reads
+    mine = b.tab_of[None]
+    with b.acting("chat-c"):
+        b.open(fake_site + "/jobs/posting.html")
+        assert b.current != mine
+    with b.acting(None):
+        assert b.here()["url"].endswith("/linkedin/profile.html")
+    assert b.pages[mine]["url"].endswith("/linkedin/profile.html")
+    b.stop()
+
+
 def test_browser_command_drives_a_real_page(live, data_file, fake_site):
     """scripts/browser.py → the window → CDP → a headless Edge with its own profile."""
     r = cli(data_file, "open", fake_site + "/linkedin/profile.html")

@@ -1625,15 +1625,22 @@ async function aiRun(key, start, check = null) {
   AI_WORK.get(key).chat = chat;
   if (!["running", "waiting"].includes(chatState(chat))) {   // a quick reply ended while the request was out
     const last = chat === ui.chat.id ? ui.chat.messages[ui.chat.messages.length - 1] : null;
-    aiRunDone(chat, last && last.error);
+    aiRunDone(chat, last && last.error, !!(last && last.cancelled));
   }
   return r;
 }
 
-// a chat stopped replying: its buttons stop spinning, and with the chat out of sight a toast says it is done
-function aiRunDone(chatId, error) {
+// a chat stopped replying: its buttons stop spinning, and with the chat out of sight a toast says it is done.
+// One the user stopped is over: no check, nothing sent back by itself (user, 2026-11-30: a stopped chat was
+// sent "not done yet, so Claude goes on" twice; the server says cancelled but not error).
+function aiRunDone(chatId, error, cancelled = false) {
   const done = [...AI_WORK].filter(([, w]) => w.chat === chatId);
   if (!done.length) return;
+  if (cancelled) {
+    done.forEach(([k]) => { AI_WORK.delete(k); aiAgain.delete(k); });
+    paintAiWorking();
+    return;
+  }
   const checks = done.filter(([, w]) => w.check);
   // checked work keeps spinning until it is judged: a check may wait for a scan to end first
   done.forEach(([k, w]) => (!error && w.check ? (w.chat = null) : AI_WORK.delete(k)));
@@ -1733,7 +1740,7 @@ async function onChatEvent(type, ev) {
     return;
   }
   if (type === "chat.done" && ev.chat !== ui.chat.id) setUnread(ev.chat, true);   // ended while the user was elsewhere
-  if (type === "chat.done") { paintChatDot((ui.chat.busy || []).filter((id) => id !== ev.chat)); aiRunDone(ev.chat, ev.error); askAttention(); }
+  if (type === "chat.done") { paintChatDot((ui.chat.busy || []).filter((id) => id !== ev.chat)); aiRunDone(ev.chat, ev.error, ev.cancelled); askAttention(); }
   if (ev.chat !== ui.chat.id) {
     if (type === "chat.done") {
       const r = await api("GET", "/api/chats");

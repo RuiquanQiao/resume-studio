@@ -811,6 +811,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                 if plain and getattr(browser, "state", "") != "running":   # checked before `here`, which starts it again
                     return {"text": "the user closed the sign-in window without switching back. Open the page "
                                     f"again; if it still asks to sign in, ask them in one line and run {again(site)}."}
+                if plain and hasattr(browser, "adopt_window_tab"):
+                    browser.adopt_window_tab()   # the page signed in on is this chat's (core/browser.py)
                 here = bro(browser.here)
                 url = str(here.get("url") or "")
                 owner = site or owner_of(url)
@@ -863,6 +865,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                         if getattr(browser, "state", "") != "running":   # they closed that window instead
                             return {"text": "the user closed the sign-in window without switching back. Open the page "
                                             f"again; if it still asks to sign in, ask them in one line and run {again(site)}."}
+                        if hasattr(browser, "adopt_window_tab"):
+                            browser.adopt_window_tab()   # the page signed in on is this chat's (core/browser.py)
                         signed_in_now(owner)
                         return {"text": "the user signed in without remote control and switched back. Take a new snapshot, "
                                         "then go on." + after_manual(url, owner)}
