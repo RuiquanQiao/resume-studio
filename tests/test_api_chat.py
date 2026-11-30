@@ -177,6 +177,38 @@ def test_following_claude_code_names_the_model_its_settings_pick(server, tmp_pat
     assert _info(server)["info"]["default_model"] == {"resolved": "claude-opus-5", "name": "Opus 5"}
 
 
+def test_an_upgraded_plan_shows_although_the_sign_in_still_says_pro(server, tmp_path, monkeypatch):
+    """Claude Code keeps reporting the plan stored at sign-in ("Claude Pro") after an upgrade to Max;
+    its organization record in .claude.json has the new plan, and the panel shows that one."""
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / ".claude.json").write_text(json.dumps({"oauthAccount": {
+        "emailAddress": "test@example.com", "organizationType": "claude_max",
+        "organizationRateLimitTier": "default_claude_max_5x"}}), encoding="utf-8-sig")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
+    assert _info(server)["info"]["account"]["plan"] == "Claude Max 5x"
+
+
+def test_the_plan_record_is_used_only_when_it_is_the_same_account(tmp_path):
+    from core.claude_info import current_plan
+    cfg = tmp_path / ".claude.json"
+    acct = {"email": "a@x.com", "plan": "Claude Pro"}
+    assert current_plan(acct, cfg) == "Claude Pro"                                   # no file: the CLI's answer
+    cfg.write_text("{not json", encoding="utf-8")
+    assert current_plan(acct, cfg) == "Claude Pro"                                   # unreadable: the CLI's answer
+    rec = {"emailAddress": "b@x.com", "organizationType": "claude_max"}
+    cfg.write_text(json.dumps({"oauthAccount": rec}), encoding="utf-8")
+    assert current_plan(acct, cfg) == "Claude Pro"                                   # another account's record
+    rec["emailAddress"] = "a@x.com"
+    cfg.write_text(json.dumps({"oauthAccount": rec}), encoding="utf-8")
+    assert current_plan(acct, cfg) == "Claude Max"                                   # no tier: no multiplier
+    rec["organizationRateLimitTier"] = "default_claude_max_20x"
+    cfg.write_text(json.dumps({"oauthAccount": rec}), encoding="utf-8")
+    assert current_plan(acct, cfg) == "Claude Max 20x"
+    rec["organizationType"] = "something_new"
+    cfg.write_text(json.dumps({"oauthAccount": rec}), encoding="utf-8")
+    assert current_plan(acct, cfg) == "Claude Pro"                                   # unknown kind: the CLI's answer
+
+
 def test_chat_model_effort_and_mode(server, fake_claude):
     code, chat = server.req("POST", "/api/chats", {"model": "claude-opus-5-5", "effort": "high", "mode": "plan"})
     cid = chat["id"]

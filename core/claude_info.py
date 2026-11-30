@@ -124,8 +124,38 @@ def fetch(prefix: list[str], cwd: Path, timeout: float) -> dict:
         hit = next((m for m in raw.get("models") or [] if m.get("value") == picked), None)
         resolved = str((hit or {}).get("resolvedModel") or picked)
         data["default_model"] = {"resolved": resolved, "name": model_name(resolved) or picked}
+    data["account"]["plan"] = current_plan(data["account"], config_file())
     data["signed_in"] = True if data["account"].get("email") or data["account"].get("provider") else None
     return data
+
+
+# The plan Claude Code reports is the one stored when the user signed in; an upgrade (Pro -> Max)
+# reaches only the organization record in .claude.json, so that record wins when the two disagree.
+_ORG_PLANS = {"claude_pro": "Claude Pro", "claude_max": "Claude Max", "claude_team": "Claude Team",
+              "claude_enterprise": "Claude Enterprise"}
+
+
+def config_file() -> Path:
+    """Claude Code's own state file: $CLAUDE_CONFIG_DIR/.claude.json, else ~/.claude.json."""
+    base = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(base) / ".claude.json" if base else Path.home() / ".claude.json"
+
+
+def current_plan(account: dict, config: Path) -> str | None:
+    """The account's plan as of now: the organization's plan for the same email, else what the CLI said.
+    The file is Claude Code's internal state, so any change in its shape falls back to the CLI's answer."""
+    reported = account.get("plan")
+    try:
+        oauth = json.loads(config.read_text(encoding="utf-8-sig")).get("oauthAccount") or {}
+    except (OSError, ValueError, AttributeError):
+        return reported
+    if not isinstance(oauth, dict) or not account.get("email") or oauth.get("emailAddress") != account.get("email"):
+        return reported
+    plan = _ORG_PLANS.get(str(oauth.get("organizationType") or ""))
+    if not plan:
+        return reported
+    tier = re.search(r"_(\d+)x$", str(oauth.get("organizationRateLimitTier") or ""))
+    return f"{plan} {tier.group(1)}x" if plan == "Claude Max" and tier else plan
 
 
 def configured_model(cwd: Path) -> str | None:
