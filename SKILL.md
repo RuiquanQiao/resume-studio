@@ -471,7 +471,9 @@ Edge) with a profile of its own in `<skill>/.local/browser/` and drives it over 
   line, run `browser.py wait-signed-in [<site>]` (the chat shows the user it waits; run it again while it
   says "not signed in yet") and go on once it returns. The tab is the user's meanwhile: your commands on it
   are refused until they choose "I've signed in" (on the page's bar or in the chat), or the site's recorded
-  sign-in check (`browser.py sign-in-check`, found with `browser.py requests`) says so. Never type a
+  sign-in check (`browser.py sign-in-check`, found with `browser.py requests`) says so; a site that answers
+  who is signed in only to a POST gets `"post": ["<its path>"]` beside the script, and the check may POST
+  there (where the page itself does, never to an address that changes something) and nowhere else. Never type a
   password. `browser.py signed-out <site>` makes the window show its sign-in banner.
   **Sign-in recipes** (`autofill/autologin.py`): once the user has let Resume Studio's browser save a site's
   password, signing in again is a few clicks that Resume Studio replays by itself, with no AI and no window

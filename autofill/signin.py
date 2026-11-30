@@ -58,10 +58,10 @@ class Checks:
     def find(self, url: str, site: Site | None) -> dict | None:
         return self.all().get(key_for(url, site))
 
-    def save(self, key: str, script: str, url: str) -> None:
+    def save(self, key: str, script: str, url: str, post: list[str] | None = None) -> None:
         with self.lock:
             data = self.all()
-            data[key] = {"script": script, "url": url, "at": time.time()}
+            data[key] = {"script": script, "url": url, "at": time.time(), **({"post": post} if post else {})}
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -76,24 +76,91 @@ class Checks:
                 tmp.replace(self.path)
 
 
-def problems(script: str) -> list[str]:
+# Some sites ask who is signed in by a POST only (拼多多's account/info, 2026-11-30: a GET is refused). A check may
+# POST to the addresses it names in "post", when the page itself made that POST (`requests` shows it) and the address
+# names no change: a word below in it, and it is refused.
+WRITE_WORDS = {
+    "delete", "del", "remove", "rm", "update", "upd", "save", "submit", "apply", "send", "create", "add", "insert",
+    "upload", "pay", "order", "edit", "modify", "set", "bind", "unbind", "cancel", "withdraw", "reset", "change",
+    "write", "put", "publish", "deliver", "invite", "follow", "unfollow", "like", "collect", "register", "signup",
+    "logout", "signout", "logoff", "exit", "quit", "destroy", "clear", "transfer", "confirm", "accept", "agree",
+    "report", "close", "stop", "mark", "archive", "revoke", "refresh", "renew", "login", "signin", "token", "sms",
+    "code", "captcha", "verify", "password", "pwd",
+}
+
+
+def post_address(p: Any) -> str:
+    """One of a check's "post" addresses as kept: a path ("/api/account/info") on the page's own origin, or a whole
+    address (https://api.example.com/info) without its query. "" when it is neither."""
+    s = str(p or "").strip()
+    if s.startswith(("http://", "https://")):
+        u = urlparse(s)
+        return f"{u.scheme}://{u.netloc}{u.path or '/'}" if u.netloc else ""
+    s = s.split("?", 1)[0].split("#", 1)[0]
+    return s if s.startswith("/") else ""
+
+
+def write_word(address: str) -> str:
+    """The word in an address that names a change ("" for none): logout, delete, save..."""
+    path = urlparse(address).path if "://" in address else address
+    if re.search(r"log[-_]?(out|off)|sign[-_]?(out|off)", path, re.I):
+        return "logout"
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", path)
+    return next((w for w in re.split(r"[^A-Za-z]+", words.lower()) if w in WRITE_WORDS), "")
+
+
+def problems(script: str, post: list[str] | None = None) -> list[str]:
+    """What keeps a check from being recorded. `post`: the addresses it may POST to (post_address form)."""
     errs = []
     if not re.match(r"\s*async\b", script or ""):
         errs.append("the script must be an async function: async (h) => ({signed_in: ...})")
     if not re.search(r"\bfetch\s*\(|XMLHttpRequest", script or ""):
         errs.append("the script must ask the site's server (fetch the address the page itself calls for the signed-in "
                     "user), not read the page: that is what makes it an answer rather than a guess")
-    if re.search(r"\.click\s*\(|\.submit\s*\(|method\s*:\s*['\"](POST|PUT|DELETE|PATCH)", script or "", re.I):
-        errs.append("the script may only read (a GET): no clicks, no submits, no POST")
+    if re.search(r"\.click\s*\(|\.submit\s*\(|method\s*:\s*['\"](PUT|DELETE|PATCH)", script or "", re.I):
+        errs.append("the script may only read: no clicks, no submits, no PUT, DELETE or PATCH")
+    sends_post = re.search(r"method\s*:\s*['\"]POST", script or "", re.I)
+    if sends_post and not post:
+        errs.append("the script POSTs, but names no address it may POST to. When the page's own call for the signed-in "
+                    "user is a POST (`requests` shows it), send {\"script\": ..., \"post\": [\"<its path>\"]}: the check "
+                    "may POST there and nowhere else; otherwise read with a GET")
+    if post and re.search(r"XMLHttpRequest", script or ""):
+        errs.append("a check that POSTs uses fetch, not XMLHttpRequest")
+    for p in post or []:
+        w = write_word(p)
+        if w:
+            errs.append(f"{p} looks like it changes something on the site (\"{w}\"): a sign-in check only reads, so it "
+                        "never POSTs there")
     return errs
 
 
-def run(browser: ManagedBrowser, script: str, timeout: float = 10.0) -> tuple[bool | None, str]:
+def guarded(script: str, post: list[str] | None) -> str:
+    """The check as it runs: with "post" addresses, its fetch may POST to those and send nothing else (GET and HEAD
+    only otherwise), and XMLHttpRequest may only GET. It runs in Resume Studio's own world (core/browser.py
+    run_script), so the page's own fetch is untouched."""
+    allow = json.dumps(post or [])
+    # anything refused fails the whole check, even when the script catches the error: a check that tries to send
+    # something else is never recorded, nor answers
+    return ("async (h) => { const allow = " + allow + "; const f0 = globalThis.fetch; let refused = '';"
+            " const o0 = XMLHttpRequest.prototype.open;"
+            " globalThis.fetch = (u, o) => { const req = (typeof Request !== 'undefined' && u instanceof Request) ? u : null;"
+            "  const m = String((o && o.method) || (req && req.method) || 'GET').toUpperCase();"
+            "  if (m !== 'GET' && m !== 'HEAD') { const a = new URL(req ? req.url : String(u), location.href);"
+            "   const ok = m === 'POST' && ((a.origin === location.origin && allow.includes(a.pathname)) || allow.includes(a.origin + a.pathname));"
+            "   if (!ok) { refused = m + ' ' + a.pathname; return Promise.reject(new Error('the sign-in check may only read: ' + refused + ' is not in its post list')); } }"
+            "  return f0(u, o); };"
+            " XMLHttpRequest.prototype.open = function (m, ...rest) { if (String(m).toUpperCase() !== 'GET') { refused = String(m) + ' (XMLHttpRequest)'; throw new Error('the sign-in check may only GET with XMLHttpRequest'); } return o0.call(this, m, ...rest); };"
+            " try { const out = await (" + script + "\n)(h);"
+            "  if (refused) throw new Error('the sign-in check tried to send ' + refused + ', which is not in its post list: a check only reads');"
+            "  return out; } finally { globalThis.fetch = f0; XMLHttpRequest.prototype.open = o0; } }")
+
+
+def run(browser: ManagedBrowser, script: str, timeout: float = 10.0, post: list[str] | None = None) -> tuple[bool | None, str]:
     """(signed in?, what it said) by the check, on the page open in this work's tab. None: no answer (the page is
     elsewhere, the call failed, the script broke): the check can't tell now, which is never "signed in"."""
     try:
         with browser.handoff.exempt():
-            out: Any = browser.run_script(script, timeout=timeout)
+            out: Any = browser.run_script(guarded(script, post), timeout=timeout)
     except BrowserError as e:
         return None, str(e)
     if isinstance(out, dict) and isinstance(out.get("signed_in"), bool):
@@ -153,7 +220,7 @@ class Judge:
             return False, t("the address is a sign-in page")
         rec = self.checks.find(url, site) if self.checks is not None and url.startswith("http") else None
         if rec:
-            said, what = run(self.b, str(rec.get("script") or ""))
+            said, what = run(self.b, str(rec.get("script") or ""), post=rec.get("post"))
             if said is not None:
                 return said, t("the site's sign-in check says so")
         if deep:

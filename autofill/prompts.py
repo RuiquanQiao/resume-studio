@@ -72,7 +72,8 @@ signed in yet", run it again at once. The chat shows the user that you are waiti
 continue in the same reply, and never end it to ask the user to tell you. Never type passwords or codes.
 When it returns and says no sign-in check is recorded for the site, record one as it says (`{b} requests`, then
 `{b} sign-in-check --stdin`): from then on Resume Studio knows by itself, from the site's own server, whether the
-user is signed in there.
+user is signed in there. When the site answers who is signed in only to a POST, name that address in the JSON's
+"post" list: the check may POST there (where the page itself does) and nowhere else.
 If the sign-in itself fails here (a code that never arrives, a sign-in that bounces back), the site is refusing
 a driven browser: tell the user in one line that they can choose "No code arriving?" in the window, and keep
 waiting. Only the user switches the browser to that mode; never try to.

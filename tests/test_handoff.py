@@ -18,6 +18,9 @@ from core.i18n import t
 from test_autofill import SITES_DIR, cli, fake_site, headless, live, out, wait_for  # noqa: F401  (fixtures)
 
 
+posts: list[str] = []   # write calls that reached the fake site's server (a sign-in check may make none)
+
+
 @pytest.fixture
 def auth_site():
     """The fake sites, plus a server that knows who is signed in: /api/me answers the user while the `sess`
@@ -40,12 +43,21 @@ def auth_site():
             self.wfile.write(body)
 
         def do_GET(self):
+            if self.path.startswith("/api/account/"):   # POST only, like 拼多多's
+                return self._json(400, {"error": "method not allowed"})
             if self.path.startswith("/api/me"):
                 signed = "sess=ok" in (self.headers.get("Cookie") or "")
                 return self._json(200 if signed else 401, {"user": {"name": "Alex", "id": 7} if signed else None})
             super().do_GET()
 
         def do_POST(self):
+            if self.path.startswith("/api/account/info") or self.path.startswith("/api/account/delete"):
+                n = int(self.headers.get("Content-Length") or 0)
+                self.rfile.read(n)
+                if "delete" in self.path:
+                    posts.append(self.path)
+                signed = "sess=ok" in (self.headers.get("Cookie") or "")
+                return self._json(200, {"code": 0 if signed else 40001, "result": {"uid": 7} if signed else None})
             if self.path.startswith("/api/login"):
                 return self._json(200, {"ok": True}, "sess=ok; Path=/; HttpOnly")
             if self.path.startswith("/api/logout"):   # the site ending the session (国聘 does it every so often)
@@ -53,6 +65,7 @@ def auth_site():
             self.send_response(404)
             self.end_headers()
 
+    posts.clear()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}"
@@ -193,6 +206,57 @@ def test_a_recorded_sign_in_check_asks_the_site(live, data_file, auth_site):
     r = out(cli(data_file, "wait-signed-in", chat=chat))
     assert "check says the user is signed in" in r, r
     assert b.handoff.get(b.tab_of[chat]).mode == "ai"
+
+
+POST_CHECK = ("async (h) => { const r = await fetch('/api/account/info', {method: 'POST', credentials: 'include', "
+              "headers: {'Content-Type': 'application/json'}, body: '{}'}); const j = await r.json(); "
+              "return {signed_in: j.code === 0 && !!j.result}; }")
+
+
+def test_a_sign_in_check_may_post_where_the_page_itself_does(live, data_file, auth_site):
+    """拼多多 (2026-11-30): the only call that says who is signed in (account/info) answers a POST only, and a check
+    could only GET, so none could be recorded and the window kept asking the user to confirm the sign-in. A check
+    may now POST to an address it names, when the page itself made that POST and the address doesn't name a change
+    (log out, delete, save...); anything else the script tries to send is refused as it runs."""
+    b = live.inst.browser
+    chat = live.inst.chats.store.create(title="Read 拼多多")["id"]
+    home = auth_site + "/auth/home.html"
+    cli(data_file, "open", home, chat=chat)
+    tid = tab_of(live, chat)
+    wait_for(lambda: "POST" in out(cli(data_file, "requests", chat=chat)) and "/api/account/info" in out(cli(data_file, "requests", chat=chat)),
+             "the page's own POST")
+    sign_in_on_the_site(b, tid, auth_site)
+
+    def send(data):
+        return cli(data_file, "sign-in-check", "--stdin", stdin=json.dumps(data), chat=chat)
+
+    # a POST it doesn't name is refused, as before
+    p = send({"script": POST_CHECK})
+    assert p.returncode != 0 and '"post"' in out(p), out(p)
+    # an address that names a change is never one, nor one the page didn't POST to
+    p = send({"script": POST_CHECK.replace("info", "delete"), "post": ["/api/account/delete"]})
+    assert p.returncode != 0 and "changes something" in out(p) and posts == [], out(p)
+    p = send({"script": POST_CHECK.replace("account/info", "me"), "post": ["/api/me"]})
+    assert p.returncode != 0 and "didn't POST" in out(p), out(p)
+    # named, and the script POSTs elsewhere as it runs: refused there, before it reaches the server
+    sneaky = POST_CHECK.replace("const j", "await fetch('/api/account/delete', {method: 'POST', body: '{}'}).catch(() => 0); const j")
+    p = send({"script": sneaky, "post": ["/api/account/info"]})
+    assert p.returncode != 0 and posts == [], (out(p), posts)
+
+    r = out(send({"script": POST_CHECK, "post": ["/api/account/info"]}))
+    assert "saved" in r and "true here and false without" in r, r
+    rec = json.loads((live.inst.fill.root / "sign-in-checks.json").read_text(encoding="utf-8"))["domain:127.0.0.1"]
+    assert rec["post"] == ["/api/account/info"]
+
+    # from now on the wait asks the site by that POST, both ways
+    t0 = time.time()
+    r = out(cli(data_file, "wait-signed-in", chat=chat))
+    assert "check says the user is signed in" in r and time.time() - t0 < 10, r
+    raw(b, tid, "Network.clearBrowserCookies", {})
+    live.inst.fill.sign_in_wait = 2.0
+    r = out(cli(data_file, "wait-signed-in", chat=chat))
+    assert "not signed in yet" in r, r
+    assert posts == []
 
 
 def test_a_check_while_the_user_signs_in_waits_and_says_nothing_of_it_in_the_window(live, data_file, fake_site):

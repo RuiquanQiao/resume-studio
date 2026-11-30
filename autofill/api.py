@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlparse
 
 from core import agents
 from core.browser import BrowserError, ManagedBrowser, UserHasControl
@@ -657,7 +658,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         rec = checks.find(url, site or owner_of(url))
         if not rec:
             return None
-        return signin.run(browser, str(rec.get("script") or ""))[0]
+        return signin.run(browser, str(rec.get("script") or ""), post=rec.get("post"))[0]
 
     def on_sign_in(site: Site | None, url: str) -> bool:
         """The page at `url` (open in this work's tab) asks to sign in. A sign-in check, when recorded, answers;
@@ -689,7 +690,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
         def confirm() -> bool | None:
             if chk:
-                said = signin.run(browser, str(chk.get("script") or ""))[0]
+                said = signin.run(browser, str(chk.get("script") or ""), post=chk.get("post"))[0]
                 if said is not None:
                     return said
             said, _ = judge(owner, str(browser.here().get("url") or ""))
@@ -775,6 +776,10 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                 f"`{b} sign-in-check --stdin` with "
                 "{\"script\": \"async (h) => { const r = await fetch('<that address>', {credentials: 'include'}); "
                 "const j = await r.json(); return {signed_in: <true when j names a user>}; }\"}. "
+                "When that call is a POST (some sites answer only a POST, such as 拼多多's account/info), the script makes "
+                "the same POST with the same body and the JSON names it: {\"script\": ..., \"post\": [\"<its path>\"]}; "
+                "the check may POST there and nowhere else, only where the page itself POSTs, and never to an address "
+                "that changes something (log out, delete, save, send a code). "
                 "It is run at once here (it must say true) and in a fresh browser with no sign-in (it must say false).")
 
     def needs_check_text(site: Site, url: str) -> str:
@@ -815,7 +820,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                     return {"text": f"the user signed in without remote control and switched back; the tab is on {url}. Take "
                                     "a new snapshot, then go on." + after_manual(url, owner)}
                 rec = checks.find(url, owner)
-                if rec and signin.run(browser, str(rec.get("script") or ""))[0]:
+                if rec and signin.run(browser, str(rec.get("script") or ""), post=rec.get("post"))[0]:
                     signed_in_now(owner)   # the site says they are signed in already: no need to hand the tab over
                     return {"text": f"signed in: {name}'s sign-in check says the user is signed in. Go on with what you "
                                     "were doing (open the page again if this one still shows a sign-in)."}
@@ -942,7 +947,14 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         the chat's page (signed in: it must say true) and in a fresh browser context with no cookies (false)."""
         b = body(req)
         script = str(b.get("script") or "")
-        errs = signin.problems(script)
+        raw_post = b.get("post") or []
+        if not isinstance(raw_post, list):
+            raw_post = [raw_post]
+        post = [signin.post_address(p) for p in raw_post]
+        errs = [f"\"post\" lists {p!r}: give the path the page POSTs to (/api/...) or its whole address"
+                for p, a in zip(raw_post, post) if not a]
+        post = [a for a in post if a]
+        errs += signin.problems(script, post)
         if errs:
             raise HttpError(400, "the check has problems:\n- " + "\n- ".join(errs))
         chat_id = req.headers.get("X-Resume-Studio-Chat") or ""
@@ -951,12 +963,21 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             if not url.startswith("http"):
                 raise HttpError(409, "open a page of the site first (signed in), then send the check")
             site = owner_of(url)
-            yes, said = signin.run(browser, script)
+            if post:
+                # only where the page itself POSTs: its own call for the signed-in user, nothing the AI made up
+                origin = "{0.scheme}://{0.netloc}".format(urlparse(url))
+                seen = {"{0.scheme}://{0.netloc}{0.path}".format(urlparse(str(c.get("url") or "")))
+                        for c in bro(lambda: browser.requests(0.0)) if str(c.get("method")).upper() == "POST"}
+                missing = [p for p in post if (origin + p if p.startswith("/") else p) not in seen]
+                if missing:
+                    raise HttpError(409, f"the page didn't POST to {', '.join(missing)}: `requests` lists the calls it made. A "
+                                         "check may only POST where the page itself does, to ask who is signed in.")
+            yes, said = signin.run(browser, script, post=post)
             if yes is not True:
                 raise HttpError(409, f"on this page, where the user is signed in, the check didn't say signed_in true: {said}. "
                                      "Fix it and send it again.")
             try:
-                out = browser.run_signed_out(url, script)
+                out = browser.run_signed_out(url, signin.guarded(script, post))
             except BrowserError as e:
                 raise HttpError(409, f"the check couldn't be tried without a sign-in: {e}")
             if not (isinstance(out, dict) and out.get("signed_in") is False):
@@ -964,7 +985,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                                      + json.dumps(out, ensure_ascii=False)[:300] + ". It must ask the server about the "
                                      "signed-in user, not read something every visitor has.")
         key = signin.key_for(url, site)
-        checks.save(key, script, url)
+        checks.save(key, script, url, post)
         whose = f"every company on {key[7:]}" if key.startswith("system:") else key[7:]
         return {"text": f"saved: the sign-in check for {whose}. It said true here and false without a sign-in. From now "
                         "on Resume Studio knows by itself when the user has signed in there."}

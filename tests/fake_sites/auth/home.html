@@ -26,6 +26,8 @@
   const who = () => fetch('/api/me', { credentials: 'include' }).then((r) => r.json())
     .then((j) => { document.querySelector('#who').textContent = j.user ? j.user.name : '未登录'; });
   who();
+  // like 拼多多's account/info: the same answer, asked by a POST only (a GET is refused)
+  fetch('/api/account/info', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   document.querySelector('#top').onclick = () => document.querySelector('#dialog').classList.add('open');
   document.querySelector('#go').onclick = () => fetch('/api/login', { method: 'POST', credentials: 'include' })
     .then(() => { document.querySelector('#dialog').classList.remove('open'); who(); });
