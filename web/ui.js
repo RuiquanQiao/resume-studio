@@ -98,6 +98,14 @@ function fieldKey(el, root) {
   return parts.join(">");
 }
 
+// a fold (<details data-fold="key">) the user opened stays open when its part of the page is drawn anew: take the
+// keys before the redraw, open the same ones after (a refresh, a scan's news or an undo closed them, CI 2026-12-02)
+const openFolds = (root) => new Set(root ? [...root.querySelectorAll("details[data-fold][open]")].map((d) => d.dataset.fold) : []);
+function reopenFolds(root, keys) {
+  if (!keys || !keys.size) return;
+  for (const d of root.querySelectorAll("details[data-fold]")) if (keys.has(d.dataset.fold)) d.open = true;
+}
+
 function repaintKeeping(root, paint) {
   const a = document.activeElement;
   const typing = root && a && a !== root && root.contains(a) && a.matches("input, textarea, select") ? a : null;

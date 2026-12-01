@@ -1136,6 +1136,8 @@ def test_project_folder_pick_sync_and_update(page, server, data_file, fake_claud
     assert "项目有新进展" not in page.locator("#evidence").inner_text() and page.locator("#evidence .sync-bar").count() == 0
     page.click("#evidence .ev-toggle")                                        # the chip unfolds what changed
     assert "feat: evaluation harness" in page.inner_text("#evidence .change-detail")
+    page.evaluate("() => paintEditor()")                                      # a refresh draws the form anew: still open
+    assert page.is_visible("#evidence .change-detail") and page.get_attribute("#evidence .ev-toggle", "aria-expanded") == "true"
     monkeypatch.setenv("FAKE_CLAUDE_EDIT", json.dumps({"file": str(data_file), "from": "subtitle: {en: Solo developer, zh: 独立开发}",
                                                        "to": "subtitle: {en: Solo developer and maintainer, zh: 独立开发}"}, ensure_ascii=False))
     page.click(update)
@@ -2124,6 +2126,27 @@ def test_an_open_cards_head_stays_at_the_top_and_folds_from_there(page, server):
     pg.click(card + " > .card-h .card-fold")                                   # open again for the tests after it
     pg.click(".hunt-tab[data-tab=companies]")
     pg.wait_for_selector(".hunt-wrap:not(.is-page)")
+
+
+def test_changes_opened_in_the_history_stay_open_when_another_row_is_undone(page, server):
+    """An undo draws the history list anew; the changes opened on the other rows stayed open only by chance."""
+    pg = page
+    hunt = server.inst.hunt
+    c = hunt.add_company({"name": "星河科技"})
+    do = lambda cmd, args: server.req("POST", "/api/hunt/do", {"cmd": cmd, "args": args, "chat": "t"})[1]  # noqa: E731
+    do("fill", {"ref": c["id"], "fields": {"industry": "电商"}})
+    do("edit-company", {"ref": c["id"], "note": "先在厦门培训。"})
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=companies]")
+    pg.click("#hunt-history")
+    pg.wait_for_selector(".hist-modal .hist-row .hist-diff")
+    rows = pg.locator(".hist-modal .hist-row")
+    assert rows.count() == 2
+    rows.nth(1).locator(".hist-diff summary").click()                          # the older change, opened
+    rows.nth(0).locator("button[data-hid]").click()                            # the newer one, undone
+    pg.wait_for_selector(".hist-modal .hist-row.is-undone")
+    assert pg.evaluate("() => [...document.querySelectorAll('.hist-modal .hist-diff')].map((d) => d.open)") == [False, True]
+    pg.click("#hist-close")
 
 
 def test_an_opened_fold_on_a_company_page_stays_open_when_the_page_is_drawn_anew(page, server):

@@ -313,8 +313,7 @@ function paintHuntNow(el) {
   const scroll = old && old.dataset.page === key ? old.scrollTop : key.startsWith("table:") ? HUNT_SCROLL[key] || 0 : 0;
   // folds the user opened on this page stay open when it is drawn anew (a scan's news, the view coming back from
   // the server): "View the evidence" closed under the reader as it came (CI, 2026-12-02)
-  const opened = old && old.dataset.page === key
-    ? new Set([...old.querySelectorAll("details[data-fold]")].filter((d) => d.open).map((d) => d.dataset.fold)) : null;
+  const opened = old && old.dataset.page === key ? openFolds(old) : null;
   let body;
   if (!H.data) body = h("div", { class: "muted" }, t("Loading…"));
   else if (H.page && H.page.kind === "company") body = H.view && H.view.company ? companyPage(H.view) : h("div", { class: "muted" }, t("Loading…"));
@@ -323,7 +322,7 @@ function paintHuntNow(el) {
   else body = H.tab === "companies" ? companiesTable() : H.tab === "platforms" ? platformsTable() : H.tab === "picked" ? pickedPage() : appsTable();
   const sc = h("div", { class: "hunt-scroll", "data-page": key }, h("div", { class: "hunt-wrap" + (H.page ? " is-page" : "") }, body));
   if (key.startsWith("table:") && H.data) sc._stamp = huntStamp();
-  if (opened && opened.size) for (const d of sc.querySelectorAll("details[data-fold]")) if (opened.has(d.dataset.fold)) d.open = true;
+  reopenFolds(sc, opened);
   el.replaceChildren(huntBar(), sc);
   dbvLazy(sc);           // the rows where it was read to drawn first, so the scroll below lands on them
   sc.scrollTop = scroll;
@@ -2101,6 +2100,7 @@ async function historyModal({ target = "", name = "" } = {}) {
     try { rows = (await api("GET", "/api/hunt/history" + (target ? "?target=" + encodeURIComponent(target) : ""))).history; }
     catch (err) { list.replaceChildren(h("p", { class: "muted" }, err.message)); return; }
     if (!rows.length) { list.replaceChildren(h("p", { class: "muted hist-empty" }, t("No chat has changed anything here yet."))); return; }
+    const opened = openFolds(list);   // an undo draws the list anew: the changes opened on other rows stay open
     list.replaceChildren(...rows.map((e) => {
       const keys = e.before === null ? [] : Object.keys(e.after).filter((k) => !HIDDEN_FIELDS.has(k));
       const when = e.at.slice(5, 16).replace("T", " ");
@@ -2123,13 +2123,14 @@ async function historyModal({ target = "", name = "" } = {}) {
         h("div", { class: "hist-main" },
           h("div", { class: "hist-what" }, h("b", null, e.name), h("span", { class: "hist-act" }, t(CHANGE_CMDS[e.cmd] || e.cmd))),
           h("div", { class: "muted hist-meta" }, when, chats[e.chat] ? h("span", { class: "hist-chat", title: chats[e.chat] }, chats[e.chat]) : null),
-          keys.length > 0 && h("details", { class: "hist-diff" },
+          keys.length > 0 && h("details", { class: "hist-diff", "data-fold": "hist:" + e.id },
             h("summary", null, keys.map((k) => t(CHANGE_FIELDS[k] || k)).join(", ")),
             keys.map((k) => h("div", { class: "hist-field" }, h("div", { class: "hist-k" }, t(CHANGE_FIELDS[k] || k)),
               h("div", { class: "hist-before" + (blank(e.before[k]) ? " is-blank" : "") }, changeValue(k, e.before[k])),
               h("div", { class: "hist-after" + (blank(e.after[k]) ? " is-blank" : "") }, changeValue(k, e.after[k])))))),
         undo);
     }));
+    reopenFolds(list, opened);
   };
   paint();
 }

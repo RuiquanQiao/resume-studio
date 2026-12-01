@@ -695,6 +695,7 @@ function paintEditor({ flash = false, keepScroll = true } = {}) {
   if (docMode()) { paintDocument({ keepScroll, flash }); return; }
   const mid = $("#editor");
   const scroll = mid.scrollTop;
+  const opened = keepScroll ? openFolds(mid) : null;   // the same page drawn anew: what the user opened stays open
   const wrap = h("div", { class: "editor is-page", id: "active" });   // not "page": that is a preview page
   wrap.append(h("div", { class: "page-back" }, h("button", { class: "btn sm ghost", onclick: () => select((ui.lastDoc || {}).kind || "profile", (ui.lastDoc || {}).id ?? null) },
     icon("chevLeft"), t("Back to the document")), h("span", { class: "spacer" }), previewToggle()));
@@ -702,6 +703,7 @@ function paintEditor({ flash = false, keepScroll = true } = {}) {
   if (ui.draft == null && ui.sel.kind !== "sections" && !NOT_IN_FILE.has(ui.sel.kind)) wrap.append(h("p", { class: "muted" }, t("Nothing here.")));
   else wrap.append(...[BUILDERS()[ui.sel.kind]()].flat(Infinity).filter(Boolean));
   mid.replaceChildren(wrap);
+  reopenFolds(wrap, opened);   // before the scroll: an opened fold is part of the height scrolled to
   mid.scrollTop = keepScroll ? scroll : 0;
   if (flash) wrap.classList.add("flash");
 }
@@ -1400,9 +1402,13 @@ function evidenceRow(e, p, i, row) {
   }[st];
   // what changed is the chip itself: a click unfolds the commits and files under the row
   const detail = st === "changed" && row.changes ? changeDetail(row.changes) : null;
+  // kept by path: the form is drawn anew on every refresh and evidence check, which closed it under the reader
+  ui.evOpen = ui.evOpen || new Set();
+  if (detail && ui.evOpen.has(p)) detail.classList.remove("hidden");
   const status = detail
-    ? h("button", { class: "ev-chip new ev-toggle", "aria-expanded": "false", title: t("See what changed"), onclick: (ev) => {
+    ? h("button", { class: "ev-chip new ev-toggle", "aria-expanded": String(ui.evOpen.has(p)), title: t("See what changed"), onclick: (ev) => {
       const open = detail.classList.toggle("hidden") === false;
+      if (open) ui.evOpen.add(p); else ui.evOpen.delete(p);
       ev.currentTarget.setAttribute("aria-expanded", String(open));
     } }, icon("refresh"), changeSummary(row.changes), icon("chev"))
     : chip;

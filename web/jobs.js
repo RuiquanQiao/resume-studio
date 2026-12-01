@@ -396,8 +396,8 @@ function postingView() {
   if (sections.length || a.posting || (a.raw && !a.structured)) {
     out.push(card(t("Full report"), a.report || "", [
       a.raw && !a.structured && !sections.length ? h("div", { class: "md report-md", html: md(a.raw) }) : null,
-      ...sections.map((x) => h("details", { class: "rep-sec" }, h("summary", null, x.title), h("div", { class: "md report-md", html: md(x.markdown) }))),
-      a.posting && h("details", { class: "rep-sec" }, h("summary", null, t("The posting (archived)")), h("div", { class: "md report-md posting-text", html: md(a.posting) })),
+      ...sections.map((x) => h("details", { class: "rep-sec", "data-fold": `rep:${a.id}:${x.title}` }, h("summary", null, x.title), h("div", { class: "md report-md", html: md(x.markdown) }))),
+      a.posting && h("details", { class: "rep-sec", "data-fold": `rep:${a.id}:posting` }, h("summary", null, t("The posting (archived)")), h("div", { class: "md report-md posting-text", html: md(a.posting) })),
     ], { cls: "report" }));
   }
   return out;
