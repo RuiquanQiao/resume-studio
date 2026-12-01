@@ -185,6 +185,10 @@ class Scanner:
         # the run started from the window (start): the companies still waiting, and how far it got, so the window
         # can say "3 of 12" from the click to the end, between one company and the next too
         self.queue: list[str] = []
+        # a company a worker has taken off the queue and not yet begun to read: stopped there, it is never read (a
+        # Stop pressed in that moment found it nowhere, and the scan went on behind a toast saying it had stopped,
+        # CI 2026-12-01)
+        self.taken: dict[str, Token] = {}
         self.batch: dict | None = None         # {total, done, auto} while a run goes on
         # how far each company's scan has got (jobhunt/progress.py): the lists it watches, and who to tell; told as
         # a "scan-progress" event of its own, never a reload of the whole tracker for each page that came
@@ -709,10 +713,11 @@ class Scanner:
         except (BrowserError, CdpError) as e:   # the tab itself didn't open: every script on it is unread
             return [e] * len(scripts)
 
-    def scan(self, ref: str, *, allow_route: bool = True, just_tried: bool = False) -> dict:
+    def scan(self, ref: str, *, allow_route: bool = True, just_tried: bool = False, token: Token | None = None) -> dict:
         """Read every site of the company that can be read without Claude. Says what needs Claude
-        (`needs`: "sites" when none is known, "claude" when a site has no route yet), and keeps that on the scan."""
-        res = self._scan(ref, allow_route=allow_route, just_tried=just_tried)
+        (`needs`: "sites" when none is known, "claude" when a site has no route yet), and keeps that on the scan.
+        `token`: the one a run's worker gave the company as it took it off the queue (`taken`)."""
+        res = self._scan(ref, allow_route=allow_route, just_tried=just_tried, token=token)
         if not res.get("busy") and not res.get("stopped"):
             self.postings.set_scan_state(res["company"], needs=res.get("needs") or "", unrouted=res.get("unrouted") or [])
         return res
@@ -795,10 +800,14 @@ class Scanner:
                 self.tell_progress({cid: self.progress_of(cid)})
         threading.Thread(target=tell, daemon=True).start()
 
-    def _scan(self, ref: str, *, allow_route: bool = True, just_tried: bool = False) -> dict:
+    def _scan(self, ref: str, *, allow_route: bool = True, just_tried: bool = False, token: Token | None = None) -> dict:
         c = self.hunt.company(ref)
-        tok = Token()
+        tok = token or Token()
         with self.lock:
+            if token is not None and self.taken.get(c["id"]) is token:
+                del self.taken[c["id"]]
+            if tok.stopped:   # stopped between leaving the queue and here: nothing was read
+                return {"company": c["id"], "stopped": True}
             if c["id"] in self.running:
                 return {"company": c["id"], "busy": True, "since": round(time.time() - self.started.get(c["id"], time.time()))}
             self.running[c["id"]] = "scan"
@@ -1039,7 +1048,7 @@ class Scanner:
         one the user starts makes the whole run theirs (routes may open the browser, and it ends with a toast).
         `every`: the run is Scan all (the window's Scan all button spins, and stops it, only for that)."""
         with self.lock:
-            new = [i for i in dict.fromkeys(ids) if i not in self.queue and i not in self.running]
+            new = [i for i in dict.fromkeys(ids) if i not in self.queue and i not in self.taken and i not in self.running]
             if self.batch is not None:
                 self.queue += new
                 self.batch["total"] += len(new)
@@ -1075,7 +1084,11 @@ class Scanner:
                 if self.batch is not None:
                     self.batch["total"] -= len(dropped)
                 halted = [cid for cid in self.tokens if cid in want]
-            for cid in halted:
+            # taken off the queue, not yet reading: let go like one being read (its worker counts it as done)
+            for cid in [x for x in self.taken if every or x in want]:
+                self.taken.pop(cid).stopped = True
+                halted.append(cid)
+            for cid in [x for x in halted if x in self.tokens]:
                 self.tokens.pop(cid).stopped = True
                 self.running.pop(cid, None)
                 self.started.pop(cid, None)
@@ -1090,11 +1103,14 @@ class Scanner:
                     return
                 cid = self.queue.pop(0)
                 auto = b["auto"]
+                tok = self.taken[cid] = Token()
             try:
-                res = self.scan(cid, allow_route=not auto or self.browser_open())
+                res = self.scan(cid, allow_route=not auto or self.browser_open(), token=tok)
             except Exception as e:  # noqa: BLE001  one company's trouble never stops the rest
                 res = {"company": cid, "error": str(e)}
             with self.lock:
+                if self.taken.get(cid) is tok:   # it failed before it began to read
+                    del self.taken[cid]
                 out.append(res)
                 if self.batch is b:
                     b["done"] += 1

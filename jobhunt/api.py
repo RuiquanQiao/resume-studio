@@ -501,7 +501,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
                 "scan": {k: v for k, v in st.items() if k != "route"} | {"recorded": bool(st.get("route")),
                                                                        "running": scanner.running.get(c["id"]),
                                                                        "progress": scanner.progress_of(c["id"]),
-                                                                       "queued": c["id"] in scanner.queue,
+                                                                       "queued": c["id"] in scanner.queue or c["id"] in scanner.taken,
                                                                        "sites": scanner.site_status(c)},
                 "keywords": posts.scans()["keywords"], "tracks": posts.tracks(),
                 # its nature not known yet: the tracks for some natures only can't say whether its roles are theirs
@@ -673,7 +673,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         return {**tb, "platforms": platforms(), "tracker": tracker(), "career_ops": co_on(),
                 "scan": {"keywords": sc["keywords"], "tracks": sc["tracks"], "daily": sc["daily"], "last_all": sc["last_all"],
                          "running": dict(scanner.running), "progress": scanner.progress_all(), "providers": scanner.providers_ready(),
-                         "last_run": scanner.last_run, "queued": list(scanner.queue), "reading": descs.status(), "read_last": descs.last,
+                         "last_run": scanner.last_run, "queued": list(scanner.queue) + list(scanner.taken), "reading": descs.status(), "read_last": descs.last,
                          "batch": dict(scanner.batch) if scanner.batch else None},
                 "changes": posts.changes(), "geo": located(places), "places": place_names(places), "natures": nature_catalog()}
 

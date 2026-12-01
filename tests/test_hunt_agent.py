@@ -1157,6 +1157,42 @@ def test_a_run_shows_how_far_it_got_from_the_click_to_the_end(hunt, monkeypatch)
     assert sc.batch is None and [f.__name__ for f in threads].count("_run") == 1
 
 
+@pytest.mark.parametrize("which", [["C1"], None], ids=["its own Stop", "Stop all"])
+def test_a_scan_stopped_just_as_it_leaves_the_queue_reads_nothing(hunt, which):
+    """CI, 2026-12-01: Stop pressed in the moment a worker had taken the company off the queue but not yet begun to
+    read it found the company nowhere (neither queued nor being read). The toast said the scan had stopped, and the
+    scan went on reading behind it. Stopped there, it is let go like one being read: nothing is read."""
+    import threading
+    ps = Postings(hunt)
+    hunt.add_company({"name": "星河科技", "site": "https://careers.xinghe.example/campus"})
+    page = "https://careers.xinghe.example/campus/jobs"
+    browser = FakeBrowser({page: {"postings": [{"title": "服务端研发工程师", "url": page + "/1"}]}})
+    sc = Scanner(hunt, ps, NoTool(), browser, lambda: None)
+    sc.save_route("星河科技", {"pages": [{"url": page, "script": "async (h) => ({postings: []})"}]})
+    browser.opened.clear()                                                         # saving the route tried it once
+    left, go = threading.Event(), threading.Event()
+    company = hunt.company
+
+    def slow_company(ref):   # the worker, just off the queue, before the scan has begun
+        if threading.current_thread().name.startswith("hunt-scan"):
+            left.set()
+            go.wait(10)
+        return company(ref)
+    hunt.company = slow_company
+    sc.start(["C1"])
+    assert left.wait(10)
+    assert sc.queue == [] and "C1" not in sc.running
+    stopped = sc.stop(which)
+    assert stopped["stopped"] == ["C1"], stopped
+    go.set()
+    end = time.time() + 10
+    while (sc.batch is not None or sc.taken) and time.time() < end:
+        time.sleep(0.02)
+    hunt.company = company
+    assert browser.opened == [] and ps.all("C1") == []                           # nothing was read
+    assert sc.running == {} and sc.taken == {} and sc.batch is None
+
+
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="Node.js not installed")
 
 
