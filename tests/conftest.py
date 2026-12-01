@@ -60,6 +60,19 @@ def pytest_runtest_makereport(item, call):
         elif hasattr(v, "pages") and hasattr(v, "new_page"):       # a browser context
             pages.extend(v.pages)
     name = re.sub(r"[^\w.-]+", "_", item.name)[:120]
+    # the server's side: each chat as the server holds it (did a card reach it?), and what the fake Claude was sent
+    server = (getattr(item, "funcargs", None) or {}).get("server")
+    try:
+        if server is not None and hasattr(server, "req"):
+            FAILURES.mkdir(parents=True, exist_ok=True)
+            listing = server.req("GET", "/api/chats")[1]
+            chats = {c["id"]: server.req("GET", f"/api/chats/{c['id']}")[1] for c in (listing.get("chats") or [])[:5]}
+            (FAILURES / f"{name}-chats.json").write_text(json.dumps(chats, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        log = os.environ.get("FAKE_CLAUDE_LOG")
+        for f in Path(log).parent.glob(Path(log).name + "*") if log else []:
+            shutil.copy(f, FAILURES / f"{name}-{f.name}")
+    except Exception:  # noqa: BLE001 - diagnostics only
+        pass
     for i, pg in enumerate(dict.fromkeys(pages)):
         try:
             FAILURES.mkdir(parents=True, exist_ok=True)

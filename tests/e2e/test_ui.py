@@ -2202,6 +2202,8 @@ def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(pag
         # (2026-11-15: three buttons opened the browser on one page)
         open_platform(pg)
         for mode, st in states[1:]:
+            if mode == "background":   # as above: "working" stays 3 s after the last command (timed out on CI)
+                pg.evaluate(browser_mode_reset)
             show(st, mode)
             assert pg.locator("#fillspace .fill-browser").count() == 0
             assert pg.locator("#fillspace button:has-text('显示')").count() == 0

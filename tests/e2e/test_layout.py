@@ -1250,7 +1250,7 @@ def test_a_number_in_a_round_badge_sits_in_its_middle(win, server):
     open_window(win, server, "zh")
     win.click(".ws-btn[data-ws=fill]")
     settle(win)
-    gaps = win.evaluate("""() => {
+    gaps = win.evaluate("""async () => {
       const host = document.createElement('div');
       // align-items:flex-start: each badge starts on a whole pixel. Centred against the taller buttons the pin dot sat
       // at a quarter pixel, and the text's baseline snapping to the pixel grid read as 1.5 px off on CI's Edge
@@ -1259,6 +1259,12 @@ def test_a_number_in_a_round_badge_sits_in_its_middle(win, server):
         + '<button class="fs-site">X<span class="fs-n warn">!</span></button><button class="fs-site">Y<span class="fs-n">12</span></button></div>'
         + '<span class="dbv-pindot">3</span><span class="req-match">2</span>';
       document.body.append(host);
+      // the canvas measures with the font it has now: until the page's font is loaded in each badge's weight it falls
+      // back to another (CI, 2026-12-01: 1.5 px off), so load them first
+      await Promise.all([...host.querySelectorAll('.fs-n, .dbv-pindot, .req-match')].map((el) => {
+        const cs = getComputedStyle(el); return document.fonts.load(`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, el.textContent);
+      }));
+      await document.fonts.ready;
       const out = {};
       for (const el of host.querySelectorAll('.fs-n, .dbv-pindot, .req-match')) {
         const cs = getComputedStyle(el), box = el.getBoundingClientRect();
