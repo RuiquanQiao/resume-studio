@@ -5,7 +5,6 @@ went. Kept in `resume-studio-data/autofill/` next to the data file (personal dat
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
@@ -17,6 +16,7 @@ from resume.service import Studio
 
 from . import profile, recipe, route, sites, sync
 from .sites import Site
+from core.atomic import replace as atomic_replace
 
 APPLY_STATES = ("doing", "done", "failed", "skipped")
 SITE_FIELDS = ("name", "home", "lang", "notes")   # what the user can change on any site in the list
@@ -50,7 +50,7 @@ class Autofill:
         self.root.mkdir(parents=True, exist_ok=True)
         tmp = self.root / "sites.tmp"
         tmp.write_text(json.dumps({"sites": recs}, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, self.root / "sites.json")
+        atomic_replace(tmp, self.root / "sites.json")
 
     def _companies(self) -> dict[str, dict]:
         try:
@@ -265,7 +265,7 @@ class Autofill:
             self.root.mkdir(parents=True, exist_ok=True)
             tmp = self._path(site_id).with_suffix(".tmp")
             tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
-            os.replace(tmp, self._path(site_id))
+            atomic_replace(tmp, self._path(site_id))
             return st
 
     # ---- which resume, in which language ------------------------------------------

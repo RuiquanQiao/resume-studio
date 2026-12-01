@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import natures
+from core.atomic import replace as atomic_replace
 
 BUNDLED = Path(__file__).resolve().parent / "data" / "directory"
 REMOTE = "https://raw.githubusercontent.com/RuiquanQiao/campus-employers/main/docs/data/"
@@ -323,10 +324,10 @@ class Directory:
             for code, data in got.items():
                 tmp = self.cache / f"{code}.json.tmp"
                 tmp.write_bytes(data)
-                tmp.replace(self.cache / f"{code}.json")
+                atomic_replace(tmp, self.cache / f"{code}.json")
             tmp = self.cache / "index.json.tmp"
             tmp.write_text(json.dumps(remote, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(self.cache / "index.json")   # last: the files it names are all in place
+            atomic_replace(tmp, self.cache / "index.json")   # last: the files it names are all in place
             with self.lock:
                 self._rows.clear()
                 self._index = None

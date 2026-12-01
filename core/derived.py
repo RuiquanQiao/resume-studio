@@ -13,11 +13,11 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
-import os
 import sys
 import threading
 from pathlib import Path
 from typing import Any, Callable
+from core.atomic import replace as atomic_replace
 
 
 class Derived:
@@ -61,7 +61,7 @@ class Derived:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_name(self.path.name + ".tmp")
             tmp.write_text(text, encoding="utf-8")
-            os.replace(tmp, self.path)
+            atomic_replace(tmp, self.path)
         except OSError:   # kept in memory all the same; the next start works it out again
             pass
 

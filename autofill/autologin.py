@@ -38,6 +38,7 @@ from urllib.parse import urlparse
 from core.browser import BrowserError, UserHasControl
 
 from .signin import base_domain
+from core.atomic import replace as atomic_replace
 
 STEPS = ("open", "click", "fill", "tick", "submit", "wait")
 CLICK_KINDS = ("button", "link", "clickable", "tab", "menuitem", "radio")
@@ -189,7 +190,7 @@ class Recipes:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+        atomic_replace(tmp, self.path)
 
     def save(self, key: str, recipe: dict, url: str, last: Outcome) -> None:
         with self.lock:

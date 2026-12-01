@@ -29,6 +29,7 @@ from typing import Any, Callable
 from . import dpapi
 from .cdp import CdpError, Connection, version_info
 from .i18n import t
+from core.atomic import replace as atomic_replace
 
 SNAPSHOT_JS = (Path(__file__).with_name("snapshot.js")).read_text(encoding="utf-8")
 WORLD = "resume-studio"
@@ -966,7 +967,7 @@ class ManagedBrowser:
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_name(path.name + ".tmp")
             tmp.write_bytes(dpapi.protect(json.dumps({"at": time.time(), "cookies": keep}).encode("utf-8")))
-            tmp.replace(path)
+            atomic_replace(tmp, path)
         except OSError:
             return 0
         return len(keep)

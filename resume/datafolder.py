@@ -15,6 +15,7 @@ from core.i18n import t
 from core.store import CACHE_DIR, DATA_DIR
 
 from .service import Studio
+from core.atomic import replace as atomic_replace
 
 
 def parts(studio: Studio) -> list[tuple[Path, str]]:
@@ -52,7 +53,7 @@ def export_zip(studio: Studio, target: Path) -> int:
                 for p, rel in _files(src):
                     z.write(p, f"{name}/{rel.as_posix()}")
                     n += 1
-        tmp.replace(target)
+        atomic_replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
     return n

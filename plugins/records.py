@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 import re
 import threading
 import time
@@ -15,6 +14,7 @@ from typing import Any
 from core.i18n import t
 
 from . import manifest
+from core.atomic import replace as atomic_replace
 
 _locks: dict[str, threading.RLock] = {}
 _locks_lock = threading.Lock()
@@ -62,7 +62,7 @@ class Records:
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         for attempt in range(20):
             try:
-                os.replace(tmp, self.path)
+                atomic_replace(tmp, self.path)
                 return
             except PermissionError:
                 if attempt == 19:

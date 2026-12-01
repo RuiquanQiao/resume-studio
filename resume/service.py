@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import time
@@ -16,6 +15,7 @@ from . import langs, model, skills, versions
 from .render import all_templates, get_renderer
 from .render.fonts import catalog as font_catalog
 from .render.raster import rasterize
+from core.atomic import replace as atomic_replace
 
 
 class Conflict(Exception):
@@ -105,7 +105,7 @@ class Studio:
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".tmp")
         tmp.write_text(json.dumps(seen, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        os.replace(tmp, p)
+        atomic_replace(tmp, p)
 
     def set_skill_level(self, name: str, level: str, why: str | None = None) -> dict:
         with self.store.lock:

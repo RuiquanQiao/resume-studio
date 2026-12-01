@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from core.atomic import replace as atomic_replace
 
 COLLECTIONS = ("GB1", "CNS1", "Japan1", "Korea1", "KR")
 _HYPHENS = {0x2010: 0x2D, 0x2011: 0x2D, 0x00AD: 0x2D}
@@ -191,5 +192,5 @@ def repair(pdf: Path) -> list[str]:
         tmp = pdf.with_suffix(".fixing.pdf")
         with open(tmp, "wb") as f:
             writer.write(f)
-        tmp.replace(pdf)
+        atomic_replace(tmp, pdf)
     return done

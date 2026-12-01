@@ -37,6 +37,7 @@ from . import agents, naming, netcheck
 from .claude_info import EFFORTS, valid_model_id
 from .events import EventBus
 from .i18n import t
+from core.atomic import replace as atomic_replace
 
 # default titles a chat may still carry from older versions: still replaced by the first message
 UNTITLED = ("新对话", "New chat")
@@ -123,7 +124,7 @@ class ChatStore:
         self.root.mkdir(parents=True, exist_ok=True)
         tmp = self._index_path().with_suffix(".tmp")
         tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, self._index_path())
+        atomic_replace(tmp, self._index_path())
 
     def meta(self, chat_id: str) -> dict | None:
         return next((c for c in self.list() if c["id"] == chat_id), None)
@@ -182,7 +183,7 @@ class ChatStore:
             path = self.root / f"{chat_id}.json"
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(msgs, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, path)
+            atomic_replace(tmp, path)
 
     def append(self, chat_id: str, msg: dict) -> None:
         with self.lock:

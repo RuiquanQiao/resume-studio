@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from core.i18n import t
+from core.atomic import replace as atomic_replace
 
 TABLES = ("apps", "companies", "platforms")
 # a plugin's collection: p.<plugin>.<collection> (docs/PLUGINS.md)
@@ -111,5 +112,5 @@ class Views:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            atomic_replace(tmp, self.path)
         return tb

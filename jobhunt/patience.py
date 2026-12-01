@@ -26,6 +26,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from . import progress
+from core.atomic import replace as atomic_replace
 
 KEEP = 20          # answers kept per site
 MAX_WAIT = 300     # one request never waits longer than this, however slow the site was
@@ -232,6 +233,6 @@ def _note(url: str, what: str, value: float) -> None:
             try:
                 tmp = _path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(_seen, ensure_ascii=False), encoding="utf-8")
-                tmp.replace(_path)
+                atomic_replace(tmp, _path)
             except OSError:
                 pass

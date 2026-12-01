@@ -42,6 +42,7 @@ from typing import Any
 
 from core.derived import Derived, code_key, stat_key
 from core.i18n import UI_LANGS, current, t
+from core.atomic import replace as atomic_replace
 
 DATA = Path(__file__).resolve().parent / "data"
 _CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
@@ -249,7 +250,7 @@ def _write_kept() -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         tmp = Path(path).with_name(Path(path).name + ".tmp")
         tmp.write_text(json.dumps({"key": _memo_key(), "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_replace(tmp, path)
     except OSError:   # kept in memory all the same; the next start reads the list again
         pass
 
@@ -481,7 +482,7 @@ def _save_found() -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"places": _found["places"], "asked": _found["asked"]}, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    atomic_replace(tmp, path)
 
 
 def use(hunt_dir: Path) -> None:
@@ -638,7 +639,7 @@ class Geo:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(pins, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            atomic_replace(tmp, self.path)
         if known(area):
             return self.places([{"id": area}]).get(area) or {}
         return self.lookup([area])[area] or {}

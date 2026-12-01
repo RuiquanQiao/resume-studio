@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from core.i18n import t
+from core.atomic import replace as atomic_replace
 
 SKIP_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".next", ".nuxt", "dist", "build",
@@ -164,7 +165,7 @@ class EvidenceTracker:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        atomic_replace(tmp, self.path)
 
     def _sig(self, path: str, force: bool) -> dict:
         hit = self._cache.get(path)

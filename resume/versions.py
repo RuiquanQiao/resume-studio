@@ -12,7 +12,6 @@ numbered 1, 2, 3… They stay when a subset is deleted (an application may still
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
@@ -23,6 +22,7 @@ from core.i18n import t
 from core.store import fingerprint, merge_into, to_plain
 
 from . import model, skills
+from core.atomic import replace as atomic_replace
 
 FACT_KEYS = ("notes", "evidence", "interview")
 SKILL_PICKS = ("show_skills", "hide_skills")   # live in the subset, kept in a version as what they made it show
@@ -140,7 +140,7 @@ class Versions:
         p = self._path(subset_id)
         tmp = p.with_name(p.name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        os.replace(tmp, p)
+        atomic_replace(tmp, p)
 
     # ---- reading ---------------------------------------------------------
     def all(self, subset_id: str) -> list[dict]:

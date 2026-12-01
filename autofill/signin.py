@@ -26,6 +26,7 @@ from core.domains import base_domain  # noqa: F401  (autologin.py imports it fro
 from core.i18n import t
 
 from .sites import Site
+from core.atomic import replace as atomic_replace
 
 # a request that signs in: its address names a sign-in, a code or a token
 SIGN_IN_CALL = re.compile(r"(log-?in|sign-?in|signon|passport|sso|auth|token|verify|captcha|sms|code|session|oauth)", re.I)
@@ -65,7 +66,7 @@ class Checks:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            atomic_replace(tmp, self.path)
 
     def forget(self, key: str) -> None:
         with self.lock:
@@ -73,7 +74,7 @@ class Checks:
             if data.pop(key, None) is not None:
                 tmp = self.path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-                tmp.replace(self.path)
+                atomic_replace(tmp, self.path)
 
 
 # Some sites ask who is signed in by a POST only (拼多多's account/info, 2026-11-30: a GET is refused). A check may

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .postings import _fold, _keyword, _takes
+from core.atomic import replace as atomic_replace
 
 MAX_SKILLS = 30
 VERSION = 2   # of the rules below: a role's skills worked out by older rules are worked out again (not hand-set ones)
@@ -204,7 +205,7 @@ class Lexicon:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"terms": terms}, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
+        atomic_replace(tmp, self.path)
 
     def learn(self, names: list[str]) -> None:
         with self.lock:
