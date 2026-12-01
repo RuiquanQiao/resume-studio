@@ -1781,7 +1781,7 @@ function openSettings(section = null) {
       h("div", { class: "acts" }, h("button", { class: "btn primary", onclick: done }, t("Done"))))));
   setTimeout(() => {
     if (section === "jobs") openPluginPage("career-ops");
-    else $(".modal .select", root).focus();
+    else $(".modal .select", root)?.focus();   // the dialog may be drawn anew or closed by then (a slow machine)
   }, 0);
 }
 
