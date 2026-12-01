@@ -1913,15 +1913,26 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         gate.set()
     time.sleep(0.5)
     assert [p for p in hunt.scanner.postings.all("C1")] == []                               # nothing read half-way was kept
-    # the company's own Scan button stops that company the same way
+    # the company's own Scan button stops that company the same way, also when Stop is pressed before the server
+    # has the start: the stop went first, found nothing, and the scan then ran on (CI, 2026-12-02)
     gate.clear()
+    held = []
     try:
         pg.evaluate("openHunt('company', 'C1')")
+        pg.route("**/api/hunt/scan", lambda route: held.append(route))
         pg.click("#company-scan")
         pg.wait_for_selector("#company-scan[aria-busy=true]")
-        pg.click("#company-scan")
-        pg.wait_for_selector("#toast.show:has-text('已停止扫描')")
+        pg.click("#company-scan")                                          # Stop, the start still on its way
+        end = time.time() + 10
+        while not held and time.time() < end:
+            pg.wait_for_timeout(50)
+        assert held
+        for r in held:
+            r.continue_()
+        pg.unroute("**/api/hunt/scan")
+        pg.wait_for_selector("#toast.show:has-text('此公司的在招岗位')")     # this company's stop, not Scan all's
         pg.wait_for_selector("#company-scan:not([aria-busy])")
+        assert hunt.scanner.running == {} and hunt.scanner.batch is None
     finally:
         gate.set()
 

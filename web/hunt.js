@@ -971,7 +971,8 @@ async function scanCompanies(ids = null) {
   H.starting = ids || "all";   // the button spins from the click, not from the server's first word
   paintHunt();
   try {
-    await api("POST", "/api/hunt/scan", ids ? { companies: ids } : {});
+    H.startReq = api("POST", "/api/hunt/scan", ids ? { companies: ids } : {});
+    await H.startReq;
     H.starting = null;
     await loadHunt({ quiet: true });
   } catch (e) { toast(e.message); }
@@ -982,6 +983,9 @@ async function scanCompanies(ids = null) {
 // read is kept; the ones already scanned keep their results (Scanner.stop)
 async function stopScan(ids = null) {
   try {
+    // Stop pressed while the start is still on its way: the server would take the stop first (nothing to stop yet)
+    // and then start the scan (CI, 2026-12-02). The stop follows the start.
+    if (H.startReq) await H.startReq.catch(() => {});
     const r = await api("POST", "/api/hunt/scan/stop", ids ? { companies: ids } : {});
     if (!ids) toast(t("Scanning stopped. Companies already scanned keep their results; the one being read was left as it was."), { ms: 5000 });
     else if ((r.stopped || []).length || (r.dequeued || []).length) toast(t("Scan stopped. Its open roles are as the last finished scan left them."), { ms: 4000 });
