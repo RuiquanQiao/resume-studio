@@ -501,12 +501,21 @@ def linkedin_conflict(pg, c):
             continue
 
 
-FILL_TROUBLE = js("""() => { const v = F.view[F.site];
-    v.route = {...(v.route || {}), recorded: true, pages: 2, broken: 'the selector .pv-top-card no longer matches anything'};
-    v.last_check = {...(v.last_check || {}), notes: [{kind: 'removed_there_changed_here', label: 'Graduate Teaching Assistant, School of Computing'}]};
-    v.signed_out = true;
-    F.browser = {...(F.browser || {}), found: true, state: 'error', error: 'Microsoft Edge closed before DevTools answered (exit code 1)'};
-    paintPlatform(); paintFillBrowser(); }""")
+def linkedin_in_trouble(c):
+    """LinkedIn read, then everything wrong at once: its route broken, a note from the last check, signed out, the
+    browser crashed. Kept on the server, not written into the window: the reading's own event reached the window
+    late on CI, reloaded the site's view from the server and drew it without the trouble (CI, 2026-12-01)."""
+    read_linkedin(c)
+    fill = c.server.inst.fill
+    url = "https://www.linkedin.com/in/me/"
+    lc = fill.load("linkedin").get("last_check") or {"at": time.time(), "mode": "route", "synced": True, "conflicts": 0}
+    fill.save("linkedin", route={"pages": [{"url": url, "reads": ["basics"], "script": "async (h) => ({})"},
+                                           {"url": url + "details/experience/", "reads": ["experience"], "script": "async (h) => ({})"}]},
+              route_broken="the selector .pv-top-card no longer matches anything",
+              last_check={**lc, "notes": [{"kind": "removed_there_changed_here", "label": "Graduate Teaching Assistant, School of Computing"}]},
+              signed_out=True)
+    b = c.server.inst.browser
+    b.state, b.error = "error", "Microsoft Edge closed before DevTools answered (exit code 1)"
 
 
 # ---- the plan (docs/PLAN.md): a long document, with versions
@@ -870,8 +879,8 @@ STATES = [
     State("applying, a platform's copy in conflict", then(open_platform, wait("#fill-tabs .fv-tab.on"), linkedin_conflict,
                                                           wait(".ff.conflict .ff-conflict")),
           [".ff-conflict", "#fill-tabs .fs-n.warn", ".fill-banner.warn"], prepare=read_linkedin),
-    State("applying, a platform in trouble", then(open_platform, wait("#fill-tabs .fv-tab.on"), FILL_TROUBLE),
-          [".fill-banner.warn"], prepare=read_linkedin),
+    State("applying, a platform in trouble", then(open_platform, wait("#fill-tabs .fv-tab.on")),
+          [".fill-banner.warn"], prepare=linkedin_in_trouble),
     State("plan, empty", plan, ["#planspace .plan-empty", "#chat .chat-welcome"]),
     State("plan, a long document", then(plan, wait("#planspace .plan-doc")), ["#planspace .plan-doc li.task .check", "#planspace .plan-doc table"],
           prepare=plan_versions),
