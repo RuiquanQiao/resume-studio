@@ -18,9 +18,16 @@ so the run takes as long as its slowest group. It prints one line per group (cou
 failure; full output is in `.cache/check/<group>.log`, ending with the group's slowest tests. A test that waits
 on a module setting (`feishu.WAITS`) must have the code read it when called, not as a default argument, or the
 patch never reaches it (a 230 s test, 2026-11-10). A failed test is run again on its own: passing then, it is listed as
-`INTERMITTENT`, not `FAILED`. Run it after every change, in the background, and read only its summary; open a
-log only for a failure. An intermittent test is still a bug to fix: each one costs a look every time it turns red.
-For one test while working, `pytest <file> -k <name>` as usual.
+`INTERMITTENT`, not `FAILED`. Open a log only for a failure. An intermittent test is still a bug to fix: each one
+costs a look every time it turns red.
+
+**When it runs** (since 2026-12-01). Each change runs only its related tests while working
+(`pytest <file> -k <name>`, plus the new test that fails on the old code), so the next change can start in
+seconds. The full run is GitHub Actions' job (`.github/workflows/tests.yml`): every push to main runs
+`scripts/check.py` on a Windows runner, and a failed run keeps its logs and screenshots as the `test-logs`
+artifact (`gh run list`, `gh run view <id> --log-failed`). A red run is fixed first, in a new commit. Never run the
+full suite in the folder being edited: the tests read the working files, so its result matches no version; when a
+local full run is needed, run it on a commit checked out in a separate `git worktree` under `.cache/`.
 
 | Layer | File | Covers |
 | --- | --- | --- |
