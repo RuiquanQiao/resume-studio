@@ -60,7 +60,16 @@ def big(speed_ctx, server):
     pg.wait_for_selector(".dbv-view[data-table=companies] tbody tr[data-id]")
     # what the window loads besides (the platforms, the views, the report) has come and been drawn
     pg.wait_for_function("() => F.sites && DBV.tables && !H.loading && REPORT.at > 0")
-    pg.wait_for_timeout(500)
+    # and the overview holds still: the companies written before the window opened can still come as a change, and
+    # a change draws the table anew, so a test that keeps the table and expects it back found another (CI,
+    # 2026-12-01; a fixed half second was waited here before)
+    for _ in range(20):
+        pg.evaluate("async () => { await (H.loading || null); window.__data = H.data; await loadHunt({ quiet: true }); }")
+        if pg.evaluate("() => H.data === window.__data"):
+            break
+        pg.wait_for_timeout(300)
+    else:
+        raise AssertionError("the overview never held still")
     yield pg
     pg.close()
     assert not errors, errors
