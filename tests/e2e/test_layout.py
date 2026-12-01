@@ -1284,7 +1284,9 @@ def test_a_number_in_a_round_badge_sits_in_its_middle(win, server):
     SHOTS.mkdir(parents=True, exist_ok=True)
     win.locator("#badge-probe").screenshot(path=str(SHOTS / "round-badges.png"))
     win.evaluate("document.querySelector('#badge-probe').remove()")
-    bad = {k: v for k, v in gaps.items() if abs(v["top"] - v["bottom"]) > 1}
+    # 1.5 px, not 1: font hinting draws the same digit a pixel shorter on one machine than another (the pin dot's 3:
+    # 5.25 / 4.75 here, 6.25 / 4.75 on CI's Windows Server). The reported bug sat several pixels low.
+    bad = {k: v for k, v in gaps.items() if abs(v["top"] - v["bottom"]) > 1.5}
     assert not bad, gaps
 
 
