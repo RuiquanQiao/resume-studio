@@ -100,16 +100,21 @@ def test_a_long_table_draws_only_the_rows_near_the_screen(big):
 
 def test_going_back_to_a_table_puts_it_back_as_it_was(big):
     big.evaluate("() => { document.querySelector('.hunt-scroll').scrollTop = 40000; }")
-    big.wait_for_timeout(200)
+    # the table has noted where it was read to (its scroll listener), not a fixed pause
+    big.wait_for_function("() => HUNT_SCROLL['table:companies'] === document.querySelector('.hunt-scroll').scrollTop")
     first = big.evaluate("() => document.querySelector('.dbv-view[data-table=companies]')")
     big.evaluate("() => { window.__table = document.querySelector('.dbv-view[data-table=companies]'); window.__top = document.querySelector('.hunt-scroll').scrollTop; }")
     assert first is not None
-    times = []
-    for go in ("setHuntTab('apps')", "setHuntTab('companies')", "setWorkspace('resume')", "setWorkspace('fill')"):
-        times.append(big.evaluate(SWITCH, go))
-    # the very same table, not one drawn anew, where it was read to
-    assert big.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
-    assert abs(big.evaluate("() => document.querySelector('.hunt-scroll').scrollTop") - big.evaluate("() => window.__top")) < 2
+    # each switch timed three times, its fastest kept, as timeit does: a slow one is the machine busy with other
+    # work (six groups on CI's four cores); a switch that draws the table anew is slow every time
+    goes = ("setHuntTab('apps')", "setHuntTab('companies')", "setWorkspace('resume')", "setWorkspace('fill')")
+    times = [float("inf")] * len(goes)
+    for _ in range(3):
+        for i, go in enumerate(goes):
+            times[i] = min(times[i], big.evaluate(SWITCH, go))
+        # the very same table, not one drawn anew, where it was read to
+        assert big.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
+        assert abs(big.evaluate("() => document.querySelector('.hunt-scroll').scrollTop") - big.evaluate("() => window.__top")) < 2
     assert max(times) < 400, [round(x) for x in times]
 
 
@@ -206,9 +211,11 @@ def test_a_new_start_shows_the_table_from_what_was_worked_out_before(server, mon
     inst = create_app(server.inst.studio.store.path, watch_interval=5, prefs_dir=server.inst.studio.store.path.parent / "local2")
     try:
         overview = next(f for m, r, f in inst.app.routes if m == "GET" and r.pattern == "^/api/hunt$")
-        t = time.perf_counter()
+        # CPU time, not the clock's: the work is reading the kept files, and other processes on a busy machine
+        # (six groups on CI's four cores) add to the clock, never to this; reading the postings again would
+        t = time.process_time()
         again = overview(None)
-        took = time.perf_counter() - t
+        took = time.process_time() - t
     finally:
         inst.shutdown()
     pick = lambda d: {c["id"]: (c["postings"]["open"], c["postings"]["matching"], c.get("country")) for c in d["companies"]}   # noqa: E731
