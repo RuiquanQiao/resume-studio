@@ -75,3 +75,4 @@ jobs:
             .cache/check/
             tests/artifacts/
           retention-days: 14
+          include-hidden-files: true   # .cache/ starts with a dot: left out by default
