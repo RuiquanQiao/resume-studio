@@ -2060,6 +2060,25 @@ def test_an_open_cards_head_stays_at_the_top_and_folds_from_there(page, server):
     pg.wait_for_selector(".hunt-wrap:not(.is-page)")
 
 
+def test_an_opened_fold_on_a_company_page_stays_open_when_the_page_is_drawn_anew(page, server):
+    """CI, 2026-12-02: "View the evidence" opened under a site, a redraw of the company's page (its view coming back,
+    a scan's news) closed it again under the reader. Folds the user opened stay open; the others stay shut."""
+    pg = page
+    hunt = server.inst.hunt
+    c = hunt.add_company({"name": "无列表公司", "sites": [
+        {"url": "https://careers.nolist.example/campus", "no_list": {"at": time.strftime("%Y-%m-%d"), "evidence": "页面仅有宣讲会日程。"}},
+        {"url": "https://careers.nolist.example/intern", "no_list": {"at": time.strftime("%Y-%m-%d"), "evidence": "页面仅有联系方式。"}}]})
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('company', '{c['id']}')")
+    pg.wait_for_selector(".hunt-wrap.is-page .co-site-proof")
+    pg.evaluate("() => { document.querySelector('.co-site-proof').open = true; }")
+    pg.evaluate("() => paintHunt()")
+    assert pg.evaluate("() => [...document.querySelectorAll('.co-site-proof')].map((d) => d.open)") == [True, False]
+    pg.wait_for_selector(".co-site-proof-body button", state="visible")
+    pg.click(".hunt-tab[data-tab=companies]")                                   # off the company's page for the next test
+    pg.wait_for_selector(".hunt-wrap:not(.is-page)")
+
+
 def test_a_system_the_ai_reads_one_company_at_a_time_is_offered_to_report(page, server):
     """User, 2026-11-12: many companies on a system the app can't read built in each cost the AI; the developer
     should hear of it. The companies table offers the report; the user sees the whole text first and sends it

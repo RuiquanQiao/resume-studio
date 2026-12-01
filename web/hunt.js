@@ -311,6 +311,10 @@ function paintHuntNow(el) {
   if (old && old.dataset.page !== key && old.dataset.page.startsWith("table:") && H.data) HUNT_SCROLL[old.dataset.page] = old.scrollTop;
   // a table remembers where it was read to: back from a company's page, it opens there again (a page opens at its top)
   const scroll = old && old.dataset.page === key ? old.scrollTop : key.startsWith("table:") ? HUNT_SCROLL[key] || 0 : 0;
+  // folds the user opened on this page stay open when it is drawn anew (a scan's news, the view coming back from
+  // the server): "View the evidence" closed under the reader as it came (CI, 2026-12-02)
+  const opened = old && old.dataset.page === key
+    ? new Set([...old.querySelectorAll("details[data-fold]")].filter((d) => d.open).map((d) => d.dataset.fold)) : null;
   let body;
   if (!H.data) body = h("div", { class: "muted" }, t("Loading…"));
   else if (H.page && H.page.kind === "company") body = H.view && H.view.company ? companyPage(H.view) : h("div", { class: "muted" }, t("Loading…"));
@@ -319,6 +323,7 @@ function paintHuntNow(el) {
   else body = H.tab === "companies" ? companiesTable() : H.tab === "platforms" ? platformsTable() : H.tab === "picked" ? pickedPage() : appsTable();
   const sc = h("div", { class: "hunt-scroll", "data-page": key }, h("div", { class: "hunt-wrap" + (H.page ? " is-page" : "") }, body));
   if (key.startsWith("table:") && H.data) sc._stamp = huntStamp();
+  if (opened && opened.size) for (const d of sc.querySelectorAll("details[data-fold]")) if (opened.has(d.dataset.fold)) d.open = true;
   el.replaceChildren(huntBar(), sc);
   dbvLazy(sc);           // the rows where it was read to drawn first, so the scroll below lands on them
   sc.scrollTop = scroll;
@@ -1553,11 +1558,11 @@ function postingsCard(v) {
       : searchHid ? h("p", { class: "muted card-p", id: "company-search-none" }, t("Nothing matches"))
       : open.length > 0 && h("p", { class: "muted card-p" }, t("None of its roles is in your tracks. Change your tracks, or show all."),
         " ", h("button", { class: "linkish", onclick: () => editTracks() }, t("Edit tracks"))),
-    stale.length > 0 && h("details", { class: "post-closed", id: "company-stale" },
+    stale.length > 0 && h("details", { class: "post-closed", id: "company-stale", "data-fold": "stale" },
       h("summary", { title: t("Still on its site, but the closing date has passed, or there is none and it was posted over a year ago") },
         icon("down"), t("{n} probably over", { n: stale.length })),
       h("div", { class: "post-list" }, stale.slice(0, 200).map(row))),
-    closed.length > 0 && h("details", { class: "post-closed" }, h("summary", null, icon("down"), t("{n} closed", { n: closed.length })), h("div", { class: "post-list" }, closed.slice(0, 200).map(row))),
+    closed.length > 0 && h("details", { class: "post-closed", "data-fold": "closed" }, h("summary", null, icon("down"), t("{n} closed", { n: closed.length })), h("div", { class: "post-list" }, closed.slice(0, 200).map(row))),
   ], { cls: "postings-card", fold: "company-postings", count: open.length || null, actions: acts });
 }
 
@@ -2521,7 +2526,7 @@ function siteNotes(c, x, unmark) {
     x.owner_source && h("a", { href: x.owner_source, "data-ext": "", class: "src-link", title: x.owner_source }, t("source: {site}", { site: siteName(x.owner_source) }))));
   else if ((c.owner_missing || []).includes(x.url)) notes.push(h("div", { class: "co-site-whose warn" }, icon("alert"),
     h("span", null, t("This site is under another domain than the company's, and its relation to the company has not been stated."))));
-  if (x.no_list) notes.push(h("details", { class: "co-site-proof" },
+  if (x.no_list) notes.push(h("details", { class: "co-site-proof", "data-fold": "proof:" + x.url },
     h("summary", null, t("On {date}, the AI verified that this site provides no job list. View the evidence", { date: x.no_list.at })),
     h("div", { class: "co-site-proof-body" }, x.no_list.evidence,
       h("button", { class: "btn sm", onclick: unmark }, t("Withdraw this finding")))));
