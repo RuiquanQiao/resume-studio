@@ -44,6 +44,22 @@ def pytest_configure(config):
 
 FAILURES = ROOT / "tests" / "artifacts" / "failures"
 
+# The window's own requests, counted by the page (page.add_init_script(COUNT_REQUESTS)), so a test can wait until the
+# window has done what it does on its own (quiet) instead of a fixed pause. The events' stream is no fetch.
+COUNT_REQUESTS = """(() => {
+  let n = 0; const f = window.fetch;
+  window.__net = { busy: () => n, last: 0 };
+  window.fetch = function (...a) { n++; return f.apply(this, a).finally(() => { n--; window.__net.last = performance.now(); }); };
+})();"""
+
+
+def quiet(pg, timeout: float = 60000):
+    """The window is started (its chats loaded, its events connected and caught up) and no request of its own has
+    been in flight for 400 ms: whatever a load or a refresh was going to draw has been drawn. A state written into
+    the window before that was drawn over (CI 2026-12-01), and a fixed pause was too short on a busy machine."""
+    pg.wait_for_function("""() => typeof ui !== 'undefined' && ui.started && window.__net && window.__net.busy() === 0
+                                  && performance.now() - window.__net.last > 400""", polling=100, timeout=timeout)
+
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):

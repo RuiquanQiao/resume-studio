@@ -22,7 +22,7 @@ from typing import Callable
 
 import pytest
 
-from conftest import ROOT, edge_args
+from conftest import COUNT_REQUESTS, ROOT, edge_args, quiet
 from test_ui import FILL_NOW, add_long_bullet, choose, connected, open_entry, open_facts, open_job_search, state, wait_until  # noqa: F401
 
 pytestmark = pytest.mark.e2e
@@ -64,6 +64,7 @@ def win(layout_ctx, server):
     pg = layout_ctx.new_page()
     errors: list[str] = []
     pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    pg.add_init_script(COUNT_REQUESTS)
     pg.goto(server.url)
     pg.evaluate("localStorage.clear()")
     yield pg
@@ -119,7 +120,11 @@ def nothing(pg, c):
 
 
 def js(code):
-    return lambda pg, c: pg.evaluate(code)
+    """Code run in the window, once it is quiet: what it sets is never drawn over by a load still coming."""
+    def run(pg, c):
+        quiet(pg)
+        return pg.evaluate(code)
+    return run
 
 
 def then(*steps):
@@ -827,7 +832,7 @@ STATES = [
     State("applying, a company's sites with who runs them and a site that lists no roles",
           then(applying("companies"), click(".dbv-view tr[data-id='C1'] .dbv-title"),
                lambda pg, c: pg.wait_for_selector(".co-site-proof"),
-               lambda pg, c: pg.evaluate("() => { const d = document.querySelector('.co-site-proof'); d.open = true; d.scrollIntoView({block: 'center'}); }")),
+               js("() => { const d = document.querySelector('.co-site-proof'); d.open = true; d.scrollIntoView({block: 'center'}); }")),
           [".co-site-whose.warn", ".co-site-whose.muted", ".co-site-proof-body button"], prepare=sites_with_proof),
     State("applying, a company whose scan read only some pages", then(applying("companies"), click(".dbv-view tr[data-id='C1'] .dbv-title")),
           [".card-acts .fs-status.warn", ".note-bar.warn", ".post-row"], prepare=scan_read_in_part),

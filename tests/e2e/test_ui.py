@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ROOT, calls, edge_args
+from conftest import COUNT_REQUESTS, ROOT, calls, edge_args, quiet
 
 pytestmark = pytest.mark.e2e
 ART = ROOT / "tests" / "artifacts"
@@ -64,6 +64,7 @@ def page_all(browser_ctx, server):
     # what the last test left (a company page it had open, say) is cleared before the app's first script reads it:
     # cleared after the first load, the app had already asked for that company, gone with the last test's data (a 404).
     # Once per tab (sessionStorage), so a test that reloads keeps what it stored.
+    pg.add_init_script(COUNT_REQUESTS)   # quiet(): what the window loads on its own has come
     pg.add_init_script("if (!sessionStorage.getItem('e2e-fresh')) { localStorage.clear(); sessionStorage.setItem('e2e-fresh', '1'); }")
     pg.goto(server.url)
     pg.wait_for_selector(".entry")
@@ -1377,7 +1378,9 @@ def test_signed_out_claude_explains_how_to_sign_in(page, server, fake_claude):
     page.fill("#chat-input", "/login")
     page.keyboard.press("Enter")
     page.wait_for_function("() => document.querySelector('#chat-input').value === ''")
-    page.wait_for_timeout(500)
+    end = time.time() + 10
+    while len(opened) < 2 and time.time() < end:                                # the route's handler runs while the page waits
+        page.wait_for_timeout(50)
     assert len(opened) == 2 and opened[0].endswith("/api/agents/claude/login")
     assert len(calls(fake_claude)) == n_calls   # nothing went to the agent
 
@@ -1885,7 +1888,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         end = time.time() + 15
         while "C1" not in hunt.scanner.running and time.time() < end:
             time.sleep(0.05)
-        pg.wait_for_timeout(600)
+        quiet(pg)
         pg.mouse.move(0, 0)
         width = "document.querySelector('#hunt-scan-all').getBoundingClientRect().width"
         w = pg.evaluate(width)
@@ -1934,7 +1937,8 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         pg.unroute("**/api/hunt/scan")
         pg.wait_for_selector("#toast.show:has-text('此公司的在招岗位')")     # this company's stop, not Scan all's
         pg.wait_for_selector("#company-scan:not([aria-busy])")
-        assert hunt.scanner.running == {} and hunt.scanner.batch is None
+        # the run's thread ends a moment after the window shows it stopped: waited for, not read at once
+        wait_until(lambda: hunt.scanner.running == {} and hunt.scanner.batch is None, msg="the run ended")
     finally:
         gate.set()
 
@@ -2409,7 +2413,7 @@ def test_a_search_box_takes_chinese_typed_through_an_ime(page_all, server):
     pg.keyboard.press("Control+3")
     pg.click(".hunt-tab[data-tab=companies]")
     pg.wait_for_selector(".dbv-view tbody:has-text('腾讯 IME')")
-    pg.wait_for_timeout(600)   # the repaints the two new companies cause land first (rebuilding an idle box is fine)
+    quiet(pg)   # the repaints the two new companies cause land first (rebuilding an idle box is fine)
     pg.click("#table-search")
     pg.evaluate("() => { document.querySelector('#table-search').dataset.mark = '1'; }")
     cdp = pg.context.new_cdp_session(pg)
@@ -2787,14 +2791,12 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     wait_until(lambda: [p["area"] for p in app(a2)["places"]] == ["Nanjing", "Asia Pacific (APAC)", "Hangzhou"], msg="a place suggested and added")
     # what the list doesn't have is added as written, when the user says so (and looked up on OpenStreetMap,
     # which is off in the tests)
-    pg.wait_for_timeout(300)
-    pg.wait_for_function("() => !H.loading")
+    quiet(pg)
     pg.fill("#app-places .pl-input", "滨江园区")
     pg.click("#app-places .pl-asis:has-text('滨江园区')")
     wait_until(lambda: app(a2)["places"][-1] == {"kind": "onsite", "area": "滨江园区"}, msg="a place kept as written")
     pg.wait_for_selector("#app-places .pl-chip.pl-free:has-text('滨江园区')")
-    pg.wait_for_timeout(300)
-    pg.wait_for_function("() => !H.loading")                                  # the saved page is back (it repaints, cursor kept)
+    quiet(pg)                                                                 # the saved page is back (it repaints, cursor kept)
     pg.locator("#app-places").scroll_into_view_if_needed()
     pg.screenshot(path=str(ART / "hunt-places-page-light.png"))
     pg.click(".hunt-back")
@@ -2903,7 +2905,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.click(".dbv-calbar .btn:has-text('今天')")
     pg.click(f".dbv-calday[data-day='{day}'] .dbv-item.k-event")
     pg.wait_for_selector(".bk-item:has-text('一面')")
-    pg.wait_for_timeout(600)   # the role page's own repaints land before the form is filled
+    quiet(pg)   # the role page's own repaints land before the form is filled
     # on the role's page: a common one picked, a date and time, Add
     pg.click(".bk-new .bk-chip:has-text('二面')")
     pg.fill(".bk-new .bk-day", "2030-01-15")
