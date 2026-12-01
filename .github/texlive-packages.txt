@@ -6,3 +6,12 @@ titlesec
 enumitem
 xecjk
 accsupp
+sourceserif
+sourcesans
+tex-gyre
+libertinus-fonts
+lm
+fira
+lato
+fandol
+haranoaji
