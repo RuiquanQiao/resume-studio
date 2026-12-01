@@ -1721,6 +1721,7 @@ function askAttention() {
 
 // ---------------------------------------------------------------- server events
 async function onChatEvent(type, ev) {
+  ui.chatEvents = (ui.chatEvents || 0) + 1;   // how many came (a failed test reports it: tests/conftest.py)
   if (type === "claude.info") { if (!ev.agent || ev.agent === chatAgentId()) loadClaudeInfo(); else if (ui.agentInfo) delete ui.agentInfo[ev.agent]; return; }
   if (type === "claude.limits") { if (!ev.agent || ev.agent === chatAgentId()) { ui.claude = { ...ui.claude, limits: ev }; renderContextRing(); } return; }
   if (type === "chat.start") {

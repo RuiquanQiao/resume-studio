@@ -2845,6 +2845,7 @@ function initGutters() {
 // resolves once the events are connected the first time and what came before them has been caught up
 function connect() {
   const es = new EventSource("/api/events");
+  ui.events = es;   // whether the page is listening (a failed test reports it: tests/conftest.py)
   // nothing to show while connected; a strip only when the background service is gone. The short
   // delay keeps it from flashing when the page reloads or the network hiccups.
   const bar = $("#offline");

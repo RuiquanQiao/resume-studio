@@ -68,6 +68,10 @@ def pytest_runtest_makereport(item, call):
             listing = server.req("GET", "/api/chats")[1]
             chats = {c["id"]: server.req("GET", f"/api/chats/{c['id']}")[1] for c in (listing.get("chats") or [])[:5]}
             (FAILURES / f"{name}-chats.json").write_text(json.dumps(chats, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+            # how many pages the server's events go to now (0: none listens, so nothing told reaches a window)
+            bus = getattr(getattr(getattr(server, "inst", None), "app", None), "bus", None)
+            if bus is not None:
+                (FAILURES / f"{name}-events.txt").write_text(f"listeners: {bus.listeners()}\n", encoding="utf-8")
         log = os.environ.get("FAKE_CLAUDE_LOG")
         for f in Path(log).parent.glob(Path(log).name + "*") if log else []:
             shutil.copy(f, FAILURES / f"{name}-{f.name}")
@@ -78,6 +82,11 @@ def pytest_runtest_makereport(item, call):
             FAILURES.mkdir(parents=True, exist_ok=True)
             pg.screenshot(path=str(FAILURES / f"{name}-{i}.png"), timeout=5000)
             (FAILURES / f"{name}-{i}.txt").write_text(pg.url + "\n\n" + pg.inner_text("body", timeout=5000), encoding="utf-8")
+            # the page's own side: the chat it shows, whether its events are connected, how many chat events came
+            state = pg.evaluate("""() => typeof ui === 'undefined' ? null : { started: !!ui.started, chat: ui.chat.id,
+                running: ui.chat.running, live: ui.chat.live ? ui.chat.live.blocks.length : null,
+                events: ui.events ? ['connecting', 'open', 'closed'][ui.events.readyState] : 'none', chatEvents: ui.chatEvents || 0 }""")
+            (FAILURES / f"{name}-{i}-state.json").write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
         except Exception:  # noqa: BLE001 - a page already closed or stuck: the report still stands
             pass
 
