@@ -144,21 +144,38 @@ class YamlStore:
         last time (most requests read an unchanged file, and a round-trip parse is the slow part).
         Callers get their own copy, free to change and save."""
         with self.lock:
-            text = self.read_text()
-            digest = self.digest_text(text)
-            if self._parsed is None or self._parsed[0] != digest:
-                self._parsed = (digest, self.parse(text))
+            digest = self._current()
             return copy.deepcopy(self._parsed[1]), digest
 
     def peek(self) -> Any:
         """The document as the file holds it now, shared, for a caller that only reads a setting or two: load()'s
         copy of the whole document costs more than the rest of a look at the job-hunt table. Never change it."""
         with self.lock:
+            self._current()
+            return self._parsed[1]
+
+    def _current(self) -> str:
+        """Parse the file as it is now (unless it is the text parsed last), and return its digest. Another program
+        writing the file in place (Claude Code's Edit tool, an editor) empties it for a moment: a read then found
+        no document, and the request failed with a 500 (CI, 2026-12-02). An empty or unreadable text is read again
+        for a moment before it counts."""
+        for wait in (0.05, 0.1, 0.2, 0.4, 0.8):
             text = self.read_text()
             digest = self.digest_text(text)
-            if self._parsed is None or self._parsed[0] != digest:
-                self._parsed = (digest, self.parse(text))
-            return self._parsed[1]
+            if self._parsed is not None and self._parsed[0] == digest:
+                return digest
+            if text.strip():
+                try:
+                    self._parsed = (digest, self.parse(text))
+                    return digest
+                except Exception:  # noqa: BLE001 - half written: read it again below, or say so after the last try
+                    pass
+            time.sleep(wait)
+        text = self.read_text()
+        digest = self.digest_text(text)
+        if self._parsed is None or self._parsed[0] != digest:
+            self._parsed = (digest, self.parse(text))
+        return digest
 
     def parse(self, text: str) -> Any:
         doc = self._yaml.load(text)
