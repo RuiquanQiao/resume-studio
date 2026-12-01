@@ -1165,6 +1165,11 @@ function dbView(o) {
     h("div", { class: "dbv-bar" }, dbvTabs(o, tb, o.repaint), h("span", { class: "spacer" }), dbvTools(o, tb, view, cols, o.repaint)),
     dbvFilterChips(o, view, o.repaint),
     body);
+  // drawn anew while a row's menu is open (a scan, another window): the new row is the one the menu acts on
+  if (DBV.ctx && DBV.ctx.table === o.table) {
+    const at = body.querySelector(`[data-id="${CSS.escape(DBV.ctx.id)}"]`);
+    if (at) at.classList.add("dbv-ctx");
+  }
   el.addEventListener("contextmenu", (e) => dbvRowMenu(e, o));
   return el;
 }
@@ -1188,5 +1193,9 @@ function dbvRowMenu(e, o) {
   ].filter(Boolean);
   while (items.length && items[items.length - 1] === "sep") items.pop();
   at.classList.add("dbv-ctx");
-  openMenu(pointAnchor(e.clientX, e.clientY), items, { minWidth: 200, onClose: () => at.classList.remove("dbv-ctx") });
+  DBV.ctx = { table: o.table, id: at.dataset.id };
+  openMenu(pointAnchor(e.clientX, e.clientY), items, { minWidth: 200, onClose: () => {
+    DBV.ctx = null;
+    document.querySelectorAll(".dbv-ctx").forEach((x) => x.classList.remove("dbv-ctx"));
+  } });
 }

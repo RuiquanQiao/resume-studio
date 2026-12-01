@@ -1899,6 +1899,11 @@ def test_a_table_row_has_a_right_click_menu_and_sorts_stay_in_line(page, server)
     labels = [x.strip() for x in pg.locator(menu).all_inner_texts()]
     assert labels == ["打开", "打开岗位页面", "复制链接", "删除此投递"], labels
     assert pg.evaluate(f"() => document.querySelector(\"{row}\").classList.contains('dbv-ctx')")
+    # the table drawn anew while the menu is open (a scan, another window): its row stays marked (CI, 2026-12-01)
+    pg.evaluate(f"() => {{ window.__oldRow = document.querySelector(\"{row}\"); paintHunt(); }}")
+    assert pg.evaluate(f"() => document.querySelector(\"{row}\") !== window.__oldRow")      # really a new row
+    assert pg.evaluate(f"() => document.querySelector(\"{row}\").classList.contains('dbv-ctx')")
+    assert pg.locator(menu).count() == 4
     assert pg.evaluate("() => { const p = document.querySelector('.float'); return p.scrollHeight <= p.clientHeight && p.getBoundingClientRect().bottom <= innerHeight; }")
     pg.wait_for_timeout(250)                                             # past the fade-in
     pg.screenshot(path=str(ART / "hunt-row-menu-light.png"))
