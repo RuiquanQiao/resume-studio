@@ -1157,6 +1157,35 @@ def test_a_run_shows_how_far_it_got_from_the_click_to_the_end(hunt, monkeypatch)
     assert sc.batch is None and [f.__name__ for f in threads].count("_run") == 1
 
 
+def test_a_scan_stopped_on_its_way_to_the_route_is_not_left_marked_as_reading(hunt):
+    """CI, 2026-12-02: stopped after it began, a scan went on to the line that marks the company as read by its
+    route, and nothing took that mark off: the company's Scan button spun ("Scanning") for good."""
+    import threading
+    ps = Postings(hunt)
+    hunt.add_company({"name": "星河科技", "site": "https://careers.xinghe.example/campus"})
+    page = "https://careers.xinghe.example/campus/jobs"
+    browser = FakeBrowser({page: {"postings": [{"title": "服务端研发工程师", "url": page + "/1"}]}})
+    sc = Scanner(hunt, ps, NoTool(), browser, lambda: None)
+    sc.save_route("星河科技", {"pages": [{"url": page, "script": "async (h) => ({postings: []})"}]})
+    browser.opened.clear()
+    there, go = threading.Event(), threading.Event()
+
+    def held():   # asked just before the route is read: the scan is under way
+        there.set()
+        go.wait(10)
+        return False
+    sc.plain_window_open = held
+    out = []
+    t = threading.Thread(target=lambda: out.append(sc.scan("C1")))
+    t.start()
+    assert there.wait(10) and "C1" in sc.running
+    assert sc.stop(["C1"])["stopped"] == ["C1"]
+    go.set()
+    t.join(10)
+    assert out == [{"company": "C1", "stopped": True}]
+    assert sc.running == {} and sc.tokens == {} and browser.opened == []
+
+
 @pytest.mark.parametrize("which", [["C1"], None], ids=["its own Stop", "Stop all"])
 def test_a_scan_stopped_just_as_it_leaves_the_queue_reads_nothing(hunt, which):
     """CI, 2026-12-01: Stop pressed in the moment a worker had taken the company off the queue but not yet begun to

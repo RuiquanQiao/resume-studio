@@ -825,9 +825,13 @@ class Scanner:
             self._local.token = None
             self._unwatch(c["id"])
             with self.lock:
-                if self.tokens.get(c["id"]) is tok:   # not a later scan of it, started once this one was stopped
+                # not a later scan of it, started once this one was stopped (that one has a token of its own); a
+                # mark this one left after its stop goes too
+                cur = self.tokens.get(c["id"])
+                if cur is tok or cur is None:
                     self.running.pop(c["id"], None)
                     self.started.pop(c["id"], None)
+                if cur is tok:
                     self.tokens.pop(c["id"], None)
             self._progressed(c["id"])   # told once more, as over: the window drops its block
             self.publish()
@@ -943,7 +947,9 @@ class Scanner:
             # in a plain window (a site looked around in, a sign-in), a route that needs the browser waits like the
             # daily scan's: never a failure, which would mark a sound route broken (2026-12-01)
             if (allow_route and not self.plain_window_open()) or self.no_browser(scripts):
-                self.running[c["id"]] = "route"
+                with self.lock:   # stopped meanwhile: never marked as being read again (it stayed so for good)
+                    self._check_stop()
+                    self.running[c["id"]] = "route"
                 self._watch(c["id"], scripts[0]["url"], "route")
                 progress.pages(scripts[0]["url"], len(scripts))
                 self.publish()
