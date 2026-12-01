@@ -1244,6 +1244,36 @@ def test_an_agent_retrying_shows_under_working(page, server, fake_claude):
     page.wait_for_selector(".msg-ai .md:has-text('codex heard: RETRY')")
 
 
+def test_a_reply_started_before_the_events_connect_still_shows(page_all, server, fake_claude):
+    """CI, 2026-12-01: a message sent right after the window opened, before its events had connected, showed
+    "工作中…" and nothing else: the reply's steps and its permission card were told before the page listened, and
+    nothing fetched them. The page catches up when the events connect."""
+    pg = page_all
+    held = []
+    pg.route("**/api/events", lambda route: held.append(route))
+    pg.reload()
+    pg.wait_for_selector(".entry")
+    pg.wait_for_function("() => ui.chat.available")
+    pg.fill("#chat-input", "PERM 写个文件")
+    pg.keyboard.press("Enter")
+    # the server has the reply and its question, all told while the page was not yet listening
+    wait_until(lambda: any(b.get("type") == "ask" and b.get("status") == "pending"
+                           for c in server.req("GET", "/api/chats")[1]["chats"]
+                           for b in ((server.req("GET", f"/api/chats/{c['id']}")[1].get("live") or {}).get("blocks") or [])),
+               msg="the reply asks")
+    assert not pg.locator(".ask.ask-perm").count()
+    end = time.time() + 10
+    while not held and time.time() < end:                                       # the page's events: held, unanswered
+        pg.wait_for_timeout(50)
+    assert held
+    for r in held:
+        r.continue_()
+    pg.unroute("**/api/events")
+    pg.locator(".ask.ask-perm.pending").wait_for()
+    pg.click(".ask.ask-perm.pending button:has-text('允许')")
+    pg.wait_for_selector(".msg-ai .md:has-text('已写入。')")
+
+
 def test_permission_card_in_the_chat(page, server, fake_claude):
     open_chat_tab(page)
     page.fill("#chat-input", "PERM 写个文件")

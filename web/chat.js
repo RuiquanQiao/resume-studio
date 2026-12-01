@@ -553,6 +553,18 @@ function reloadChat() {
   reloadTimer = setTimeout(() => ui.chat.id && openChat(ui.chat.id, { quiet: !chatShown(), refresh: true }), 30);
 }
 
+// the events (re)connected (app.js connect): what they told before reached this page is fetched, the chat shown
+// and which chats reply or wait now. A message sent before they connected showed "Working…" and nothing more.
+async function chatCatchUp() {
+  try {
+    const r = await api("GET", "/api/chats");
+    ui.chat.list = [...r.chats, ...ui.chat.list.filter((c) => !r.chats.some((x) => x.id === c.id))];
+    ui.chat.waiting = new Set(r.waiting || []);
+    paintChatDot(r.running);
+    if (ui.chat.id) await openChat(ui.chat.id, { quiet: !chatShown(), refresh: true });
+  } catch (e) { /* the connection went again: its next open catches up */ }
+}
+
 async function createChat(settings = chatSettings()) {
   // in Job search a new chat works in the tool's folder (its modes and scripts load there); anywhere
   // else in Resume Studio's data folder, where it can do everything the window can
@@ -1581,22 +1593,24 @@ async function sendChat(text, { action = null, entryId = null, target = null, la
   const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), title: named, all };
   const queued = ui.chat.running;
   if (named && !queued && !ui.chat.messages.length) nameChatHere(named);   // shown at once; the server keeps the same
+  let mine = null;
   if (!queued) {
     ui.chat.running = true;
     ui.chat.live = { blocks: [], started_at: Date.now() / 1000 };
     ui.chat.thinking = 0;
     const who = entryId ? `“${display((entryById(entryId) || {}).title) || entryLabel(entryById(entryId))}”` : "";
-    ui.chat.messages.push({ role: "user", at: Date.now() / 1000, text: action ? `${who}${text ? ": " + text : ""}` || "…" : text, meta: { action },
-      files: files.map((f) => ({ name: f.name, path: f.path || "", image: !!f.preview, preview: f.preview })) });
+    mine = { role: "user", at: Date.now() / 1000, text: action ? `${who}${text ? ": " + text : ""}` || "…" : text, meta: { action },
+      files: files.map((f) => ({ name: f.name, path: f.path || "", image: !!f.preview, preview: f.preview })) };
+    ui.chat.messages.push(mine);
     renderChat();
     renderComposerState();
   }
   try {
     const r = await api("POST", `/api/chats/${ui.chat.id}/send`, body);
     if (queued || r.queued) { reloadChat(); return true; }   // queued, or the last reply ended meanwhile: take the server's view
-    const last = ui.chat.messages[ui.chat.messages.length - 1];
-    last.text = action ? r.text : text;
-    last.files = r.files || [];
+    // the message as the server took it; the chat may have been fetched anew meanwhile (chatCatchUp), with its own copy
+    mine.text = action ? r.text : text;
+    mine.files = r.files || [];
     api("GET", "/api/chats").then((l) => { ui.chat.list = l.chats; renderChatSelect(); }).catch(() => {});   // the new title
     return true;
   } catch (e) {

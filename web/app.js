@@ -2842,13 +2842,21 @@ function initGutters() {
 }
 
 // ================================================================ wiring
+// resolves once the events are connected the first time and what came before them has been caught up
 function connect() {
   const es = new EventSource("/api/events");
   // nothing to show while connected; a strip only when the background service is gone. The short
   // delay keeps it from flashing when the page reloads or the network hiccups.
   const bar = $("#offline");
-  let timer = null;
-  es.onopen = () => { clearTimeout(timer); timer = null; bar.classList.add("hidden"); if (S) { refresh(); checkEvidence(); } };
+  let timer = null, first;
+  const opened = new Promise((r) => { first = r; });
+  // what was told before the events reached this page (it opened, or got the connection back) is fetched: a reply
+  // started meanwhile showed only "Working…", its steps and its question never came (CI, 2026-12-01)
+  es.onopen = () => {
+    clearTimeout(timer); timer = null; bar.classList.add("hidden");
+    if (S) { refresh(); checkEvidence(); }
+    chatCatchUp().finally(first);
+  };
   es.onerror = () => {
     if (timer || !bar.classList.contains("hidden")) return;
     timer = setTimeout(() => {
@@ -2873,6 +2881,7 @@ function connect() {
   listenHunt(es);
   listenPlan(es);
   listenPlugins(es);
+  return opened;
 }
 
 function wire() {
@@ -2965,12 +2974,13 @@ function onScreen() {
   await api("POST", "/api/drawn").catch(() => {});
   await onScreen();
   if (!onResume) select("profile");
-  connect();
+  const connected = connect();
   const chats = loadChats().catch(() => {});
   loadJobs({ quiet: true });
   loadClaudeInfo();
   checkEvidence();
   scheduleRender(0);
-  // tests wait for this before setting a state that the first loads (chats, the evidence check) would overwrite
-  chats.finally(() => { ui.started = true; });
+  // tests wait for this before setting a state that the first loads (chats, the evidence check, the catch-up once
+  // the events connect) would overwrite
+  Promise.allSettled([chats, connected]).then(() => { ui.started = true; });
 })();
