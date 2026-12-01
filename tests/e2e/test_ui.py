@@ -1244,6 +1244,23 @@ def test_an_agent_retrying_shows_under_working(page, server, fake_claude):
     page.wait_for_selector(".msg-ai .md:has-text('codex heard: RETRY')")
 
 
+def test_an_opened_browser_step_stays_open_when_the_chat_is_drawn_again(page_all):
+    """CI, 2026-12-01: a browser step's card was the one fold in the chat without a key, so it closed whenever the
+    chat was drawn again (a reply ending, the agent's details arriving after the window opened)."""
+    pg = page_all
+    pg.wait_for_function("() => ui.started")
+    pg.evaluate("""() => {
+        ui.chat.messages = [{ role: "user", text: "看看", files: [] }, { role: "assistant", blocks: [
+          { type: "tool", id: "toolu_r1", name: "Read", status: "done", hint: "resume.yaml", result: "ok", input: {} },
+          { type: "tool", id: "toolu_b1", name: "Bash", status: "done", result: "ok",
+            input: { browser: [{ cmd: "open", url: "https://careers.example.com/jobs" }, { cmd: "text" }] } },
+          { type: "text", text: "Done." }] }];
+        renderChat();
+        document.querySelector("#chat-log .tool.bstep").open = true;
+        renderChat(); }""")
+    assert pg.evaluate("() => [...document.querySelectorAll('#chat-log details.tool')].map((d) => d.open)") == [False, True]
+
+
 def test_a_reply_started_before_the_events_connect_still_shows(page_all, server, fake_claude):
     """CI, 2026-12-01: a message sent right after the window opened, before its events had connected, showed
     "工作中…" and nothing else: the reply's steps and its permission card were told before the page listened, and
