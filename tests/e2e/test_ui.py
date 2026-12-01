@@ -953,7 +953,10 @@ def test_start_and_end_are_months_picked_from_a_panel(page, server):
     page.click(expected)
     wait_until(lambda: entry().get("expected") is True, msg="expected saved")
     assert tick(expected)
-    assert f"{year}.06（预计）" in page.inner_text("#library .entry[data-id='EXP-002'] .e-meta")
+    # the outline is drawn again once the window has the save's answer, which can come after the file has it
+    # (CI, 2026-12-01): waited for, not read at once
+    page.wait_for_function("(s) => document.querySelector(\"#library .entry[data-id='EXP-002'] .e-meta\").innerText.includes(s)",
+                           arg=f"{year}.06（预计）")
     # present again: expected goes, and the other way round
     page.click(present)
     wait_until(lambda: entry().get("end") == "present" and "expected" not in entry(), msg="back to present")
