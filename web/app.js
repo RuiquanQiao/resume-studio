@@ -1331,7 +1331,12 @@ function openAiMenu(anchor, e) {
   const empty = !e.bullets.some((b) => getT(b, L));
   openMenu(anchor, [
     { label: empty ? t("Draft bullets") : bilingual ? t("Polish the {lang} bullets", { lang: langName(L) }) : t("Polish bullets"), hint: t("extra instructions welcome"), icon: "sparkle",
-      onClick: () => { const box = $("#polish-box"); box.classList.remove("hidden"); $("input", box).focus(); } },
+      // the card may be drawn anew right then (an autosave's echo): the box is looked up again a frame later, never
+      // read from nothing (a slow machine hit "Cannot read properties of null")
+      onClick: () => {
+        const open = () => { const box = $("#polish-box"); if (!box) return false; box.classList.remove("hidden"); $("input", box).focus(); return true; };
+        if (!open()) requestAnimationFrame(open);
+      } },
     ...(bilingual ? langs().map((l) => ({ label: t("Write the {lang} version", { lang: langName(l) }), hint: t("rewritten the way a {lang} resume reads", { lang: langName(l) }), icon: "translate", onClick: () => aiEntry("translate", e.id, { target: l }) })) : []),
     { label: t("Adjust bullet length"), hint: long ? t("{n} bullet", { n: long }, "{n} bullets") : t("All within the range"), icon: "compress", disabled: !long, onClick: () => aiEntry("fit", e.id, { lang: L }) },
     "sep",
