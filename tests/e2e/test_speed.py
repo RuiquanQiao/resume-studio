@@ -161,10 +161,15 @@ def test_matching_roles_are_worked_out_once_per_change(server, monkeypatch):
 def test_the_overview_of_many_companies_is_quick(server):
     many(server)
     server.req("GET", "/api/hunt")   # the first look: the postings read
-    t = time.perf_counter()
-    status, data = server.req("GET", "/api/hunt")
-    took = time.perf_counter() - t
-    assert status == 200 and len(data["companies"]) == N
+    # the fastest of three, as timeit measures: a slow one is the request waiting on other work (on CI six groups
+    # share four cores, and one look took 4.4 s that takes 0.14 s here, 2026-12-02); a slower overview is slower
+    # every time, so the fastest still shows it
+    took = float("inf")
+    for _ in range(3):
+        t = time.perf_counter()
+        status, data = server.req("GET", "/api/hunt")
+        took = min(took, time.perf_counter() - t)
+        assert status == 200 and len(data["companies"]) == N
     assert took < 4, f"{took:.1f} s for {N} companies"   # 5.6 s before 2026-11-13, about 0.6 s after
 
 
