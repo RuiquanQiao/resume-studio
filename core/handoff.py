@@ -46,6 +46,7 @@ class Control:
     detected: str = ""               # signin: "" | "likely" (sign-in traffic seen on the page)
     back: str = ""                   # how the tab came back to the AI: "button" | "check" | "switch" | "end"
     back_at: float = 0.0
+    back_from: str = ""              # what the tab was before it came back ("signin": a sign-in not yet answered to the AI)
     pos: dict | None = None          # where the user dragged the bar
 
 
@@ -132,9 +133,21 @@ class Handoff:
 
     def give(self, tid: str, how: str = "button") -> None:
         """The tab is the AI's again."""
-        if self.get(tid).mode == "ai":
+        old = self.get(tid)
+        if old.mode == "ai":
             return
-        self._set(tid, Control(mode="ai", back=how, back_at=time.time()))
+        self._set(tid, Control(mode="ai", back=how, back_at=time.time(), back_from=old.mode))
+
+    def took_back_sign_in(self, tid: str | None) -> Control | None:
+        """The tab came back from a sign-in no wait has answered yet (the user handed it back between one
+        `wait-signed-in` and the next): that control, once; None otherwise. The next wait asked the user to sign in
+        all over again (CI, 2026-12-02)."""
+        with self.lock:
+            c = self.tabs.get(tid or "")
+            if c is None or c.mode != "ai" or c.back_from != "signin" or c.back == "end":
+                return None
+            c.back_from = ""
+            return c
 
     def ask_sign_in(self, tid: str, site: str) -> None:
         """The AI waits for the user to sign in: the tab is theirs until they say so (or a sign-in check does)."""

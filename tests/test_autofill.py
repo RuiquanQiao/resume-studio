@@ -1138,7 +1138,15 @@ def test_any_site_waits_for_the_sign_in_and_the_chat_says_so(live, data_file, fa
     assert seen[0][0] == chat and seen[0][2] == "signin" and "LinkedIn" in seen[0][1] and seen[0][3]["url"].startswith(fake_site)
     assert seen[-1][1] is None                                                   # cleared once the command returns
 
+    # handed back between one wait and the next (the AI was told to run it again at once): the next wait returns
+    # with it at once, never asking the user to sign in all over again (CI, 2026-12-02)
     live.inst.fill.sign_in_wait = 30.0
+    assert live.req("POST", "/api/browser/control", {"chat": chat, "action": "give"})[0] == 200
+    t0 = time.time()
+    r = out(cli(data_file, "wait-signed-in", chat=chat))
+    assert "handed the tab back" in r and "not signed in" not in r and time.time() - t0 < 20, r
+
+    # and handed back while the wait runs
     threading.Timer(1.5, lambda: live.req("POST", "/api/browser/control", {"chat": chat, "action": "give"})).start()
     r = out(cli(data_file, "wait-signed-in", chat=chat))
     assert "handed the tab back" in r and "not signed in" not in r, r

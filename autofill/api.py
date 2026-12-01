@@ -831,6 +831,17 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                     return {"text": f"signed in: Resume Studio signed in to {name} by its recorded sign-in recipe, with the "
                                     "password the browser saved. Open the page you wanted again (this one may still show "
                                     "the sign-in), take a new snapshot, then go on."}
+                # handed back since the last wait ended (the AI was told to run it again): that is the user's answer,
+                # never a reason to ask them to sign in all over again
+                if hand.took_back_sign_in(browser.current) is not None:
+                    if (by_check(url, owner) if rec else None) is False:
+                        return {"text": f"the user handed the tab back, but {name}'s sign-in check says they are not signed "
+                                        "in. Take a snapshot: if the page still asks to sign in, ask them in one line and "
+                                        f"run {again(site)} again."}
+                    signed_in_now(owner)
+                    logins.clear_failure(signin.key_for(url, owner))
+                    return {"text": f"the user handed the tab back: they have signed in to {name}. Take a new snapshot "
+                                    "before anything else (the page may have changed), then go on." + after_manual(url, owner)}
                 # the user signs in where they can see it: a windowless browser opens anew with a window now, before
                 # the tab is theirs (opening it later would restart the browser under their typing)
                 if hand.get(browser.current).mode != "signin":   # once: a wait run again doesn't pull the window up again
@@ -874,6 +885,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                         return {"text": "the user closed the tab the sign-in was in. Open the page again with `open`; if it "
                                         f"still asks to sign in, ask the user in one line and run {again(site)}."}
                     if c.mode == "ai":
+                        hand.took_back_sign_in(tid)   # answered here: the next wait never takes it as a new hand-back
                         if c.back == "end":
                             return {"text": "the user stopped the wait. End your reply now."}
                         said = by_check(url, owner) if rec else None
