@@ -97,7 +97,10 @@ function editCopy(op, { repaint = true } = {}) {
     try {
       const v = await takeView(site, () => api("PUT", `/api/autofill/${encodeURIComponent(site)}/local`, op));
       if (!v || site !== F.site || W.ws !== "fill") return v;
-      if (repaint) paintFill(); else { paintFillFoot(); paintFillTabs(); }
+      // typing redraws only the tabs and the foot; an answer that brings or settles a conflict redraws the copy too,
+      // or its fields and its tab disagreed (a conflict on a field, none on the tab: CI, 2026-12-02)
+      const shown = Number(($("#fill-tabs .fs-n.warn") || {}).textContent || 0);   // the conflicts last drawn
+      if (repaint || shown !== Object.keys(v.conflicts || {}).length) paintFill(); else { paintFillFoot(); paintFillTabs(); }
       return v;
     } catch (e) { toast(e.message); return null; }
   };

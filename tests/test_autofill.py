@@ -255,6 +255,10 @@ def test_routes_from_a_read_to_edits_to_report(server, data_file):
     assert list(v["conflicts"]) == [key] and v["conflicts"][key]["site"] == "Turns lecture slides into quizzes"
     st, r = server.req("POST", "/api/autofill/linkedin/apply", {})
     assert st == 409 and "冲突" in r["error"]
+    # the field's own text saved again (a save that came late, after the site's change): no answer to the conflict,
+    # which used to vanish from under the user (CI, 2026-12-02)
+    v = edit(op="set", item=p2e["id"], field="description", value=v["conflicts"][key]["local"])
+    assert list(v["conflicts"]) == [key]
     v = edit(op="settle", key=key, take="site")
     assert v["conflicts"] == {} and f"item.{p2e['id']}" not in {p["id"] for p in v["pending"]}
 

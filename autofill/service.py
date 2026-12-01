@@ -484,9 +484,12 @@ class Autofill:
             find = lambda: next((i for i in local["items"] if i["id"] == item), None)   # noqa: E731
             if kind == "set":
                 value = str(op.get("value") if op.get("value") is not None else "")
+                # typed over: the user's answer to its conflict. The same text saved again (a save that came late)
+                # answers nothing, so the conflict stays for the user to see
                 if item == "basics":
+                    if local["basics"].get(field, "") != value:
+                        conflicts.pop(f"basics.{field}", None)
                     local["basics"][field] = value
-                    conflicts.pop(f"basics.{field}", None)   # typed over: the user's answer to it
                 elif item == "skills":
                     local["skills"] = [s.strip() for s in value.split("\n") if s.strip()]
                 else:
@@ -495,8 +498,9 @@ class Autofill:
                         raise KeyError(item)
                     if field not in site.fields(it["section"]):
                         raise ValueError(f"{field} isn't a field of {it['section']} on {site.name}")
+                    if it["fields"].get(field, "") != value:
+                        conflicts.pop(f"{item}.{field}", None)
                     it["fields"][field] = value
-                    conflicts.pop(f"{item}.{field}", None)
             elif kind == "add":
                 section = str(op.get("section") or "")
                 if section not in site.sections or section == "skills":
