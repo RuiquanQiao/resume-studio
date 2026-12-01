@@ -1,0 +1,48 @@
+# The whole suite on every push to main, on GitHub's Windows runner (the app is Windows-first: Edge, the
+# Windows window APIs). Locally each change runs only its own tests; this is the full run (TESTING.md).
+name: tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# a newer push supersedes a run still going: only the latest code's result matters
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python packages
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run every test group
+        run: python scripts/check.py
+
+      - name: Keep the logs and screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: |
+            .cache/check/
+            tests/artifacts/
+          retention-days: 14
