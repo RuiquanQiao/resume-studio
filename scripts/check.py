@@ -5,7 +5,7 @@
 
 Each group runs in its own pytest process (a single run over everything breaks the Playwright files), all
 of them side by side: each gets its own server port (STUDIO_TEST_PORT) and browser profile
-(STUDIO_TEST_GROUP), so they never meet. Each log ends with its slowest tests. Full output goes to
+(STUDIO_TEST_GROUP), so they never meet; STUDIO_TEST_PORT_BASE moves a whole run's ports. Each log ends with its slowest tests. Full output goes to
 .cache/check/<group>.log; the screen gets one line per group, then each failure. A test that fails is run
 again on its own: if it passes then, it is listed as intermittent rather than failed.
 Exit code: 0 when nothing failed (intermittent ones included), 1 otherwise.
@@ -37,7 +37,9 @@ def start(name: str, args: list[str], log: Path, slot: int) -> subprocess.Popen:
     # --durations: the slowest tests are named at the foot of each log, to see where the time goes
     cmd = [sys.executable, "-m", "pytest", *args, f"--basetemp=.cache/pytest/check-{name}", "-p", "no:cacheprovider", "-rfE",
            "--durations=25", "--durations-min=1"]
-    env = {**os.environ, "STUDIO_TEST_PORT": str(18765 + 10 * slot), "STUDIO_TEST_GROUP": name.removesuffix("-again")}
+    # STUDIO_TEST_PORT_BASE: another run's ports, so two runs (another checkout's stress run beside this one) never meet
+    base = int(os.environ.get("STUDIO_TEST_PORT_BASE") or 18765)
+    env = {**os.environ, "STUDIO_TEST_PORT": str(base + 10 * slot), "STUDIO_TEST_GROUP": name.removesuffix("-again")}
     f = log.open("w", encoding="utf-8", errors="replace")
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, env=env)
     p.log_file = f   # type: ignore[attr-defined]
