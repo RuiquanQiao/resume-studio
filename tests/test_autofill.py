@@ -920,8 +920,14 @@ def test_open_site_shows_a_site_that_refuses_a_driven_browser_in_a_plain_window(
     time.sleep(1.0)
     assert seen == []
     # opened again, then the window's own work on the site (check for updates): the plain window closes first
-    live.req("POST", "/api/autofill/linkedin/open", {})
-    wait_for(lambda: "webdriver=false" in seen, "the plain page again")
+    st, r = live.req("POST", "/api/autofill/linkedin/open", {})
+    assert st == 200 and r["browser"]["state"] == "signin", r
+    try:
+        wait_for(lambda: "webdriver=false" in seen, "the plain page again")
+    except AssertionError as e:   # timed out once on CI (2026-12-02): what the browser was doing, to find why
+        b = live.inst.browser
+        log = b.log.read_text(encoding="utf-8", errors="replace")[-3000:] if b.log.exists() else "(no log)"
+        raise AssertionError(f"{e}; browser {b.status()}; seen {seen}; holder {profile_holder(b.profile_dir(b.kind))}\n{log}") from e
     live.req("POST", "/api/autofill/linkedin/check", {})
     assert live.req("GET", "/api/browser")[1]["state"] != "signin"
     live.req("POST", "/api/browser/stop", {})
