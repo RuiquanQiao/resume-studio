@@ -2764,6 +2764,9 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     # bringing Referral into view slides Company under the frozen title, where nothing can be dropped on it
     size = pg.viewport_size
     pg.set_viewport_size({"width": 1920, "height": size["height"]})
+    # the table is fitted to the new width a moment after the resize (dbvRefit) and its columns move by up to 17 px:
+    # a drag aimed before that landed beside its column (CI, 2026-12-01)
+    pg.wait_for_function("() => dbvLastPane === dbvPane()")
     pg.locator(".dbv-th[data-key=company]").evaluate("(th) => { for (let n = th; n; n = n.parentElement) n.scrollLeft = 0; }")
     pg.drag_and_drop(".dbv-th[data-key=referral]", ".dbv-th[data-key=company]", target_position={"x": 4, "y": 10})
     wait_until(lambda: pg.locator(".dbv-th").evaluate_all("(xs) => xs.map((x) => x.dataset.key)")[1:3] == ["referral", "company"], msg="column moved")
