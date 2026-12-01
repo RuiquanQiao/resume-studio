@@ -158,6 +158,7 @@ async function openSite() {
 }
 
 async function showBrowser() {
+  if (!(await closePlainFirst(t("Close and show the browser")))) return;
   try { F.browser = await api("POST", "/api/browser/start", {}); }
   catch (e) { toast(e.message, { ms: 7000 }); }
   paintFill(); renderWsTools();
@@ -168,6 +169,7 @@ async function checkSite() {
   await flushTyping();
   const v = fillView();
   if (v && !v.route.recorded && !ui.chat.available) { toast(missingAgentText()); return; }
+  if (!(await closePlainFirst(t("Close and check for updates")))) return;
   if (v && v.route.recorded) {
     try { await api("POST", `/api/autofill/${encodeURIComponent(F.site)}/check`, {}); }
     catch (e) { toast(e.message, { ms: 7000 }); }
@@ -180,6 +182,7 @@ async function checkSite() {
 
 async function learnRoute() {
   await flushTyping();
+  if (!(await closePlainFirst(t("Close and record the route")))) return;
   const r = await fillChat(`/api/autofill/${F.site}/learn`);
   if (r) loadFillSite();
 }
@@ -188,6 +191,7 @@ async function applyPlan() {
   await flushTyping();
   const v = fillView();
   if (!v || !v.pending.some((p) => p.checked)) return;
+  if (!(await closePlainFirst(t("Close and make the changes")))) return;
   // changes with a recorded recipe go up without AI; a chat opens only for the ones the AI makes
   if (!v.pending.some((p) => p.checked && p.via !== "recipe")) {
     try { await api("POST", `/api/autofill/${encodeURIComponent(F.site)}/apply`, {}); }
@@ -202,6 +206,7 @@ async function applyPlan() {
 // a change whose recipe stopped: the AI makes it, and records the recipe anew on the way
 async function redoByAI(i) {
   await flushTyping();
+  if (!(await closePlainFirst(t("Close and make the changes")))) return;
   const r = await fillChat(`/api/autofill/${F.site}/apply`, { only: [i.id], ai: true });
   if (r) loadFillSite();
 }
@@ -254,21 +259,47 @@ async function signedIn(btn) {
   if (W.ws === "fill") { paintFillBrowser(); renderWsTools(); }
 }
 
+// The site a plain window is open on, by name ("BOSS直聘", not "zhipin.com"): the site whose address it is, else
+// the address's host
+function plainSiteName(b) {
+  let host = "";
+  try { host = new URL((b || {}).signin_url || "").hostname.replace(/^www\./, ""); } catch (e) { return (b || {}).signin_url || ""; }
+  const site = (F.sites || []).find((s) => {
+    try { const own = new URL(s.home).hostname.replace(/^www\./, ""); return host === own || host.endsWith("." + own) || own.endsWith("." + host); }
+    catch (e) { return false; }
+  });
+  return site ? site.name : host;
+}
+const plainBrowseOpen = () => (F.browser || {}).state === "signin" && F.browser.signin_purpose === "browse";
+
+// Work on the browser (check for updates, push, show Resume Studio's browser) needs the profile the plain window has
+// open, so that window closes first. It is the user's window, maybe with something typed and not saved, so they say
+// so first; false when they keep it.
+async function closePlainFirst(ok) {
+  if (!plainBrowseOpen()) return true;
+  const site = plainSiteName(F.browser);
+  return confirmOver(t("Close the {site} window?", { site }),
+    t("Resume Studio's browser uses the same profile as the separate {site} window, so that window closes first. Anything typed in it and not yet saved will be lost.", { site }),
+    ok);
+}
+
+// the chip, while a plain window is open: switch to it (never close it)
+async function frontPlain() {
+  try { F.browser = await api("POST", "/api/browser/plain/front", {}); }
+  catch (e) { toast(e.message, { ms: 7000 }); }
+  paintSignin();
+  if (W.ws === "fill") { paintFillBrowser(); renderWsTools(); }
+}
+
 function paintSignin() {
   const el = $("#signin-bar");
   if (!el) return;
   const b = F.browser || {};
-  if (b.state !== "signin") { el.replaceChildren(); el.classList.add("hidden"); return; }
-  let where = b.signin_url || "";
-  try { where = new URL(where).hostname.replace(/^www\./, ""); } catch (e) { /* keep it as it is */ }
+  // a site looked around in has no bar: the browser chip says where it is, and switches to it or closes it (a bar
+  // across every workspace was for something the user has to act on, which only a sign-in is)
+  if (b.state !== "signin" || b.signin_purpose === "browse") { el.replaceChildren(); el.classList.add("hidden"); return; }
+  const where = plainSiteName(b);
   el.classList.remove("hidden");
-  if (b.signin_purpose === "browse") {   // a site that refuses a controlled browser, opened to look around in
-    el.replaceChildren(icon("external"),
-      h("span", { class: "nb-text" }, t("{site} is open in an ordinary browser window that Resume Studio doesn't control, so the site's security check lets it through. Checking for updates or pushing changes here closes it first.", { site: where })),
-      h("span", { class: "spacer" }),
-      h("button", { class: "btn sm", id: "signin-done", onclick: (e) => signedIn(e.currentTarget) }, icon("x"), t("Close window")));
-    return;
-  }
   el.replaceChildren(icon("user"),
     h("span", { class: "nb-text" }, t("Sign in to {site} in the browser window that just opened. Resume Studio isn't controlling it, so the site sees an ordinary browser.", { site: where })),
     h("span", { class: "spacer" }),
@@ -895,6 +926,7 @@ let browserWorkUntil = 0, browserWorkTimer = 0;
 function browserMode(b) {
   b = b || {};
   if (b.state === "starting") return "starting";
+  if (b.state === "signin") return "plain";   // the same profile in an ordinary window Resume Studio doesn't control
   if (b.state !== "running") return "off";
   if (b.shown) return "window";
   const now = Date.now();
@@ -913,7 +945,7 @@ function browserMode(b) {
   return "background";
 }
 function browserDot(mode) {
-  return h("span", { class: "fb-dot " + ({ starting: "busy", working: "on bg work", background: "on bg", window: "on win" }[mode] || "") });
+  return h("span", { class: "fb-dot " + ({ starting: "busy", working: "on bg work", background: "on bg", window: "on win", plain: "on win" }[mode] || "") });
 }
 
 // The browser's state is the button that shows it (user, 2026-11-09): one chip, right of the bar, the status and
@@ -922,23 +954,33 @@ function browserDot(mode) {
 function renderFillTools(el) {
   const b = F.browser || {};
   const mode = browserMode(b);
-  const page = pageName(b) || t("Resume Studio's browser");
+  const plain = mode === "plain";
+  const page = plain ? plainSiteName(b) : pageName(b) || t("Resume Studio's browser");
   const running = b.state === "running";
   const tip = mode === "working" || mode === "background" ? t("Running in the background with no window, so it doesn't get in your way. Click to show it.")
     : mode === "window" ? t("Open in a window of its own. Click to bring it to the front.")
+    : plain ? (b.signin_purpose === "browse"
+      ? t("{site} is open in a separate browser window. Resume Studio doesn't control it, so the site's security check lets it through. Checking for updates or making changes closes it first. Click to switch to it.", { site: page })
+      : t("{site} is open in a separate browser window for signing in. Click to switch to it.", { site: page }))
     : mode === "starting" ? "" : t("Click to open Resume Studio's browser");
   // signing in has one place (the site's banner, or the chat that waits for it), so this menu only closes
+  const closed = async () => { paintSignin(); paintFillBrowser(); renderWsTools(); };
   const items = [
-    running && { label: t("Close the browser"), icon: "x", onClick: async () => { F.browser = await api("POST", "/api/browser/stop", {}); paintFillBrowser(); renderWsTools(); } },
+    running && { label: t("Close the browser"), icon: "x", onClick: async () => { F.browser = await api("POST", "/api/browser/stop", {}); closed(); } },
+    plain && { label: t("Close this window"), icon: "x", onClick: async () => {
+      try { F.browser = await api("POST", "/api/browser/stop", {}); } catch (e) { toast(e.message, { ms: 7000 }); }
+      closed();
+    } },
   ].filter(Boolean);
   el.replaceChildren(
     h("span", { class: "spacer" }),
     h("div", { class: "bchip", id: "browser-here", "data-mode": mode, role: "group", "aria-label": t("Resume Studio's browser") },
       h("button", { class: "bchip-main", id: "browser-show", disabled: b.found === false || mode === "starting", title: tip,
-        "aria-label": mode === "window" ? t("Switch to the browser") : running ? t("Show the browser") : t("Open the browser"), onclick: showBrowser },
+        "aria-label": plain ? t("Switch to the {site} window", { site: page }) : mode === "window" ? t("Switch to the browser") : running ? t("Show the browser") : t("Open the browser"),
+        onclick: plain ? frontPlain : showBrowser },
         browserDot(mode),
         mode === "off" || mode === "starting" ? h("span", { class: "bchip-mode" }, mode === "starting" ? t("starting…") : t("The browser isn't open"))
-          : [h("span", { class: "bchip-mode" }, mode === "window" ? t("In a window") : t("In the background")),
+          : [h("span", { class: "bchip-mode" }, plain ? t("Separate window") : mode === "window" ? t("In a window") : t("In the background")),
             h("span", { class: "bchip-sep", "aria-hidden": "true" }, "·"), h("span", { class: "bchip-page" }, page)]),
       h("button", { class: "bchip-menu", title: t("More"), "aria-label": t("More"), disabled: !items.length,
         onclick: (e) => openMenu(e.currentTarget, items, { align: "end", onClose: () => setTimeout(renderWsTools, 0) }) }, icon("chev"))));

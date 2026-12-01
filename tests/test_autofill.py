@@ -19,7 +19,7 @@ from conftest import ROOT, calls
 
 from autofill import profile, sync
 from autofill.sites import PRESETS
-from core.browser import profile_holder
+from core.browser import front_window_of, profile_holder
 from core.store import YamlStore
 
 BROWSER_PY = ROOT / "scripts" / "browser.py"
@@ -925,6 +925,26 @@ def test_open_site_shows_a_site_that_refuses_a_driven_browser_in_a_plain_window(
     live.req("POST", "/api/autofill/linkedin/check", {})
     assert live.req("GET", "/api/browser")[1]["state"] != "signin"
     live.req("POST", "/api/browser/stop", {})
+
+
+def test_switching_to_a_plain_window_never_closes_it(live, data_file, risk_site, monkeypatch):
+    """The browser chip, while BOSS直聘 is open in its plain window (2026-12-01): it used to read "浏览器未启动" and
+    call /api/browser/start, which closes that window. /api/browser/plain/front only brings it forward (the
+    headless test browser has no window, so the address is handed to it again) and the window stays open."""
+    import dataclasses
+    base, seen = risk_site
+    page = base + "/login/risk.html"
+    monkeypatch.setitem(PRESETS, "linkedin", dataclasses.replace(PRESETS["linkedin"], home=page, domains=["127.0.0.1"],
+                                                               plain_window=True))
+    assert live.req("POST", "/api/browser/plain/front", {})[0] == 409   # no plain window: nothing to switch to
+    live.req("POST", "/api/autofill/linkedin/open", {})
+    wait_for(lambda: "webdriver=false" in seen, "the plain page")
+    st, r = live.req("POST", "/api/browser/plain/front", {})
+    assert st == 200 and r["state"] == "signin" and r["signin_purpose"] == "browse", r
+    assert "webdriver=true" not in seen   # never the controlled browser
+    live.req("POST", "/api/browser/stop", {})
+    # a process with no browser window: nothing comes forward, and nothing breaks
+    assert front_window_of(os.getpid()) is False
 
 
 FAKE_ROUTE_SCRIPT = """async (h) => ({

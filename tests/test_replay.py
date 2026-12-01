@@ -150,3 +150,27 @@ def test_a_company_whose_route_reads_the_drawn_page_is_flagged_until_a_built_in_
     assert [p["url"] for p in sc.browser_pages(hunt.company("C1"))] == [site.url]
     sc._providers[site.url] = "beisen"                  # read by a built-in scan since: the route isn't read at all
     assert sc.browser_pages(hunt.company("C1")) == []
+
+
+def test_a_scan_while_the_user_has_a_plain_window_open_waits_instead_of_failing(hunt, site):
+    """2026-12-01: with BOSS直聘 open in its plain window (the browser's profile, not under control), a scan's route
+    that needs the browser failed on "the user is looking around a site in a plain browser window", and the company's
+    route was marked broken. It waits for the browser instead, as the daily scan's does, and the route stays sound."""
+    from core.browser import BrowserError
+    ps = Postings(hunt)
+    hunt.add_company({"name": "星河科技", "sites": [{"url": site.url}]})
+    dom = "async (h) => ({postings: [...document.querySelectorAll('.job')].map(e => ({title: e.innerText}))})"
+    browser = FakeBrowser({site.url: {"postings": [{"title": "岗位0", "url": site.url + "/0"}]}})
+    browser.state = "signin"
+
+    def refuse():
+        raise BrowserError("The user is looking around a site in a plain browser window")
+    browser.ensure = refuse
+    sc = Scanner(hunt, ps, NoTool(), browser, lambda: None)
+    sc.replay = replay.Known(lambda: hunt._load(replay.FILE), lambda d: hunt._write(replay.FILE, d))
+    ps.set_scan_state("C1", route={"pages": [{"url": site.url, "script": dom}], "sites": [site.url]})
+    r = sc.scan("C1")
+    assert not r.get("route_broken") and not r.get("error") and r.get("needs") == "browser", r
+    browser.state = "off"
+    del browser.ensure
+    assert sc.scan("C1")["found"] == 1   # the window closed: the next scan reads it

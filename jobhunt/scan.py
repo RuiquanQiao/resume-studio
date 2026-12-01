@@ -522,6 +522,11 @@ class Scanner:
         # only checked, never scanned: a scan starts when the user asks for one (user, 2026-11-16: "不准未经我同意就启动"); the company's page says it hasn't been scanned yet, with its Scan button
         return [u for u in urls if u in missing]
 
+    def plain_window_open(self) -> bool:
+        """The browser's profile is open in a window Resume Studio doesn't control (core/browser.py sign_in): the
+        controlled browser can't start until the user closes it."""
+        return getattr(self.browser, "state", "") == "signin"
+
     def _hold(self):
         return self.browser.hold() if hasattr(self.browser, "hold") else contextlib.nullcontext()
 
@@ -925,7 +930,10 @@ class Scanner:
                     totals[u] = max(totals.get(u, 0), r["total"])
                 hows.append(prov)
         if scripts:
-            if allow_route or self.no_browser(scripts):   # the daily scan reads a route that needs no browser too
+            # the daily scan reads a route that needs no browser too. While the user has the browser's profile open
+            # in a plain window (a site looked around in, a sign-in), a route that needs the browser waits like the
+            # daily scan's: never a failure, which would mark a sound route broken (2026-12-01)
+            if (allow_route and not self.plain_window_open()) or self.no_browser(scripts):
                 self.running[c["id"]] = "route"
                 self._watch(c["id"], scripts[0]["url"], "route")
                 progress.pages(scripts[0]["url"], len(scripts))

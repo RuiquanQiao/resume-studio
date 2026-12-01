@@ -1076,6 +1076,17 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         bro(lambda: browser.sign_in(str(body(req).get("url") or "")))
         return browser.status()
 
+    @app.route("POST", "/api/browser/plain/front")
+    def browser_plain_front(req: Request):
+        """The browser chip, while a plain window is open: switch to that window (never close it, as showing the
+        controlled browser would). When no window of it can be brought forward, a site looked around in is handed
+        its address again, which the running browser opens in its own window."""
+        if browser.state != "signin":
+            raise HttpError(409, t("No separate browser window is open."))
+        if not browser.front_plain() and browser.signin_purpose == "browse" and browser.signin_url:
+            bro(lambda: browser.sign_in(browser.signin_url, purpose="browse"))
+        return browser.status()
+
     @app.route("POST", "/api/browser/sign-in/done")
     def browser_signed_in(req: Request):
         bro(browser.end_sign_in)

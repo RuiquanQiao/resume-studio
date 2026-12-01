@@ -289,6 +289,38 @@ def profile_holder(profile: Path) -> int | None:
     except (OSError, ValueError, IndexError):
         return None
 
+def front_window_of(pid: int) -> bool:
+    """Restore (when minimised) and bring forward the top browser window process `pid` owns. Called on the user's
+    own click in Resume Studio's window, whose process holds the foreground, so Windows lets it hand the focus on.
+    False when it has no window on screen, or elsewhere than Windows."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
+            cls = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, cls, 64)
+            if cls.value.startswith("Chrome_WidgetWin"):
+                found.append(hwnd)
+                return False   # the top one: EnumWindows goes from the front of the Z order
+        return True
+
+    user32.EnumWindows(each, 0)
+    if not found:
+        return False
+    hwnd = found[0]
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)   # SW_RESTORE
+    return bool(user32.SetForegroundWindow(hwnd))
+
+
 # key name -> (key, code, Windows virtual key code, text)
 KEYS = {
     "Enter": ("Enter", "Enter", 13, "\r"), "Tab": ("Tab", "Tab", 9, ""), "Escape": ("Escape", "Escape", 27, ""),
@@ -849,6 +881,16 @@ class ManagedBrowser:
             finally:
                 self.returning = False
             return True
+
+    def front_plain(self) -> bool:
+        """Bring the plain window (sign-in mode, or a site looked around in) to the front: the user chose it on the
+        browser chip. True when a window of it came forward. It has no debugging port, so this goes by the window
+        the profile's browser process owns."""
+        with self.lock:
+            if self.state != "signin" or not self.kind:
+                return False
+            pid = profile_holder(self.profile_dir(self.kind))
+        return bool(pid) and front_window_of(pid)
 
     def _close_signin(self) -> None:
         profile = self.profile_dir(self.kind)

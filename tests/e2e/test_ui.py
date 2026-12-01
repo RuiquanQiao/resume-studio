@@ -2217,6 +2217,59 @@ def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(pag
     assert b.status()["working"] is False
 
 
+def test_a_site_open_in_a_separate_window_shows_on_the_chip_not_as_a_bar(page, server):
+    """User report 2026-12-01: after "打开 BOSS直聘" (a site that refuses a controlled browser, so it opens in an
+    ordinary window) the chip said "浏览器未启动", clicking it would have closed that window, and a two-line blue bar
+    across every workspace explained the mechanism with the bare host "zhipin.com". Now the chip says 独立窗口 · BOSS直聘,
+    switches to that window, and closes it from its ▾; there is no bar; work that needs the profile asks first."""
+    pg = page
+    b = server.inst.browser
+    real_status, real_front = b.status, b.front_plain
+    base = {**real_status(), "found": True, "browser": "Google Chrome", "error": "", "closing": False, "title": "", "url": ""}
+    plain = {"state": "signin", "signin_purpose": "browse", "signin_url": "https://www.zhipin.com/web/geek/resume"}
+    fronted = []
+    b.status = lambda: {**base, **plain}
+    b.front_plain = lambda: fronted.append(1) or True
+    b.state = "signin"
+    try:
+        pg.keyboard.press("Control+3")
+        pg.wait_for_selector("#browser-here")
+        b._changed()
+        pg.wait_for_function("() => document.querySelector('#browser-here').dataset.mode === 'plain'")
+        chip = pg.inner_text("#browser-here")
+        assert "浏览器未启动" not in chip and "独立窗口" in chip and "BOSS直聘" in chip, chip
+        assert pg.get_attribute("#browser-show", "aria-label") == "切换到 BOSS直聘 窗口"
+        assert "zhipin.com" not in pg.get_attribute("#browser-show", "data-tip")
+        assert pg.is_hidden("#signin-bar")   # no bar across the window for a window the user only looks around in
+        # the chip switches to the window; it never closes it
+        pg.click("#browser-show")
+        wait = time.time() + 5
+        while not fronted and time.time() < wait:
+            pg.wait_for_timeout(50)
+        assert fronted and b.state == "signin"
+        pg.click("#browser-here .bchip-menu")
+        assert "关闭此窗口" in pg.inner_text(".menu")
+        pg.keyboard.press("Escape")
+        # work that needs the profile asks before closing the user's window, and Cancel keeps it
+        pg.evaluate("() => { window.__kept = closePlainFirst(t('Close and check for updates')); }")
+        pg.wait_for_selector(".modal-back.over .modal")
+        text = pg.inner_text(".modal-back.over .modal")
+        pg.wait_for_timeout(400)   # past its fade-in
+        pg.screenshot(path=str(ART / "close-plain-window-confirm.png"))
+        pg.click(".modal-back.over .modal button:has-text('取消')")
+        assert pg.evaluate("() => window.__kept") is False
+        assert "关闭 BOSS直聘 窗口" in text and "关闭并检查更新" in text and "尚未保存" in text, text
+        for scheme in ("light", "dark"):
+            pg.emulate_media(color_scheme=scheme)
+            pg.screenshot(path=str(ART / f"browser-chip-plain-{scheme}.png"), clip={**pg.locator("#ws-tools").bounding_box(), "height": 40, "y": 8})
+        pg.emulate_media(color_scheme="light")
+    finally:
+        b.status, b.front_plain, b.state = real_status, real_front, "off"
+        b._changed()
+    # the switch has nothing to switch to while no plain window is open
+    assert server.req("POST", "/api/browser/plain/front", {})[0] == 409
+
+
 def test_versions_show_where_they_went_while_the_roles_still_load(page, server):
     """2026-10-31: opened while another part of the window was loading the roles, the versions page never
     said which roles a version went to (sentWith only repainted after a load it had started itself)."""
@@ -3234,6 +3287,9 @@ def test_the_platforms_table_shows_each_platforms_logo(page_all, server):
     pg.wait_for_selector(".dbv-view[data-table=platforms] tr[data-id='boss']")
     hunt.want_platform_logos()
     pg.wait_for_selector(".dbv-view[data-table=platforms] tr[data-id='linkedin'] .co-logo img")
+    # an <img> in the row is not yet a loaded picture: measured before it loaded, "loaded" was false (a loaded machine)
+    pg.wait_for_function("""() => { const i = document.querySelector(".dbv-view[data-table=platforms] tr[data-id='linkedin'] .co-logo img");
+      return i && i.complete && i.naturalWidth > 0; }""")
     m = pg.evaluate("""() => {
       const row = (id) => document.querySelector(`.dbv-view[data-table=platforms] tr[data-id='${id}']`);
       const box = (el) => el.getBoundingClientRect();
