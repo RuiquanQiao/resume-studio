@@ -172,7 +172,9 @@ def test_a_company_with_a_site_gets_its_logo_by_itself(live, data_file):
     hunt.want_logos()
     live.req("PUT", "/api/hunt/companies/C1", {"site": "https://nothing.example.com"})
     hunt.want_logos("C1")
-    time.sleep(0.5)
+    end = time.time() + 10   # looked for in the background: waited for, not a fixed half second
+    while len(looked) < 2 and time.time() < end:
+        time.sleep(0.05)
     assert looked == [["https://careers.xinghe.example/campus"], ["https://nothing.example.com"]]
 
 
