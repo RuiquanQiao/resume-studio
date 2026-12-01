@@ -59,7 +59,9 @@ def big(speed_ctx, server):
                    await setHuntTab('companies'); }""")
     pg.wait_for_selector(".dbv-view[data-table=companies] tbody tr[data-id]")
     # what the window loads besides (the platforms, the views, the report) has come and been drawn
-    pg.wait_for_function("() => F.sites && DBV.tables && !H.loading && REPORT.at > 0")
+    # 60 s, as the layout states wait (tests/e2e/test_layout.py WAIT_MS): this is the loading, not what is timed, and
+    # 5,000 companies on a machine running every group at once took more than the default 30 s (2026-12-02)
+    pg.wait_for_function("() => F.sites && DBV.tables && !H.loading && REPORT.at > 0", timeout=60000)
     # and the overview holds still: the companies written before the window opened can still come as a change, and
     # a change draws the table anew, so a test that keeps the table and expects it back found another (CI,
     # 2026-12-01; a fixed half second was waited here before)

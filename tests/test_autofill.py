@@ -729,13 +729,12 @@ def test_a_slow_read_never_holds_up_another_chat(live, data_file, fake_site):
     reader = threading.Thread(target=lambda: got.update(r=b.read_page(fake_site + "/jobs/slow.html", slow, timeout=60)))
     reader.start()
     time.sleep(1.5)                                             # the scan is reading now, its 12 s script running
-    t0 = time.time()
     r = cli(data_file, "open", fake_site + "/jobs/late.html", chat="chat-a")
     snap = out(cli(data_file, "snapshot", chat="chat-a"))
-    took = time.time() - t0
     assert r.returncode == 0 and 'link "Apply now"' in snap, out(r) + snap
-    assert took < 9, f"the chat waited {took:.1f} s behind the scan's read"
-    assert reader.is_alive()                                    # it really ran alongside
+    # done while the scan's 12 s read still runs: it never waited behind it. (A limit of 9 s on the chat's two
+    # commands said the same by the clock, and a busy machine took 9.1 s to start them, 2026-12-02.)
+    assert reader.is_alive(), "the chat waited for the scan's read to end"
     reader.join(30)
     assert got["r"] == {"done": True}
     # waiting it can't avoid (its own earlier command still running) is said as waiting, never as the page's slowness

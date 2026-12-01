@@ -119,6 +119,15 @@ def nothing(pg, c):
     pass
 
 
+def fitted(pg):
+    """A table on screen is fitted to the window's new width: dbvRefit draws it again about 120 ms after a resize, and a
+    look taken before that found it running 157 px past its pane (2026-12-02). A table out of sight, or one held still
+    by an open cell editor (dbvBusy), is not waited for."""
+    pg.wait_for_function("""() => {
+        const shown = [...document.querySelectorAll('.dbv-wrap')].some((w) => w.offsetParent);
+        return !shown || typeof dbvPane !== 'function' || dbvBusy() || dbvLastPane === dbvPane(); }""", polling=100, timeout=WAIT_MS)
+
+
 def js(code):
     """Code run in the window, once it is quiet: what it sets is never drawn over by a load still coming."""
     def run(pg, c):
@@ -941,6 +950,7 @@ def run_state(pg, server, st: State):
         for (w, h), lg in LOOKS:
             if lg == lang:
                 pg.set_viewport_size({"width": w, "height": h})
+                fitted(pg)
                 problems += look(pg, f"{st.name} [{lang} {w}]")
     return problems
 
@@ -982,6 +992,7 @@ def test_every_empty_spot_of_the_header_moves_the_window(win, server):
     problems = []
     for w in (1100, 1440, 1920):
         win.set_viewport_size({"width": w, "height": 900})
+        fitted(win)
         settle(win)
         problems += win.evaluate(DRAG_MAP)
     assert not problems, "\n" + "\n".join(problems)
@@ -1029,6 +1040,7 @@ def test_many_plugins_keep_room_to_drag_the_window(win, server):
     problems = []
     for w in (1100, 1440, 1920):
         win.set_viewport_size({"width": w, "height": 900})
+        fitted(win)
         settle(win)
         problems += win.evaluate(MANY_PLUGINS)
     assert not problems, "\n" + "\n".join(problems)
@@ -1227,6 +1239,7 @@ def test_a_long_tracks_button_is_cut_at_its_end_not_its_start(win, server):
     win.wait_for_selector("#hunt-tracks", state="visible")
     for w in (800, 1280):
         win.set_viewport_size({"width": w, "height": 800})
+        fitted(win)
         win.wait_for_timeout(150)
         # the names are in an element of their own, inside the button, cut at its end with an ellipsis
         got = win.evaluate("""() => {
@@ -1246,6 +1259,7 @@ def test_right_hand_tools_sit_next_to_the_settings_button(win, server):
     gaps = {}
     for w in (1100, 1920):
         win.set_viewport_size({"width": w, "height": 900})
+        fitted(win)
         for ws in ("jobs", "fill"):
             win.click(f".ws-btn[data-ws={ws}]")
             settle(win)

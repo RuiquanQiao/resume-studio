@@ -327,6 +327,9 @@ def test_a_quiet_reply_says_when_the_agents_service_cant_be_reached(server, agen
     cid = new_chat(server, "codex")
     say(server, cid, "QUESTION")
     pending(server, cid)
+    # before the card came the reply may have been quiet long enough to check (a slow start on a busy machine,
+    # 2026-12-02): what counts is that nothing is checked while the card waits
+    asked.clear()
     time.sleep(2)
     assert asked == [] and live_status(server, cid) is None            # waiting for the user, not the service
     ask = pending(server, cid)
