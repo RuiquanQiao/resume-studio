@@ -111,11 +111,27 @@ def test_going_back_to_a_table_puts_it_back_as_it_was(big):
     # work (six groups on CI's four cores); a switch that draws the table anew is slow every time
     goes = ("setHuntTab('apps')", "setHuntTab('companies')", "setWorkspace('resume')", "setWorkspace('fill')")
     times = [float("inf")] * len(goes)
-    for _ in range(3):
+    # who draws the hunt anew, for the message below
+    big.evaluate("""() => { const orig = paintHunt; window.__paints = [];
+        window.paintHunt = function () { window.__paints.push(new Error().stack.split('\\n').slice(2, 5).join(' < ')); return orig.apply(this, arguments); }; }""")
+    stamp = "() => { const s = huntStamp(); window.__stamp = s; }"
+    changed = """() => ['data', 'search', 'views', 'language', 'epoch', 'pane width', 'sites']
+        .filter((_, i) => huntStamp()[i] !== window.__stamp[i])"""
+    rounds = changes = 0
+    while rounds < 3:
+        big.evaluate(stamp)
+        big.evaluate("() => { window.__data = H.data; window.__paints = []; }")
         for i, go in enumerate(goes):
             times[i] = min(times[i], big.evaluate(SWITCH, go))
-        # the very same table, not one drawn anew, where it was read to
-        assert big.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
+        if big.evaluate("() => H.data !== window.__data") and changes < 3:
+            # a change came in meanwhile (the window drew it, rightly): this round says nothing about going back
+            changes += 1
+            big.evaluate("() => { window.__table = document.querySelector('.dbv-view[data-table=companies]'); }")
+            continue
+        rounds += 1
+        # nothing changed: the very same table, not one drawn anew, where it was read to
+        same = big.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
+        assert same, {"what changed": big.evaluate(changed), "drawn by": big.evaluate("() => window.__paints.slice(-3)")}
         assert abs(big.evaluate("() => document.querySelector('.hunt-scroll').scrollTop") - big.evaluate("() => window.__top")) < 2
     assert max(times) < 400, [round(x) for x in times]
 
