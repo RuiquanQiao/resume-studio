@@ -910,6 +910,15 @@ def test_a_second_press_on_what_opened_a_panel_closes_it(page_all, server):
     pg.keyboard.press("Control+3")
     pg.wait_for_selector(".dbv-view[data-table=apps] tbody tr")
     twice(".dbv-view[data-table=apps] tbody tr td[data-key=status]")   # a table cell's options
+    # CI 2026-12-01: the table was drawn anew while the cell's options were open; the press on the new cell closed
+    # them and its click opened them again. The same cell (table, row, column) still counts as what opened them.
+    cell = ".dbv-view[data-table=apps] tbody tr td[data-key=status]"
+    pg.click(cell)
+    pg.wait_for_selector(".float")
+    pg.evaluate("() => { window.__oldCell = document.querySelector(\"" + cell + "\"); paintHunt(); }")
+    assert pg.evaluate("() => !window.__oldCell.isConnected"), "the table wasn't drawn anew"
+    pg.click(cell)
+    assert shut(), "the redrawn cell opened its options again instead of closing them"
 
 
 def test_tooltips_are_the_apps_own(page):

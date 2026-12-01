@@ -189,7 +189,8 @@ function dbvShow(p, row) {
 }
 
 function dbvCell(p, row, col, ctx) {
-  const td = h("td", { class: "dbv-td t-" + p.type + (col.wrap ? " wrap" : "") + (p.set || p.edit ? " editable" : ""), "data-key": p.key });
+  const td = h("td", { class: "dbv-td t-" + p.type + (col.wrap ? " wrap" : "") + (p.set || p.edit ? " editable" : ""), "data-key": p.key,
+    "data-float-key": ctx.key ? ctx.key(row, p) : null });
   if (p.type === "title") {
     td.append(h("button", { type: "button", class: "dbv-title", onclick: (e) => { e.stopPropagation(); ctx.open(row); } }, dbvShow(p, row) || t("Untitled")));
     return td;
@@ -664,7 +665,9 @@ function dbvTableEl(o, view, cols, rows, repaint) {
   };
   ths.forEach(frz);
   const scrolls = !fit || total > pane;   // sized by the user, or more columns than room: it runs sideways on purpose
-  const ctx = { open: o.open };
+  // a cell is known by its table, row and column, so a press on it is still "the cell that opened this" after the
+  // table is drawn anew (ui.js, data-float-key)
+  const ctx = { open: o.open, key: (row, p) => `${o.table}:${o.rowId(row)}:${p.key}` };
   const tr = (row) => h("tr", { tabindex: "0", "data-id": o.rowId(row),
     onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) o.open(row); } },
     shown.map((c, i) => frz(dbvCell(c.prop, row, c, ctx), i)), sized && h("td", { class: "dbv-pad" }));

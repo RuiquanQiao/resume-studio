@@ -414,9 +414,14 @@ document.addEventListener("pointerdown", (e) => {
   Float.swallow = null;
   const f = Float.cur;
   if (!f || f.panel.contains(e.target)) return;
-  if (f.anchor.contains(e.target)) {
+  // what opened it may have been drawn anew meanwhile (a table cell when the table refreshed): an element with the
+  // same data-float-key stands for it, so the press still closes rather than closing and opening again
+  const key = f.anchor.isConnected === false && f.anchor.dataset && f.anchor.dataset.floatKey;
+  const same = key ? e.target.closest && e.target.closest(`[data-float-key="${CSS.escape(key)}"]`) : null;
+  const anchor = f.anchor.contains(e.target) ? f.anchor : same;
+  if (anchor) {
     if (e.button !== 0 || typingPlace(e.target)) return;
-    Float.swallow = f.anchor;
+    Float.swallow = anchor;
   }
   closeFloat();
 }, true);
