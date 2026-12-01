@@ -66,8 +66,10 @@ jobs:
       - name: Run every test group
         run: python scripts/check.py
 
-      - name: Keep the logs and screenshots of a failed run
-        if: failure()
+      # every run, not only a failed one: a test that failed and then passed alone (INTERMITTENT) leaves its
+      # screenshots and chats here too, and is a bug to be found like any other
+      - name: Keep the logs and screenshots of the run
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
