@@ -42,6 +42,33 @@ def pytest_configure(config):
         os.environ[k] = str(tmp)
 
 
+FAILURES = ROOT / "tests" / "artifacts" / "failures"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A failed test that drives the window leaves what each of its pages showed: a screenshot and the page's text,
+    in tests/artifacts/failures/ (CI keeps them with its logs, so a failure there can be seen, not guessed)."""
+    outcome = yield
+    rep = outcome.get_result()
+    if rep.when != "call" or not rep.failed:
+        return
+    pages = []
+    for v in (getattr(item, "funcargs", None) or {}).values():
+        if hasattr(v, "screenshot") and hasattr(v, "url"):         # a Playwright page
+            pages.append(v)
+        elif hasattr(v, "pages") and hasattr(v, "new_page"):       # a browser context
+            pages.extend(v.pages)
+    name = re.sub(r"[^\w.-]+", "_", item.name)[:120]
+    for i, pg in enumerate(dict.fromkeys(pages)):
+        try:
+            FAILURES.mkdir(parents=True, exist_ok=True)
+            pg.screenshot(path=str(FAILURES / f"{name}-{i}.png"), timeout=5000)
+            (FAILURES / f"{name}-{i}.txt").write_text(pg.url + "\n\n" + pg.inner_text("body", timeout=5000), encoding="utf-8")
+        except Exception:  # noqa: BLE001 - a page already closed or stuck: the report still stands
+            pass
+
+
 def pytest_sessionfinish(session):
     end_browsers(Path(session.config.option.basetemp or PYTEST_CACHE / "main").resolve())
 

@@ -135,7 +135,8 @@ WAIT_MS = 60000
 
 
 def wait(sel):
-    return lambda pg, c: pg.wait_for_selector(sel, timeout=WAIT_MS)
+    # any one shown: a page kept hidden for going back can hold the same element first (CI, 2026-12-01)
+    return lambda pg, c: pg.wait_for_selector(sel + " >> visible=true", timeout=WAIT_MS)
 
 
 def click(sel):
@@ -919,7 +920,7 @@ def run_state(pg, server, st: State):
         st.show(pg, c)
         for sel in st.covers:
             try:
-                pg.wait_for_selector(sel, state="visible", timeout=WAIT_MS)
+                pg.wait_for_selector(sel + " >> visible=true", timeout=WAIT_MS)   # any one of them shown
             except Exception as e:  # noqa: BLE001  says what is on screen instead, so a red run explains itself
                 seen = {s: pg.locator(s).count() for s in st.covers}
                 raise AssertionError(f"{st.name} [{lang}]: {sel} never showed; on screen: {seen}") from e
@@ -1251,7 +1252,9 @@ def test_a_number_in_a_round_badge_sits_in_its_middle(win, server):
     settle(win)
     gaps = win.evaluate("""() => {
       const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;left:20px;top:20px;z-index:99999;display:flex;gap:12px;background:var(--panel);padding:8px';
+      // align-items:flex-start: each badge starts on a whole pixel. Centred against the taller buttons the pin dot sat
+      // at a quarter pixel, and the text's baseline snapping to the pixel grid read as 1.5 px off on CI's Edge
+      host.style.cssText = 'position:fixed;left:20px;top:20px;z-index:99999;display:flex;align-items:flex-start;gap:12px;background:var(--panel);padding:8px';
       host.innerHTML = '<div class="fill-sites"><button class="fs-site">BOSS直聘<span class="fs-n">1</span></button>'
         + '<button class="fs-site">X<span class="fs-n warn">!</span></button><button class="fs-site">Y<span class="fs-n">12</span></button></div>'
         + '<span class="dbv-pindot">3</span><span class="req-match">2</span>';

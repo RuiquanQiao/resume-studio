@@ -547,7 +547,8 @@ def test_chat_streams_markdown_tools_and_resumes(page, server, fake_claude):
     page.keyboard.press("Enter")
     page.wait_for_selector(".msg-user .msg-text:text('你好，帮我看看')")
     page.wait_for_selector(".msg-ai .md strong:text('已经处理')", timeout=10000)
-    assert page.locator(".msg-ai .md li").count() == 2
+    # the list streams in after the bold line: counted once it has (CI's slower machine saw 1 of 2)
+    page.wait_for_function("() => document.querySelectorAll('.msg-ai .md li').length === 2", timeout=10000)
     assert page.locator(".msg-ai .tool .tn").first.inner_text() == "读取"
     # a chat started by typing is named by its agent, and the list shows the name without a reload
     page.wait_for_selector("#chat-select .sel-label:text-is('AI名 你好，帮我看看')", timeout=10000)

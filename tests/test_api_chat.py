@@ -144,7 +144,11 @@ def test_one_chat_knows_every_workspace_and_what_is_on_screen(server, data_file,
     assert calls(fake_claude)[0]["env"].get("PYTHONUTF8") == "1"
 
 
-def _info(server):
+def _info(server, fresh: bool = False):
+    """`fresh`: read anew after the test changed Claude Code's settings. The app reads them once at its start, in the
+    background; on a slow machine (CI) that read finishes before the test's change and would be what comes back."""
+    if fresh:
+        server.req("GET", "/api/claude?refresh=1")
     for _ in range(100):
         code, r = server.req("GET", "/api/claude")
         if r["info"]:
@@ -174,7 +178,7 @@ def test_following_claude_code_names_the_model_its_settings_pick(server, tmp_pat
     (tmp_path / "cfg").mkdir()
     (tmp_path / "cfg" / "settings.json").write_text(json.dumps({"model": "opus"}), encoding="utf-8")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
-    assert _info(server)["info"]["default_model"] == {"resolved": "claude-opus-5", "name": "Opus 5"}
+    assert _info(server, fresh=True)["info"]["default_model"] == {"resolved": "claude-opus-5", "name": "Opus 5"}
 
 
 def test_an_upgraded_plan_shows_although_the_sign_in_still_says_pro(server, tmp_path, monkeypatch):
@@ -185,7 +189,7 @@ def test_an_upgraded_plan_shows_although_the_sign_in_still_says_pro(server, tmp_
         "emailAddress": "test@example.com", "organizationType": "claude_max",
         "organizationRateLimitTier": "default_claude_max_5x"}}), encoding="utf-8-sig")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
-    assert _info(server)["info"]["account"]["plan"] == "Claude Max 5x"
+    assert _info(server, fresh=True)["info"]["account"]["plan"] == "Claude Max 5x"
 
 
 def test_the_plan_record_is_used_only_when_it_is_the_same_account(tmp_path):
