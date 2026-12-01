@@ -1,0 +1,14 @@
+selected_scheme scheme-infraonly
+TEXDIR C:/texlive-ci
+TEXMFLOCAL C:/texlive-ci/texmf-local
+TEXMFSYSCONFIG C:/texlive-ci/texmf-config
+TEXMFSYSVAR C:/texlive-ci/texmf-var
+TEXMFHOME ~/texmf
+instopt_adjustpath 0
+instopt_adjustrepo 1
+tlpdbopt_autobackup 0
+tlpdbopt_install_docfiles 0
+tlpdbopt_install_srcfiles 0
+tlpdbopt_desktop_integration 0
+tlpdbopt_file_assocs 0
+tlpdbopt_w32_multi_user 0

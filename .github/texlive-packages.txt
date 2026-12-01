@@ -1,0 +1,8 @@
+scheme-basic
+collection-xetex
+collection-latexrecommended
+fontawesome5
+titlesec
+enumitem
+xecjk
+accsupp
