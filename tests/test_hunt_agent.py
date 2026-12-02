@@ -1188,6 +1188,38 @@ def test_a_scan_stopped_on_its_way_to_the_route_is_not_left_marked_as_reading(hu
     assert sc.running == {} and sc.tokens == {} and browser.opened == []
 
 
+def test_a_run_whose_only_company_was_stopped_ends_as_stopped(hunt):
+    """CI, 2026-12-02: a company's own Stop ended its run as if it had finished, and the window said "Scan finished:"
+    with nothing after it, over the toast that said it had stopped."""
+    import threading
+    ps = Postings(hunt)
+    hunt.add_company({"name": "星河科技", "site": "https://careers.xinghe.example/campus"})
+    page = "https://careers.xinghe.example/campus/jobs"
+    browser = FakeBrowser({page: {"postings": []}})
+    sc = Scanner(hunt, ps, NoTool(), browser, lambda: None)
+    sc.save_route("星河科技", {"pages": [{"url": page, "script": "async (h) => ({postings: []})"}]})
+    there, go = threading.Event(), threading.Event()
+    company = hunt.company
+
+    def held(ref):   # the run's worker, the company just taken: Stop comes now
+        if threading.current_thread().name.startswith("hunt-scan"):
+            there.set()
+            go.wait(10)
+        return company(ref)
+    hunt.company = held
+    try:
+        sc.start(["C1"])
+        assert there.wait(10)
+        assert sc.stop(["C1"])["stopped"] == ["C1"]
+        go.set()
+        end = time.time() + 10
+        while (sc.batch is not None or not sc.last_run) and time.time() < end:
+            time.sleep(0.05)
+    finally:
+        hunt.company = company
+    assert sc.last_run["stopped"] is True
+
+
 @pytest.mark.parametrize("which", [["C1"], None], ids=["its own Stop", "Stop all"])
 def test_a_scan_stopped_just_as_it_leaves_the_queue_reads_nothing(hunt, which):
     """CI, 2026-12-01: Stop pressed in the moment a worker had taken the company off the queue but not yet begun to

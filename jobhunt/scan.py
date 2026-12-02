@@ -1148,7 +1148,9 @@ class Scanner:
                     if b is not None and self.batch is b:
                         self.batch = None   # in the same lock as the check: a later start begins a new run
                     ended = True
-                stopped = bool(b and b.get("stopped"))
+                # stopped by Stop all, or every company in it stopped by its own Stop (or taken off the queue): a run
+                # the user stopped, never announced as "Scan finished:" with nothing read (CI, 2026-12-02)
+                stopped = bool(b and b.get("stopped")) or all(r.get("stopped") for r in out)
                 if not stopped and (not auto or out):
                     self.postings.mark_all_scanned()
                 # a stopped run starts nothing after it (reading the matching roles' descriptions waits for a scan)
