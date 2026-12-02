@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import http.client
 import json
 import os
 import random
@@ -637,7 +638,9 @@ class ManagedBrowser:
             port = int(port_file.read_text(encoding="utf-8").split()[0])
             version_info(port, timeout=1.0)
             return port
-        except (OSError, ValueError, IndexError):
+        # the port of a browser long gone, taken since by something that isn't one (it answered with a garbled line,
+        # http.client.BadStatusLine, and the browser didn't start: CI, 2026-12-02)
+        except (OSError, ValueError, IndexError, http.client.HTTPException):
             return None
 
     def _launch(self, exe: str, profile: Path, window: bool = False) -> None:
