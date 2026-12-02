@@ -2445,6 +2445,8 @@ def test_a_site_open_in_a_separate_window_shows_on_the_chip_not_as_a_bar(page, s
         pg.wait_for_selector("#browser-here")
         b._changed()
         pg.wait_for_function("() => document.querySelector('#browser-here').dataset.mode === 'plain'")
+        # named by the site list, which may still be loading at first (it showed zhipin.com a moment, CI 2026-12-02)
+        pg.wait_for_function("() => document.querySelector('#browser-here').innerText.includes('BOSS直聘')")
         chip = pg.inner_text("#browser-here")
         assert "浏览器未启动" not in chip and "独立窗口" in chip and "BOSS直聘" in chip, chip
         assert pg.get_attribute("#browser-show", "aria-label") == "切换到 BOSS直聘 窗口"

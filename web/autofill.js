@@ -72,8 +72,9 @@ async function loadFill() {
       if (!F.sites.some((s) => s.id === F.site)) F.site = (platformSites()[0] || F.sites[0]).id;
       await loadFillSite(F.site);
       // the sites are new to the tables (the platforms table, the companies' application-profile column)
+      // and the bar's chip either way: it names a site by the list ("BOSS直聘", not zhipin.com)
       if (W.ws === "fill" && !same) paintFill();
-      else if (W.ws === "fill") renderWsTools();
+      if (W.ws === "fill") renderWsTools();
     } catch (e) { toast(e.message); }
     finally { F.loading = null; }
   })();
