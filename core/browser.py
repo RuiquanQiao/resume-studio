@@ -502,7 +502,8 @@ class ManagedBrowser:
                 "found": bool(found), "url": page.get("url", ""), "title": page.get("title", ""),
                 "tabs": sum(1 for p in self.pages.values() if p.get("type") == "page"), "signin_url": self.signin_url,
                 "signin_purpose": self.signin_purpose if self.state == "signin" else "",
-                "owner": self.owner, "closing": self.closing, "shown": self.shown, "working": self.working}
+                "owner": self.owner, "closing": self.closing, "shown": self.shown, "working": self.working,
+                "seq": getattr(self, "seq", 0)}
 
     @property
     def working(self) -> bool:
@@ -520,6 +521,8 @@ class ManagedBrowser:
             self._changed()
 
     def _changed(self) -> None:
+        # every change is numbered (status()["seq"]): an answer built before it never draws over it in the window
+        self.seq = getattr(self, "seq", 0) + 1
         if self.on_change:
             try:
                 self.on_change()

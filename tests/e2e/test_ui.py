@@ -2240,6 +2240,39 @@ def test_a_browser_about_to_close_itself_can_be_kept_open(page, server):
         b.shown = False
 
 
+def test_an_answer_built_before_the_browser_changed_never_draws_the_older_state(page, server):
+    """CI, 2026-12-02: a site's view, built while the browser was off, came back after the browser had started and
+    the window had shown so; the chip went back to "not started" while the browser ran. Each state is numbered."""
+    pg = page
+    b = server.inst.browser
+    real = b.status
+    now = {"state": {"state": "off"}}
+    b.status = lambda: {**real(), "found": True, "browser": "Microsoft Edge", "error": "", **now["state"], "seq": getattr(b, "seq", 0)}
+    held = []
+    try:
+        pg.keyboard.press("Control+3")
+        pg.wait_for_selector("#browser-here[data-mode=off]")
+        pg.route("**/api/autofill/*", lambda route: held.append((route, route.fetch())))   # answered now, delivered later
+        pg.evaluate("() => { loadFillSite(F.site, { quiet: true }); }")
+        end = time.time() + 10
+        while not held and time.time() < end:
+            pg.wait_for_timeout(50)
+        assert held
+        now["state"] = {"state": "running", "shown": True, "working": False, "url": "https://www.linkedin.com/in/me/"}
+        b._changed()
+        pg.wait_for_selector("#browser-here[data-mode=window]")
+        for route, resp in held:                                           # the older answer arrives
+            route.fulfill(response=resp)
+        pg.unroute("**/api/autofill/*")
+        quiet(pg)                                                          # that answer has been taken in
+        # what the window holds, and the chip as the next redraw (opening a site's page, say) draws it
+        assert pg.evaluate("() => F.browser.state") == "running"
+        pg.evaluate("() => renderWsTools()")
+        assert pg.get_attribute("#browser-here", "data-mode") == "window"
+    finally:
+        b.status = real
+
+
 def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(page, server):
     """The 网申 bar's chip: off; 后台 (no window), pulsing while work uses it; 窗口 once shown, where the button
     switches to it instead of showing it (2026-11-09). Each state comes the way it does live: pushed by the server."""
@@ -2248,7 +2281,8 @@ def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(pag
     real = b.status
     base = {**real(), "found": True, "browser": "Microsoft Edge", "error": "", "closing": False, "title": ""}
     now = {"state": {"state": "off"}}
-    b.status = lambda: {**base, **now["state"]}   # from the start: a load still under way answers with these states too
+    # from the start: a load still under way answers with these states too, numbered as the real one is (seq)
+    b.status = lambda: {**base, **now["state"], "seq": getattr(b, "seq", 0)}
 
     def show(state: dict, mode: str) -> None:
         now["state"] = state

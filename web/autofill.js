@@ -50,12 +50,22 @@ const LABEL_PARTS = { experience: ["title", "org"], education: ["degree", "org"]
 const itemTitle = (section, fields) => (LABEL_PARTS[section] || []).map((k) => (fields || {})[k]).filter(Boolean).join(" · ") || t("(untitled)");
 
 // ================================================================ data
+// the browser's state, as the newest answer gives it: every change is numbered (core/browser.py status()["seq"]), and an
+// answer built before a change that came in already (a site's view on its way while the browser started) never draws
+// the older state over it. The chip said "not started" while the browser ran (CI, 2026-12-02).
+function takeBrowser(b) {
+  if (!b) return F.browser;
+  if (F.browser && b.seq != null && F.browser.seq != null && b.seq < F.browser.seq) return F.browser;
+  F.browser = b;
+  return b;
+}
+
 async function loadFill() {
   if (F.loading) return F.loading;
   F.loading = (async () => {
     try {
       const r = await api("GET", "/api/autofill");
-      F.sites = r.sites; F.presets = r.presets; F.browser = r.browser;
+      F.sites = r.sites; F.presets = r.presets; takeBrowser(r.browser);
       if (!F.sites.length) { paintFill(); renderWsTools(); return; }
       if (!F.sites.some((s) => s.id === F.site)) F.site = (platformSites()[0] || F.sites[0]).id;
       await loadFillSite(F.site);
@@ -83,7 +93,7 @@ async function loadFillSite(id = F.site, { quiet = false } = {}) {
   try {
     const v = await takeView(id, () => api("GET", "/api/autofill/" + encodeURIComponent(id)));
     if (!v) return;
-    F.browser = v.browser;
+    takeBrowser(v.browser);
   } catch (e) { if (!quiet) toast(e.message); return; }
   if (id !== F.site) return;   // the user went on to another site meanwhile
   if (W.ws === "fill") { paintFill(); renderWsTools(); }
@@ -153,7 +163,7 @@ async function fillChat(url, body = {}) {
 async function openSite() {
   try {
     const r = await api("POST", `/api/autofill/${F.site}/open`, {});
-    F.browser = r.browser;
+    takeBrowser(r.browser);
     paintSignin();
     if (r.signed_out) toast(t("Sign in to {site} in the browser window; Resume Studio's browser keeps you signed in.", { site: fillSite().name }), { ms: 7000 });
   } catch (e) { toast(e.message, { ms: 7000 }); }
@@ -162,7 +172,7 @@ async function openSite() {
 
 async function showBrowser() {
   if (!(await closePlainFirst(t("Close and show the browser")))) return;
-  try { F.browser = await api("POST", "/api/browser/start", {}); }
+  try { takeBrowser(await api("POST", "/api/browser/start", {})); }
   catch (e) { toast(e.message, { ms: 7000 }); }
   paintFill(); renderWsTools();
 }
@@ -230,7 +240,7 @@ function listenFill(es) {
   });
   es.addEventListener("browser", (m) => {
     const was = F.browser;
-    F.browser = JSON.parse(m.data || "{}");
+    takeBrowser(JSON.parse(m.data || "{}"));
     // a browser work started closes itself when the work is done; a few seconds before, the user may keep it
     if (F.browser.closing && F.browser.shown && !(was && was.closing)) {
       toast(t("Resume Studio's browser closes in a few seconds: the work in it is done."),
@@ -248,7 +258,7 @@ function listenFill(es) {
 // workspace, until the user switches back.
 async function signInMode(url) {
   if (!/^https?:\/\//.test(url || "")) return;
-  try { F.browser = await api("POST", "/api/browser/sign-in", { url }); }
+  try { takeBrowser(await api("POST", "/api/browser/sign-in", { url })); }
   catch (e) { toast(e.message, { ms: 7000 }); }
   paintSignin();
   if (W.ws === "fill") { paintFillBrowser(); renderWsTools(); }
@@ -256,7 +266,7 @@ async function signInMode(url) {
 
 async function signedIn(btn) {
   if (btn) btn.disabled = true;
-  try { F.browser = await api("POST", "/api/browser/sign-in/done", {}); }
+  try { takeBrowser(await api("POST", "/api/browser/sign-in/done", {})); }
   catch (e) { toast(e.message, { ms: 7000 }); if (btn) btn.disabled = false; }
   paintSignin();
   if (W.ws === "fill") { paintFillBrowser(); renderWsTools(); }
@@ -288,7 +298,7 @@ async function closePlainFirst(ok) {
 
 // the chip, while a plain window is open: switch to it (never close it)
 async function frontPlain() {
-  try { F.browser = await api("POST", "/api/browser/plain/front", {}); }
+  try { takeBrowser(await api("POST", "/api/browser/plain/front", {})); }
   catch (e) { toast(e.message, { ms: 7000 }); }
   paintSignin();
   if (W.ws === "fill") { paintFillBrowser(); renderWsTools(); }
@@ -969,9 +979,9 @@ function renderFillTools(el) {
   // signing in has one place (the site's banner, or the chat that waits for it), so this menu only closes
   const closed = async () => { paintSignin(); paintFillBrowser(); renderWsTools(); };
   const items = [
-    running && { label: t("Close the browser"), icon: "x", onClick: async () => { F.browser = await api("POST", "/api/browser/stop", {}); closed(); } },
+    running && { label: t("Close the browser"), icon: "x", onClick: async () => { takeBrowser(await api("POST", "/api/browser/stop", {})); closed(); } },
     plain && { label: t("Close this window"), icon: "x", onClick: async () => {
-      try { F.browser = await api("POST", "/api/browser/stop", {}); } catch (e) { toast(e.message, { ms: 7000 }); }
+      try { takeBrowser(await api("POST", "/api/browser/stop", {})); } catch (e) { toast(e.message, { ms: 7000 }); }
       closed();
     } },
   ].filter(Boolean);
