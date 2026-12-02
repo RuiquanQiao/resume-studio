@@ -33,6 +33,27 @@ def append_line(path: str, obj: object) -> None:
         os.close(fd)
 
 
+def read_log(path) -> list[dict]:
+    """The log's whole lines, for a test to read while the fake agents write. The writer's lock on the first byte
+    refuses a read on Windows for that moment ("Permission denied", CI 2026-12-02): it is read again shortly; a
+    line still being written (no newline yet) is left for the next look."""
+    import time
+    from pathlib import Path
+    p = Path(path)
+    if not p.exists():
+        return []
+    for wait in (0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 0):
+        try:
+            text = p.read_text(encoding="utf-8")
+            break
+        except PermissionError:
+            if not wait:
+                raise
+            time.sleep(wait)
+    whole = text if text.endswith("\n") else text[:text.rfind("\n") + 1]
+    return [json.loads(x) for x in whole.splitlines() if x.strip()]
+
+
 def fake_title(prompt: str) -> str:
     """What the stand-ins answer when asked to name a chat (core/naming.py): the message's start after "AI名 ";
     NONAME in the message: no answer (the ask fails); LATETITLE: the answer takes 1.5 s."""

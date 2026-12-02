@@ -216,9 +216,8 @@ def fake_claude(tmp_path: Path, monkeypatch) -> Path:
 
 
 def calls(log: Path) -> list[dict]:
-    if not log.exists():
-        return []
-    return [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
+    from fake_log import read_log   # whole lines, read again if the writer's lock refuses it for a moment
+    return read_log(log)
 
 
 class Server:

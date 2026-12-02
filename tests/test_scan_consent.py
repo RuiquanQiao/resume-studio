@@ -92,7 +92,8 @@ def test_stopping_one_company_takes_it_off_the_queue_and_the_run_goes_on(hunt, m
     out = sc.stop(["C2"])                                               # still waiting: taken off the queue
     assert out == {"stopped": [], "dequeued": ["C2"]} and sc.batch["total"] == 1
     gate.set()
-    assert wait_for(lambda: sc.batch is None)
+    # the run's summary is written a moment after the run is marked over (the window is told only then)
+    assert wait_for(lambda: sc.batch is None and sc.last_run.get("companies"))
     assert sc.last_run["companies"] == 1 and not sc.last_run["stopped"]
 
 

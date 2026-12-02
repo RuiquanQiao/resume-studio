@@ -97,11 +97,8 @@ def agent_log(tmp_path, monkeypatch):
 def lines(log):
     """The fake agents' log. A line still being written (no newline yet) is left for the next look: reading it
     half-written failed `_wait` loops now and then (2026-11-04)."""
-    if not log.exists():
-        return []
-    text = log.read_text(encoding="utf-8")
-    whole = text if text.endswith("\n") else text[:text.rfind("\n") + 1]
-    return [json.loads(x) for x in whole.splitlines() if x.strip()]
+    from fake_log import read_log   # retries a read the writer's lock refuses for a moment (CI, 2026-12-02)
+    return read_log(log)
 
 
 def sent(log, method=None, kind=None):
