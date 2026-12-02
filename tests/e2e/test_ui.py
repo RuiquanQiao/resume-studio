@@ -2240,6 +2240,20 @@ def test_a_browser_about_to_close_itself_can_be_kept_open(page, server):
         b.shown = False
 
 
+def test_a_sites_view_coming_in_never_draws_the_company_table_again(page, server):
+    """CI, 2026-12-02: every site's view that came in (a resume change, an autofill event, the window coming back)
+    drew the shown table anew; with 5,000 companies that is the slow redraw the kept table exists to avoid."""
+    pg = page
+    server.inst.hunt.add_company({"name": "星河科技"})
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=companies]")
+    pg.wait_for_selector(".dbv-view[data-table=companies] tbody tr")
+    quiet(pg)
+    pg.evaluate("() => { window.__table = document.querySelector('.dbv-view[data-table=companies]'); }")
+    pg.evaluate("async () => { await loadFillSite(F.site, { quiet: true }); }")
+    assert pg.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
+
+
 def test_an_answer_built_before_the_browser_changed_never_draws_the_older_state(page, server):
     """CI, 2026-12-02: a site's view, built while the browser was off, came back after the browser had started and
     the window had shown so; the chip went back to "not started" while the browser ran. Each state is numbered."""

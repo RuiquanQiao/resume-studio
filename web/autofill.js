@@ -69,6 +69,8 @@ async function loadFill() {
       if (!F.sites.length) { paintFill(); renderWsTools(); return; }
       if (!F.sites.some((s) => s.id === F.site)) F.site = (platformSites()[0] || F.sites[0]).id;
       await loadFillSite(F.site);
+      // the sites are new to the tables (the platforms table, the companies' application-profile column): drawn once
+      if (W.ws === "fill") paintFill();
     } catch (e) { toast(e.message); }
     finally { F.loading = null; }
   })();
@@ -96,7 +98,12 @@ async function loadFillSite(id = F.site, { quiet = false } = {}) {
     takeBrowser(v.browser);
   } catch (e) { if (!quiet) toast(e.message); return; }
   if (id !== F.site) return;   // the user went on to another site meanwhile
-  if (W.ws === "fill") { paintFill(); renderWsTools(); }
+  if (W.ws !== "fill") return;
+  // only a page that shows the site's view is drawn again (a platform's page, a company's 网申资料); on a table only
+  // the bar's browser chip. Every view that came in redrew the table: 5,000 companies, drawn anew for nothing, and
+  // the table kept for going back was dropped (CI, 2026-12-02)
+  if (H.page && (H.page.kind === "platform" || H.page.kind === "company")) paintFill();
+  renderWsTools();
 }
 
 
