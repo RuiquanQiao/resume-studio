@@ -65,12 +65,15 @@ async function loadFill() {
   F.loading = (async () => {
     try {
       const r = await api("GET", "/api/autofill");
+      // loaded each time Applying is opened: the tables are drawn again only when the sites are new or changed
+      const same = F.sites && JSON.stringify(F.sites) === JSON.stringify(r.sites);
       F.sites = r.sites; F.presets = r.presets; takeBrowser(r.browser);
-      if (!F.sites.length) { paintFill(); renderWsTools(); return; }
+      if (!F.sites.length) { if (!same) paintFill(); renderWsTools(); return; }
       if (!F.sites.some((s) => s.id === F.site)) F.site = (platformSites()[0] || F.sites[0]).id;
       await loadFillSite(F.site);
-      // the sites are new to the tables (the platforms table, the companies' application-profile column): drawn once
-      if (W.ws === "fill") paintFill();
+      // the sites are new to the tables (the platforms table, the companies' application-profile column)
+      if (W.ws === "fill" && !same) paintFill();
+      else if (W.ws === "fill") renderWsTools();
     } catch (e) { toast(e.message); }
     finally { F.loading = null; }
   })();

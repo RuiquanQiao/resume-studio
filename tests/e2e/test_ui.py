@@ -2252,6 +2252,9 @@ def test_a_sites_view_coming_in_never_draws_the_company_table_again(page, server
     pg.evaluate("() => { window.__table = document.querySelector('.dbv-view[data-table=companies]'); }")
     pg.evaluate("async () => { await loadFillSite(F.site, { quiet: true }); }")
     assert pg.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
+    # nor coming back to Applying, which loads the sites again (the same ones): the kept table is the one shown
+    pg.evaluate("async () => { await setWorkspace('resume'); await setWorkspace('fill'); await (F.loading || null); await (H.loading || null); }")
+    assert pg.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
 
 
 def test_an_answer_built_before_the_browser_changed_never_draws_the_older_state(page, server):
