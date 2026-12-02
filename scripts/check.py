@@ -8,7 +8,8 @@ of them side by side: each gets its own server port (STUDIO_TEST_PORT) and brows
 (STUDIO_TEST_GROUP), so they never meet; STUDIO_TEST_PORT_BASE moves a whole run's ports. Each log ends with its slowest tests. Full output goes to
 .cache/check/<group>.log; the screen gets one line per group, then each failure. A test that fails is run
 again on its own: if it passes then, it is listed as intermittent rather than failed.
-Exit code: 0 when nothing failed (intermittent ones included), 1 otherwise.
+Exit code: 0 only when nothing failed and nothing was intermittent, 1 otherwise. On GitHub Actions each one is also
+an error on the run and listed on its summary page.
 """
 from __future__ import annotations
 
@@ -106,7 +107,33 @@ def main() -> int:
     for f in flaky:
         print("INTERMITTENT " + f + "  (passed when run again alone)")
     print("ALL PASSED" if not failed and not flaky else "NOT CLEAN: logs in .cache/check/")
-    return 1 if failed else 0
+    report_to_github(failed, flaky)
+    # an intermittent test is a bug like a failed one (2026-12-02): passing when run again alone only tells the two
+    # apart, it never makes the run pass. Run alone this is one person's project, so a red run blocks no one else.
+    return 1 if failed or flaky else 0
+
+
+def report_to_github(failed: list[str], flaky: list[str]) -> None:
+    """On GitHub Actions: each failed or intermittent test as an error on the run, and a list on its summary page,
+    so a red run says why without opening the logs."""
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return
+    for f in failed:
+        print(f"::error title=Failed::{f}")
+    for f in flaky:
+        print(f"::error title=Intermittent (passed when run again alone)::{f}")
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = ["## Tests", ""]
+    if not failed and not flaky:
+        lines.append("All passed: nothing failed, nothing intermittent.")
+    for title, tests in (("Failed", failed), ("Intermittent: failed, then passed when run again alone", flaky)):
+        if tests:
+            lines += [f"### {title}", "", *[f"- `{t}`" for t in tests], ""]
+    lines.append("Logs, screenshots and each failure's page state: the run's `test-logs` artifact.")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

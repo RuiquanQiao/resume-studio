@@ -18,14 +18,17 @@ so the run takes as long as its slowest group. It prints one line per group (cou
 failure; full output is in `.cache/check/<group>.log`, ending with the group's slowest tests. A test that waits
 on a module setting (`feishu.WAITS`) must have the code read it when called, not as a default argument, or the
 patch never reaches it (a 230 s test, 2026-11-10). A failed test is run again on its own: passing then, it is listed as
-`INTERMITTENT`, not `FAILED`. Open a log only for a failure. An intermittent test is still a bug to fix: each one
-costs a look every time it turns red.
+`INTERMITTENT`, not `FAILED`. Both turn the run red (since 2026-12-02): an intermittent test is a bug to fix like a
+failed one, and the rerun only tells the two apart. Large teams keep the build green and track flaky tests in a
+quarantine list instead; with one person pushing to main a red run blocks no one, so red is the tracking. On GitHub
+each one is an error on the run and listed on its summary page.
 
 **When it runs** (since 2026-12-01). Each change runs only its related tests while working
 (`pytest <file> -k <name>`, plus the new test that fails on the old code), so the next change can start in
 seconds. The full run is GitHub Actions' job (`.github/workflows/tests.yml`): every push to main runs
-`scripts/check.py` on a Windows runner, and a failed run keeps its logs and screenshots as the `test-logs`
-artifact (`gh run list`, `gh run view <id> --log-failed`). A red run is fixed first, in a new commit. Never run the
+`scripts/check.py` on a Windows runner, and every run keeps its logs and screenshots as the `test-logs`
+artifact (`gh run list`, `gh run download <id> -n test-logs`); a failed or intermittent test leaves its pages'
+screenshots, text and state, and the server's chats, in `tests/artifacts/failures/`. A red run is fixed first, in a new commit. Never run the
 full suite in the folder being edited: the tests read the working files, so its result matches no version; when a
 local full run is needed, run it on a commit checked out in a separate `git worktree` under `.cache/`.
 
