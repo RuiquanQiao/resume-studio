@@ -508,10 +508,11 @@ function paintChatDot(running) {
 // shown chat (a reply ended) yields to a switch already under way: ui.chat.id still names the old chat
 // until the switch lands, so refreshing it then would reopen the chat the user just left
 let openSeq = 0, opening = null;
-async function openChat(id, { quiet = false, refresh = false } = {}) {
+async function openChat(id, { quiet = false, refresh = false, again = 0 } = {}) {
   if (refresh && opening && opening !== id) return;
   const seq = ++openSeq;
   opening = id;
+  const evAt = ui.chat.evCount || 0;   // the shown chat's events so far
   let r;
   try { r = await api("GET", "/api/chats/" + id); }
   catch (e) { // deleted elsewhere: fall back to whatever is left
@@ -527,6 +528,10 @@ async function openChat(id, { quiet = false, refresh = false } = {}) {
   }
   if (seq !== openSeq) return;
   opening = null;
+  // the shown chat's events came in while this answer was on its way: it is older than what they drew (a question
+  // card, a step), and taking it wiped them, leaving "Working…" and nothing (CI, 2026-12-02). Asked again instead,
+  // a few times at most: a reply streaming fast always has more on the way
+  if (id === ui.chat.id && (ui.chat.evCount || 0) !== evAt && again < 5) return openChat(id, { quiet, refresh, again: again + 1 });
   if (ui.chat.id !== id) askEls.clear();
   setUnread(id, false);   // opened: its reply is seen
   ui.chat.id = id;
@@ -1722,6 +1727,7 @@ function askAttention() {
 // ---------------------------------------------------------------- server events
 async function onChatEvent(type, ev) {
   ui.chatEvents = (ui.chatEvents || 0) + 1;   // how many came (a failed test reports it: tests/conftest.py)
+  if (ev && ev.chat === ui.chat.id) ui.chat.evCount = (ui.chat.evCount || 0) + 1;   // openChat: newer than a fetch on its way
   if (type === "claude.info") { if (!ev.agent || ev.agent === chatAgentId()) loadClaudeInfo(); else if (ui.agentInfo) delete ui.agentInfo[ev.agent]; return; }
   if (type === "claude.limits") { if (!ev.agent || ev.agent === chatAgentId()) { ui.claude = { ...ui.claude, limits: ev }; renderContextRing(); } return; }
   if (type === "chat.start") {

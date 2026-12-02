@@ -1264,6 +1264,40 @@ def test_an_opened_browser_step_stays_open_when_the_chat_is_drawn_again(page_all
     assert pg.evaluate("() => [...document.querySelectorAll('#chat-log details.tool')].map((d) => d.open)") == [False, True]
 
 
+def test_a_chat_fetched_before_its_events_never_wipes_what_they_drew(page_all, server, fake_claude):
+    """CI, 2026-12-02: a fetch of the shown chat, answered before its reply asked a question but arriving after the
+    question's event, put the older chat back: "工作中…" and no card, though the server held the question."""
+    pg = page_all
+    cid = server.req("POST", "/api/chats", {})[1]["id"]
+    pg.evaluate(f"async () => {{ await openChat('{cid}'); showChat(); }}")
+    quiet(pg)
+    held = []
+
+    def hold(route):   # the fetch the reply's start sets off: held, and answered as it was built then (no card yet)
+        if route.request.method != "GET" or held:
+            return route.continue_()
+        resp = route.fetch()
+        body = json.loads(resp.text())
+        body["live"] = {**(body.get("live") or {}), "blocks": []}
+        held.append((route, resp, json.dumps(body, ensure_ascii=False)))
+    pg.route(f"**/api/chats/{cid}", hold)
+    assert server.req("POST", f"/api/chats/{cid}/send", {"text": "QUESTION 颜色"})[0] == 200
+    pg.locator(".ask.ask-q.pending").wait_for()                                # the question, drawn from its events
+    end = time.time() + 10
+    while not held and time.time() < end:
+        pg.wait_for_timeout(50)
+    assert held
+    for route, resp, body in held:                                             # the older answer arrives
+        route.fulfill(response=resp, body=body)
+    pg.unroute(f"**/api/chats/{cid}")
+    quiet(pg)
+    assert pg.locator(".ask.ask-q.pending").count() == 1
+    card = pg.locator(".ask.ask-q.pending")                                    # answered, so the reply ends
+    card.locator(".q-opt:has-text('Red')").click()
+    card.locator("button:has-text('提交回答')").click()
+    pg.wait_for_selector(".msg-ai .md:has-text('你选了')")
+
+
 def test_a_reply_started_before_the_events_connect_still_shows(page_all, server, fake_claude):
     """CI, 2026-12-01: a message sent right after the window opened, before its events had connected, showed
     "工作中…" and nothing else: the reply's steps and its permission card were told before the page listened, and
