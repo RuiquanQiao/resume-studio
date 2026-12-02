@@ -9,6 +9,7 @@ screen only, a table kept for going back to, one read of each file a look, and a
 """
 from __future__ import annotations
 
+import json
 import os
 import time
 
@@ -61,7 +62,9 @@ def big(speed_ctx, server):
     # what the window loads besides (the platforms, the views, the report) has come and been drawn
     # 60 s, as the layout states wait (tests/e2e/test_layout.py WAIT_MS): this is the loading, not what is timed, and
     # 5,000 companies on a machine running every group at once took more than the default 30 s (2026-12-02)
-    pg.wait_for_function("() => F.sites && DBV.tables && !H.loading && REPORT.at > 0", timeout=60000)
+    # F.loading too: the sites are set before their first load ends, and that end draws the tables once more (it
+    # landed in the middle of a test's switching, 2026-12-02)
+    pg.wait_for_function("() => F.sites && !F.loading && DBV.tables && !H.loading && REPORT.at > 0", timeout=60000)
     # and the overview holds still: the companies written before the window opened can still come as a change, and
     # a change draws the table anew, so a test that keeps the table and expects it back found another (CI,
     # 2026-12-01; a fixed half second was waited here before)
@@ -113,7 +116,7 @@ def test_going_back_to_a_table_puts_it_back_as_it_was(big):
     times = [float("inf")] * len(goes)
     # who draws the hunt anew, for the message below
     big.evaluate("""() => { const orig = paintHunt; window.__paints = [];
-        window.paintHunt = function () { window.__paints.push(new Error().stack.split('\\n').slice(2, 5).join(' < ')); return orig.apply(this, arguments); }; }""")
+        window.paintHunt = function () { window.__paints.push(new Error().stack.split('\\n').slice(2, 10).map((l) => l.trim().replace(/\\(?http:\\/\\/[^/]+\\//, '').replace(/\\)$/, '')).join(' < ')); return orig.apply(this, arguments); }; }""")
     stamp = "() => { const s = huntStamp(); window.__stamp = s; }"
     changed = """() => ['data', 'search', 'views', 'language', 'epoch', 'pane width', 'sites']
         .filter((_, i) => huntStamp()[i] !== window.__stamp[i])"""
@@ -131,7 +134,13 @@ def test_going_back_to_a_table_puts_it_back_as_it_was(big):
         rounds += 1
         # nothing changed: the very same table, not one drawn anew, where it was read to
         same = big.evaluate("() => document.querySelector('.dbv-view[data-table=companies]') === window.__table")
-        assert same, {"what changed": big.evaluate(changed), "drawn by": big.evaluate("() => window.__paints.slice(-3)")}
+        if not same:   # said in full (pytest shortens the long lines of an assertion's message)
+            raise AssertionError(json.dumps({
+                "what changed": big.evaluate(changed), "drawn by, in order": big.evaluate("() => window.__paints"),
+                "kept": big.evaluate("() => [...HUNT_KEPT.keys()]"),
+                "old table's stamp vs now": big.evaluate("""() => { const s = window.__table._stamp || [];
+                    return ['data', 'search', 'views', 'language', 'epoch', 'pane width', 'sites'].filter((_, i) => s[i] !== huntStamp()[i]); }""")},
+                ensure_ascii=False, indent=1))
         assert abs(big.evaluate("() => document.querySelector('.hunt-scroll').scrollTop") - big.evaluate("() => window.__top")) < 2
     assert max(times) < 400, [round(x) for x in times]
 
