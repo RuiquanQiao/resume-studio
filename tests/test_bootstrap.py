@@ -73,4 +73,4 @@ def test_without_the_launcher_nothing_waits(monkeypatch):
     _bootstrap.splash_done()
     monkeypatch.setenv(_bootstrap.SPLASH_ENV, "Local\\ResumeStudio.Start.nobody")   # the launcher is gone
     _bootstrap.splash_done()
-    assert time.monotonic() - t < 0.5
+    assert time.monotonic() - t < 2   # well under the 3 s splash_done waits for a launcher that answers

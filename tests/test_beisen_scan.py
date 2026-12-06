@@ -377,7 +377,7 @@ def test_a_request_with_no_answer_yet_is_sent_once_more_beside_it(monkeypatch):
         return "second"
     start = time.time()
     assert patience.ask(url, call, p, net=(OSError,)) == "second"
-    assert time.time() - start < 1 and len(calls) == 2
+    assert time.time() - start < 3 and len(calls) == 2   # well under the 5 s the first request hangs
     hang.set()
 
     calls.clear()

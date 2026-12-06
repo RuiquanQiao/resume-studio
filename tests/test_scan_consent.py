@@ -147,7 +147,8 @@ def test_a_run_reads_several_companies_at_once(hunt):
         return {"jobs": [], "total": 0}
 
     sc, _ = scanner(hunt, read)
-    t0 = time.monotonic()
     sc.start(["C1", "C2"], every=True)
     assert wait_for(lambda: sc.batch is None and sc.last_run, 5)
-    assert most[0] == 2 and time.monotonic() - t0 < 0.95 and sc.last_run["companies"] == 2
+    # two reads inside at once is the proof; a time limit on the whole run failed on a busy CI machine (1.01 s
+    # against 0.95 s, 2026-12-06) although the reads did overlap
+    assert most[0] == 2 and sc.last_run["companies"] == 2
