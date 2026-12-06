@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-04",
- "version": "2026-12-03T13:29:48Z",
+ "updated": "2026-12-06",
+ "version": "2026-12-06T08:38:07Z",
  "countries": [
   {
    "code": "cn",
@@ -33,9 +33,9 @@
   {
    "code": "gb",
    "employers": 4126,
-   "careers": 3154,
+   "careers": 3156,
    "system": 553,
-   "sha": "a3c322b6f6d5"
+   "sha": "cb8003ef2114"
   },
   {
    "code": "us",
@@ -46,17 +46,17 @@
   },
   {
    "code": "jp",
-   "employers": 3649,
-   "careers": 3142,
+   "employers": 3648,
+   "careers": 3199,
    "system": 58,
-   "sha": "6e5a89c66d39"
+   "sha": "6b3390bfaa37"
   },
   {
    "code": "de",
    "employers": 4017,
-   "careers": 3149,
+   "careers": 3174,
    "system": 250,
-   "sha": "9328744634dd"
+   "sha": "081ede1f3249"
   }
  ]
 }
