@@ -4,7 +4,62 @@ from __future__ import annotations
 import socket
 import threading
 
-from core.browser import ManagedBrowser
+import pytest
+
+from core import browser as browser_mod
+from core.browser import BrowserError, ManagedBrowser
+
+
+class FakeClock:
+    """time.time/time.sleep for core.browser alone: a wait of minutes runs in an instant."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def time(self):
+        return self.now
+
+    def sleep(self, s):
+        self.now += s
+
+
+class FakeProc:
+    def __init__(self, clock, exits_at=None):
+        self.clock, self.exits_at = clock, exits_at
+
+    def poll(self):
+        return 1 if self.exits_at is not None and self.clock.now >= self.exits_at else None
+
+
+def slow_start(monkeypatch, tmp_path, port_at, exits_at=None):
+    clock = FakeClock()
+    monkeypatch.setattr(browser_mod, "time", clock)
+    b = ManagedBrowser(tmp_path / "browser", tmp_path / "browser.log")
+    b.proc = FakeProc(clock, exits_at)
+    start = clock.now
+    monkeypatch.setattr(b, "_live_port", lambda _f: 9222 if clock.now - start >= port_at else None)
+    return b, clock, start
+
+
+def test_a_slow_first_start_is_waited_for_while_the_browser_is_starting(monkeypatch, tmp_path):
+    """CI, 2026-12-03: Chrome on a fresh profile, on a runner busy with other tests' browsers, took more than 25 s to
+    open its port, and the fixed 25 s wait called the start failed (the next start took 15 s)."""
+    b, _clock, _start = slow_start(monkeypatch, tmp_path, port_at=40)
+    assert b._wait_port(tmp_path / "DevToolsActivePort") == 9222
+
+
+def test_a_browser_that_closed_right_after_starting_still_fails_soon(monkeypatch, tmp_path):
+    b, clock, start = slow_start(monkeypatch, tmp_path, port_at=10**6, exits_at=1000.0 + 2)
+    with pytest.raises(BrowserError, match="closed right after starting"):
+        b._wait_port(tmp_path / "DevToolsActivePort")
+    assert clock.now - start < 15
+
+
+def test_a_browser_that_never_opens_its_port_fails_in_the_end(monkeypatch, tmp_path):
+    b, clock, start = slow_start(monkeypatch, tmp_path, port_at=10**6)
+    with pytest.raises(BrowserError, match="in time"):
+        b._wait_port(tmp_path / "DevToolsActivePort")
+    assert clock.now - start <= 125
 
 
 def test_a_stale_port_taken_by_something_else_reads_as_no_browser(tmp_path):

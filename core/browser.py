@@ -659,7 +659,11 @@ class ManagedBrowser:
         with open(self.log, "ab") as logf:
             self.proc = subprocess.Popen(args, stdout=logf, stderr=logf, stdin=subprocess.DEVNULL, creationflags=flags)
 
-    def _wait_port(self, port_file: Path, timeout: float = 25.0) -> int:
+    def _wait_port(self, port_file: Path, timeout: float = 120.0) -> int:
+        """The port of the browser just started. A first start on a fresh profile, on a busy machine, is slow: on
+        GitHub's runner beside other tests' browsers it took more than 25 s (CI, 2026-12-03), so the wait goes on
+        while the browser is still starting, up to `timeout` (Playwright allows a launch 180 s). One that closed
+        fails within 10 s, as before."""
         end = time.time() + timeout
         gone = 0.0
         while time.time() < end:
