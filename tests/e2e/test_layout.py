@@ -35,6 +35,19 @@ CHECK = (Path(__file__).resolve().parent / "layout_check.js").read_text(encoding
 # 800 is half a screen (the window snapped beside another): the narrow layout, the chat floating closed.
 LOOKS = [((1280, 800), "zh"), ((1440, 900), "zh"), ((800, 860), "zh"), ((1280, 800), "en"), ((1920, 1080), "en"),
          ((1280, 800), "de")]
+# ... and once more with the side panes dragged to their widest, the middle at its 600px floor: a wide window
+# whose chat and preview were pulled open, as the user works (2026-12-15: 大纲 stacked in the outline strip,
+# 教育背景 in Interviews, at none of the sizes above)
+TIGHT = [((1920, 1080), "zh")]
+SQUEEZE_MIDDLE = """() => {
+  const ws = document.querySelector('#workspace');
+  ws.style.setProperty('--w-left', '560px');
+  ws.style.setProperty('--w-right', (innerWidth - 560 - 600 - 10 - 16) + 'px');
+  const iv = document.querySelector('#interviewspace');   // Interviews' list at its 260px floor
+  if (iv) iv.style.setProperty('--iv-list', '260px');
+}"""
+UNSQUEEZE = """() => { const ws = document.querySelector('#workspace'); ws.style.removeProperty('--w-left'); ws.style.removeProperty('--w-right');
+  const iv = document.querySelector('#interviewspace'); if (iv) iv.style.removeProperty('--iv-list'); }"""
 
 # Meant to break a rule, with the reason. Keep this short: each line is a place the checker can't see.
 SKIP = {
@@ -682,7 +695,9 @@ STATES = [
     # ---- Resume: the document, its rail and the panes around it
     State("resume, ALL", nothing, ["#library .lib-hint", "#editor .doc-card", "#editor .doc-empty"]),   # the sample has no Experience
     State("resume, a subset", lambda pg, c: choose(pg, "#subset-select", "RES-TECH-EN"), ["#library .lib-hint.job"]),
-    State("resume, outline folded", js("() => setOutline(false)"), [".outline-strip"]),
+    # on a card with a long name: the strip's 大纲 beside it was squeezed to a character a line (2026-12-15)
+    State("resume, outline folded", then(lambda pg, c: open_entry(pg, "EXP-002"), js("() => setOutline(false)")),
+          [".outline-strip .os-here:not(:empty)"], prepare=long_entry),
     State("resume, outline popover", then(js("() => setOutline(false)"), click(".outline-strip")), [".outline-pop"]),
     State("resume, no preview", js("() => setPreview(false)"), ["#editor .preview-toggle"]),
     State("resume, only the document", js("() => { setChatPane(false); setPreview(false); setOutline(false); }"), [".outline-strip"]),
@@ -958,6 +973,11 @@ STATES = [
     State("plan, its versions and a comparison", then(plan, click("#plan-versions"), click(".plan-side .ps-item >> nth=2"),
           wait(".plan-vbar"), click(".plan-vbar [role=radio] >> nth=1")), [".plan-side .ps-why", ".plan-diff .dl-add"], prepare=plan_versions),
     # ---- Interviews (docs/INTERVIEW.md)
+    # a Chinese resume: its sections' names (教育背景) are Chinese, which can break between any two characters, so a
+    # row squeezing the name stacked it over two lines; the English sample's "Education" could not break (2026-12-15)
+    State("interviews, a Chinese resume, education folded",
+          then(lambda pg, c: choose(pg, "#subset-select", "RES-TECH-ZH"), iv_open(), wait("#interviewspace details.iv-sec .iv-shint")),
+          ["#interviewspace details.iv-sec:not([open]) .iv-shint"]),
     State("interviews, the general preparation, nothing open", then(iv_open(), wait("#interviewspace .iv-detail.empty")),
           ["#interviewspace .iv-detail.empty .iv-empty", "#interviewspace .iv-group[data-cat='entry'] .iv-entry", "#chat .chat-welcome"]),
     State("interviews, an application with long questions, a long one open",
@@ -1031,6 +1051,13 @@ def run_state(pg, server, st: State):
                 pg.set_viewport_size({"width": w, "height": h})
                 fitted(pg)
                 problems += look(pg, f"{st.name} [{lang} {w}]")
+        for (w, h), lg in TIGHT:
+            if lg == lang:
+                pg.set_viewport_size({"width": w, "height": h})
+                pg.evaluate(SQUEEZE_MIDDLE)
+                fitted(pg)
+                problems += look(pg, f"{st.name} [{lang} {w}, middle at 600px]")
+                pg.evaluate(UNSQUEEZE)
     return problems
 
 

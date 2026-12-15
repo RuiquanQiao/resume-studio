@@ -2,11 +2,12 @@
 // and lists what is broken. Run in the page by tests/e2e/test_layout.py; returns [{kind, el, detail}].
 //
 //   squeezed  text pushed into a column a few letters wide (one word per line)
+//   broken    a name (one word, a short term with no spaces) split over two or more lines
 //   wrapped   a compact button, tab or chip whose label broke over two lines
 //   hidden    a heading or note cut to an ellipsis (they wrap; a compact label may be cut, its hover shows the rest)
 //   cut       an element cut off by a container that hides its overflow
 //   sticks    an element painting outside the box it belongs to, over its neighbours
-//   spills    text running past its own box (nothing clips it), over its neighbours
+//   spills    text running past its own box (nothing clips it), over its neighbours, or out of a drawn box's bottom
 //   scrolls   a pane or box that scrolls sideways when it should not
 //   overlap   two controls on top of each other
 //   off-scale text in a size outside the type scale (--fs-title / head / body / meta)
@@ -117,6 +118,16 @@
       if (lines >= 3 && width < fs * 6) report("squeezed", el, `${lines} lines in ${Math.round(width)}px`);
     }
 
+    // broken: a name (one word, or a short term with no spaces: 大纲, 教育背景, Gliederung) split over lines.
+    // Chinese can break between any two characters, so a flex row squeezing its label (min-width: auto is
+    // one character for Chinese) stacks it one character a line; Latin can't break inside a word and spills
+    // instead. A label or title is one line: it keeps its width (flex: none) or ends in an ellipsis.
+    // Added 2026-12-15 after 大纲 and 教育背景 were each found stacked over two lines.
+    // A table cell is a paragraph of its own: only a short term (up to 6) is held to one line there.
+    if (text && !/\s/.test(text) && [...text].length <= (el.matches("td, th") ? 6 : 12) && lineCount(el) >= 2
+        && !el.matches("[data-wrap]"))
+      report("broken", el, `the name is split over ${lineCount(el)} lines`);
+
     // wrapped: a button or chip label over two lines
     // compact controls by name, and by look: any inline box with its own fill or outline (a badge, a pill, a
     // tab) whatever its class is called; a card or row may wrap
@@ -148,6 +159,11 @@
     if (text && s.overflowX === "visible" && el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 0
         && !["inline", "contents"].includes(s.display))
       report("spills", el, `text runs ${el.scrollWidth - el.clientWidth}px past its box`);
+    // ... or out of the bottom of a box that draws its edge (a button, a field, a chip), whose height is set:
+    // what is inside it is no longer inside the line it draws (2026-12-15, 大纲 out of the outline strip)
+    if (boxed && s.overflowY === "visible" && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2
+        && (el.innerText || "").trim() && !["inline", "contents"].includes(s.display) && !el.matches("details, [data-wrap]"))
+      report("spills", el, `its text runs ${el.scrollHeight - el.clientHeight}px out of its bottom edge`);
 
     // scrolls sideways
     if ((s.overflowX === "auto" || s.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 1

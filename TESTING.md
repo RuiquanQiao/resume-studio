@@ -84,12 +84,19 @@ Both halves of that are now covered by tests, not by memory:
    - content cut off by its box without an ellipsis;
    - an element sticking out of the box it belongs to;
    - a pane, or the window, scrolling sideways;
-   - text running past its own box over its neighbours (nothing clips it);
+   - text running past its own box over its neighbours (nothing clips it), or out of the bottom of a box that
+     draws its edge (a button, a pill, a field);
+   - a name (one word, or a short term with no spaces, up to 12 characters; 6 in a table cell) split over two
+     lines. Chinese breaks between any two characters, so a flex row squeezing a label stacks it a character a
+     line (2026-12-15: 大纲 in the outline strip, 教育背景 in Interviews); a label keeps its width (`flex: none`)
+     or ends in an ellipsis;
    - two controls on top of each other.
 2. **A catalogue of states** (`STATES` in `tests/e2e/test_layout.py`). Each state brings onto the screen something
    that shows only in some situations (a notice, a banner, a conflict, a warning, an empty list, long names,
    a folded or hidden pane, a page, a dialog), names the selectors that prove it is there, and is checked
-   at each window size and language in `LOOKS`.
+   at each window size and language in `LOOKS`, then in `TIGHT`: a wide window with the side panes dragged to
+   their widest, the middle at its 600px floor and Interviews' list at 260px, as the user works. Long names and a
+   Chinese resume (RES-TECH-ZH) belong in the states too: an English sample's "Education" can't break, 教育背景 can.
 3. **A guard on the catalogue** (`test_every_notice_is_in_the_catalogue`). It reads `web/*.js`, and any class
    that marks a conditional piece of UI (banner, warn, update, conflict, empty, issue, error, strip…)
    must be shown by some state, or listed in `NOT_SHOWN` with the reason it needs none.

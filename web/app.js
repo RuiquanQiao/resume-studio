@@ -1849,11 +1849,13 @@ function renderVersionChip() {
   if (!v || isAll() || !st) return;
   const id = ui.subsetId;
   b.className = "vchip" + (st.last_sent ? "" : " none");
-  b.replaceChildren(icon("history"), h("span", null, !st.last_sent ? t("Not sent yet")
-    : st.sent_same ? `v${vName(id, st.sent_same)}` : t("v{n} · not sent yet", { n: st.next })));
-  setTip(b, !st.last_sent ? t("Each time this resume is sent, what it says is kept and numbered by itself")
+  const label = !st.last_sent ? t("Not sent yet")
+    : st.sent_same ? `v${vName(id, st.sent_same)}` : t("v{n} · not sent yet", { n: st.next });
+  b.replaceChildren(icon("history"), h("span", null, label));
+  // the tip leads with the label: a narrow window shows the chip as its icon alone (style.css)
+  setTip(b, label + " · " + (!st.last_sent ? t("Each time this resume is sent, what it says is kept and numbered by itself")
     : st.sent_same ? t("What roles got when it went out as v{n}", { n: vName(id, st.sent_same) })
-    : t("Changed since v{n} went out; when it is next sent it is kept as v{m} by itself", { n: vName(id, st.last_sent), m: st.next }));
+    : t("Changed since v{n} went out; when it is next sent it is kept as v{m} by itself", { n: vName(id, st.last_sent), m: st.next })));
   b.onclick = () => select("versions", id);
   // the history is open and a send kept a version (the data file didn't change, so nothing else repaints it)
   if (ui.sel.kind === "versions" && ui.sel.id === id && VS.for === id && VS.list && VS.list.status && !VS.loading
