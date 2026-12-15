@@ -636,6 +636,7 @@ def iv_data(c):
     h = c.server.inst.hunt
     co = h.add_company({"name": "北京星河智能科技有限公司（Galaxy Intelligence Technology Co., Ltd.）"})
     a = h.add_application(co["id"], {"role": LONG_ROLE, "jd": "负责大模型训练与评测平台的设计与开发。" * 12})
+    h.add_booked(a["id"], {"kind": "round1", "at": "2026-03-02T10:00"})
     h.add_booked(a["id"], {"kind": "round2", "at": "2099-03-18T14:00"})
     iid = c.server.req("POST", "/api/interviews", {"app": a["id"]})[1]["id"]
     long_q = "请详细讲讲你在多阶段 AI Agent 流水线里是如何设计每个阶段的输入输出格式、失败重试和人工复核的，以及为什么不用一个长 prompt 一次完成"
@@ -647,6 +648,17 @@ def iv_data(c):
           {"cat": "company", "q": "为什么选择我们？", "a": "", "status": "ready"},
           {"cat": "reverse", "q": "团队现在最大的技术挑战是什么？", "a": ""}]
     c.server.inst.studio.interviews.add(iid, qs)
+    ivs = c.server.inst.studio.interviews
+    fb = "开头先讲结论，再讲一个带数字的例子：例如把失败重试做成幂等写入后，重复数据从 3% 降到 0。" * 2
+    c.data["iv_mock"] = ivs.add_session(iid, {"items": [
+        {"q": long_q, "a": "我们把每个阶段都拆开了，然后……" * 6, "ref": "1", "score": 2, "feedback": fb},
+        {"q": "请做一个一分钟的自我介绍。", "a": "我是……", "ref": "0", "score": 5, "feedback": "简洁有力。"},
+        {"q": "https://example.com/a/very/long/url/without/any/spaces/in/it/at/all/to/test/wrapping", "a": "", "score": 3}],
+        "score": 64, "summary": "**整体**：基础扎实，但量化不足。\n\n1. 每个回答先给结论\n2. 补充数据\n3. 准备失败案例"})["id"]
+    c.data["iv_real"] = ivs.add_session(iid, {"kind": "real", "round": "一面", "at": "2026-03-02T10:00", "notes": "面试官很关注工程细节。" * 5,
+        "items": [{"q": long_q, "a": "讲了重试和人工复核", "went": "poor", "ref": "1", "feedback": fb},
+                  {"q": "你最大的缺点是什么？", "a": "", "went": "good"}], "summary": "本轮侧重系统设计。"})["id"]
+    ivs.edit(iid, [1], {"asked": ["一面"]})
     gone = h.add_application(co["id"], {"role": "已撤回的岗位"})
     c.data["iv_gone"] = c.server.req("POST", "/api/interviews", {"app": gone["id"]})[1]["id"]
     h.delete_application(gone["id"])
@@ -654,12 +666,14 @@ def iv_data(c):
     add_mock(c.server)
 
 
-def iv_open(pick=None, sel=None, hidden=False):
-    """The interview `pick` (a key of c.data, else the general one), with the question `sel` ({src, path}) open."""
+def iv_open(pick=None, sel=None, hidden=False, tab="bank", rec=None, going=False):
+    """The interview `pick` (a key of c.data, else the general one), on its `tab`, with the question `sel` ({src, path})
+    or the record `rec` (a key of c.data) open; `going`: a mock interview under way."""
     def run(pg, c):
         interviews(pg, c)
         iid = c.data.get(pick, "G") if pick else "G"
-        pg.evaluate("""([iid, sel, hidden]) => { ivPick(iid); IV.sel = sel; IV.hidden = hidden; return loadInterviews(); }""", [iid, sel, hidden])
+        pg.evaluate("""([iid, sel, hidden, tab, rec, going]) => { ivPick(iid); ivSetTab(tab); IV.sel = sel; IV.rec = rec; IV.hidden = hidden;
+            IV.mock = going ? { iid, before: 99 } : null; return loadInterviews(); }""", [iid, sel, hidden, tab, c.data.get(rec) if rec else None, going])
         pg.wait_for_selector(f"#iv-pick[data-value='{iid}']", timeout=WAIT_MS)
     return run
 
@@ -956,7 +970,18 @@ STATES = [
     State("interviews, an application deleted after its interview was made", then(iv_open("iv_gone"), wait("#interviewspace .iv-sub.warn")),
           ["#interviewspace .iv-sub.warn"], prepare=iv_data),
     State("interviews, the list of interviews", then(iv_open("iv"), click("#iv-pick"), wait(".float .lb-opt")),
-          [".float .lb-opt .lb-desc"], prepare=iv_data),
+          [".float .lb-opt .lb-desc", ".float .lb-group", ".float .lb-opt .st-mark"], prepare=iv_data),
+    State("interviews, a mock interview's scores open", then(iv_open("iv", tab="mock", rec="iv_mock"), wait("#interviewspace .iv-total-n")),
+          ["#interviewspace .iv-rec.on .iv-score", "#interviewspace .iv-item .iv-pts", "#interviewspace .iv-item-fb", "#interviewspace .iv-mock-opts"],
+          prepare=iv_data),
+    State("interviews, a mock interview under way", then(iv_open("iv", tab="mock", going=True), wait("#interviewspace .iv-mock-card.going")),
+          ["#interviewspace .iv-mock-end", "#interviewspace .iv-detail.empty"], prepare=iv_data),
+    State("interviews, a real round's review open", then(iv_open("iv", tab="review", rec="iv_real"), wait("#interviewspace .iv-rec-round")),
+          ["#interviewspace .iv-item.edit .iv-went-seg", "#interviewspace .iv-rec-notes", "#interviewspace .iv-rec.ahead", "#interviewspace .iv-rec-state.done"],
+          prepare=iv_data),
+    State("interviews, a question asked in a round, with how it went before",
+          then(iv_open("iv", {"src": "iv", "path": [1]}), wait("#interviewspace .iv-practice")),
+          ["#interviewspace .iv-practice .iv-pr", "#interviewspace .iv-q .iv-asked", "#interviewspace details.iv-sec"], prepare=iv_data),
     # ---- plugins (docs/PLUGINS.md): last, since turning them on adds workspaces to the top bar
     State("plugins, a table with long records", plugin_ws(), ["#pluginspace .dbv-view[data-table='p.civil-service.positions'] tbody tr"],
           prepare=plugin_records),

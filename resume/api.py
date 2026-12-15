@@ -583,8 +583,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         return studio.bullet_report(r, short=True)
 
     ACTIONS = ("polish", "translate", "fit", "sync", "mock", "probe", "answer", "batch_translate", "batch_fit", "batch_sync",
-               "skills", "iv_predict", "iv_probe", "iv_answer")
-    IV_ACTIONS = ("iv_predict", "iv_probe", "iv_answer")
+               "skills", "iv_predict", "iv_probe", "iv_answer", "iv_mock", "iv_review")
+    IV_ACTIONS = ("iv_predict", "iv_probe", "iv_answer", "iv_mock", "iv_review")
     ONE_ENTRY = ("polish", "translate", "fit", "sync", "mock", "probe", "answer")
 
     def chat_title(action: str, entry: str, subset: Any, target: str, lang: str) -> str:
@@ -606,6 +606,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             "iv_predict": lambda: t("{interview}: predict the questions", interview=entry),
             "iv_probe": lambda: t("{interview}: follow-up questions", interview=entry),
             "iv_answer": lambda: t("{interview}: answer a question", interview=entry),
+            "iv_mock": lambda: t("{interview}: mock interview", interview=entry),
+            "iv_review": lambda: t("{interview}: review a round", interview=entry),
         }
         return names[action]() if action in names else ""
 
@@ -685,6 +687,26 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             pool = subset_entries(doc, model.get_subset(doc, sid)) if sid and model.get_subset(doc, sid) else list(doc.get("entries") or [])
             involved = pool
             text = iv_prompts.predict_message(iv["id"], iv_info, [f"{name(e)} ({e.get('id')})" for e in pool], instruction)
+        elif action == "iv_mock":
+            sid = iv_info.get("subset") or ""
+            pool = subset_entries(doc, model.get_subset(doc, sid)) if sid and model.get_subset(doc, sid) else list(doc.get("entries") or [])
+            involved = pool
+            scope = str(b.get("scope") or "todo")
+            if scope not in iv_prompts.MOCK_SCOPES:
+                raise HttpError(400, f"unknown scope {scope}")
+            try:
+                n = max(1, min(20, int(b.get("count") or 6)))
+            except (TypeError, ValueError):
+                raise HttpError(400, "count must be a number")
+            text = iv_prompts.mock_message(iv["id"], iv_info, n, scope, [f"{name(e)} ({e.get('id')})" for e in pool], instruction)
+        elif action == "iv_review":
+            try:
+                rec = next(x for x in iv.get("sessions") or [] if x.get("id") == str(b.get("session_id") or ""))
+            except StopIteration:
+                raise HttpError(404, t("No record “{ref}”", ref=str(b.get("session_id") or "")))
+            if rec.get("kind") != "real":
+                raise HttpError(400, t("Only the record of a real round is reviewed"))
+            text = iv_prompts.review_message(iv["id"], iv_info, rec, instruction)
         elif action in ("iv_probe", "iv_answer"):
             path = b.get("path")
             try:

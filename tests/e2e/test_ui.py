@@ -798,7 +798,7 @@ def test_interviews_prepare_an_entrys_questions_and_an_applications(page, server
     page.wait_for_selector("#interviewspace .iv-q .iv-qline:text('讲讲 RAG 的流程')", timeout=20000)
     page.wait_for_selector("#toast:has-text('已添加 1 道题')", timeout=20000)
     page.wait_for_selector("#interviewspace .iv-predict:not([aria-busy])")
-    sent = [x for x in calls(fake_claude) if "iv_predict" in json.dumps(x, ensure_ascii=False) or "interview.py" in json.dumps(x, ensure_ascii=False)]
+    sent = [x for x in calls(fake_claude) if "iv_predict" in json.dumps(x, ensure_ascii=False) or "interviews.py" in json.dumps(x, ensure_ascii=False)]
     assert sent, "the prediction reached the AI"
 
     # delete an application's interview: asked first; the general one has no such action
@@ -811,6 +811,69 @@ def test_interviews_prepare_an_entrys_questions_and_an_applications(page, server
     page.wait_for_selector("#iv-pick[data-value='G']")
     assert page.locator("#iv-more").count() == 0
     assert "false" not in page.inner_text(".ws-tools")                      # no stray word where the menu would be
+
+
+def test_interviews_review_a_round_run_a_mock_and_link_back_to_applying(page, server, data_file, fake_claude, monkeypatch):
+    """Phases 2 and 3 (docs/INTERVIEW.md): Applying's column opens an application's interview; a booked round is
+    reviewed, a question it asked goes into the bank marked as asked; a mock interview runs in the chat and its score
+    is recorded when it is ended."""
+    h = server.inst.hunt
+    c = h.add_company({"name": "云帆数据"})
+    a = h.add_application(c["id"], {"role": "数据工程师", "jd": "SQL, Spark"})
+    h.set_status(a["id"], "interview")
+    h.add_booked(a["id"], {"kind": "round1", "at": "2026-12-01 10:00"})
+    ivs = lambda: server.req("GET", "/api/interviews")[1]["interviews"]  # noqa: E731
+
+    # Applying: the column says nothing is prepared yet and opens the interview
+    page.evaluate("() => { setWorkspace('fill'); return setHuntTab('apps'); }")
+    page.click(".dbv-td[data-key='prep'] .iv-prep.none")
+    page.wait_for_selector("body[data-ws='interview'] #interviewspace .iv-title:text('云帆数据 / 数据工程师')")
+    iid = next(x["id"] for x in ivs() if x["app"] == a["id"])
+    assert page.get_attribute("#iv-pick", "data-value") == iid
+    assert page.locator(".ws-tools .select").count() == 1                   # one picker, not two
+
+    # the review of the booked round: the user's questions, how each went, one into the bank
+    page.click("#interviewspace .iv-tabs [data-tab='review']")
+    page.click("#interviewspace .iv-rec[data-round='一面']")
+    page.wait_for_selector("#interviewspace .iv-detail .iv-rec-round")
+    assert page.input_value("#interviewspace .iv-rec-round") == "一面"
+    page.click("#interviewspace .iv-item-add")
+    page.wait_for_selector("#interviewspace .iv-item-qin:focus")
+    page.keyboard.type("为什么用 Spark？")
+    page.fill("#interviewspace .iv-item-ain", "数据量大")
+    page.click("#interviewspace .iv-went-seg [data-value='poor']")
+    rec = lambda: next(x for x in ivs() if x["id"] == iid)["sessions"][0]  # noqa: E731
+    wait_until(lambda: rec()["items"] == [{"q": "为什么用 Spark？", "a": "数据量大", "went": "poor"}], msg="the review saved")
+    page.click("#interviewspace .iv-to-bank")
+    page.click(".float [role=menuitem]:has-text('技术基础')")
+    wait_until(lambda: next(x for x in ivs() if x["id"] == iid)["questions"] == [{"cat": "tech", "q": "为什么用 Spark？", "a": "数据量大", "asked": ["一面"]}],
+               msg="the question in the bank, marked as asked")
+    wait_until(lambda: rec()["items"][0].get("ref") == "0", msg="the record links to it")
+    page.click("#interviewspace .iv-rec-ref")
+    page.wait_for_selector("#interviewspace .iv-tabs [data-tab='bank'].on")
+    page.wait_for_selector("#interviewspace .iv-q.on .iv-asked")
+    page.wait_for_selector("#interviewspace .iv-detail .iv-practice .iv-went.poor")   # how it went in the round
+
+    # a mock interview: run in the chat, scored and recorded when ended
+    ivpy = ROOT / "scripts" / "interviews.py"
+    scored = {"items": [{"q": "为什么用 Spark？", "a": "因为数据量大", "ref": "0", "score": 2, "feedback": "应给出数据规模与对比"}],
+              "score": 76, "summary": "基础尚可，需补充量化细节。"}
+    monkeypatch.setenv("FAKE_CLAUDE_RUN", json.dumps({"结束模拟面试": [{"argv": [sys.executable, str(ivpy), "--data", str(data_file), "session", iid, "--stdin"],
+                                                                 "stdin": json.dumps(scored, ensure_ascii=False)}]}, ensure_ascii=False))
+    page.click("#interviewspace .iv-tabs [data-tab='mock']")
+    page.click("#interviewspace .iv-mock-scope [data-value='all']")
+    page.click("#interviewspace .iv-mock-start")
+    page.wait_for_selector("#interviewspace .iv-mock-card.going")
+    wait_until(lambda: any("面试官" in json.dumps(x, ensure_ascii=False) for x in calls(fake_claude)), msg="the AI asked to interview")
+    page.click("#interviewspace .iv-mock-end")
+    page.wait_for_selector("#interviewspace .iv-detail .iv-total-n:text('76')", timeout=20000)
+    page.wait_for_selector("#interviewspace .iv-rec.on .iv-score:text('76')")
+    assert page.is_visible("#interviewspace .iv-detail .iv-item .iv-pts.lo")
+    assert page.locator("#interviewspace .iv-mock-card.going").count() == 0
+
+    # back in Applying: the column shows how far it is
+    page.evaluate("() => setWorkspace('fill')")
+    page.wait_for_selector(".dbv-td[data-key='prep'] .iv-prep:not(.none)")
 
 
 @needs_tex

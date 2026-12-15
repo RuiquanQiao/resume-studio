@@ -1,4 +1,4 @@
-"""The Interviews workspace's routes (docs/INTERVIEW.md). Claude writes interviews with scripts/interview.py, straight
+"""The Interviews workspace's routes (docs/INTERVIEW.md). Claude writes interviews with scripts/interviews.py, straight
 to the file; a watcher tells the window, so a change from anywhere shows up by itself. The questions on a resume entry
 are changed here one at a time (never the whole entry), so the resume editor and Claude's edits in between survive."""
 from __future__ import annotations
@@ -96,16 +96,36 @@ def register(app: App, studio: Studio, chats: ChatRunner, hunt: Any = None, *,
     def add(req: Request):
         """A question ({cat, q}) or, with `path`, a follow-up of that question."""
         b = body(req)
-        item = {"cat": b.get("cat"), "q": b.get("q") or "", "a": b.get("a") or ""}
+        item = {"cat": b.get("cat"), "q": b.get("q") or "", "a": b.get("a") or "", "asked": b.get("asked")}
         guard(lambda: ivs.add(req.params["iid"], [item], b.get("path")))
         return listing()
 
     @app.route("PUT", "/api/interviews/{iid}/questions")
     def edit(req: Request):
         b = body(req)
-        fields = {k: b[k] for k in ("q", "a", "status", "cat") if k in b}
+        fields = {k: b[k] for k in ("q", "a", "status", "cat", "asked") if k in b}
         guard(lambda: ivs.edit(req.params["iid"], b.get("path"), fields))
         return {"ok": True}
+
+    # ---- records: mock interviews and real rounds -----------------------------------------------
+    @app.route("POST", "/api/interviews/{iid}/sessions")
+    def session_add(req: Request):
+        """A record the user starts: a real round ({kind: "real", round, at}) to review."""
+        b = body(req)
+        rec = guard(lambda: ivs.add_session(req.params["iid"], b))
+        return {**listing(), "session": rec["id"]}
+
+    @app.route("PUT", "/api/interviews/{iid}/sessions/{sid}")
+    def session_edit(req: Request):
+        b = body(req)
+        fields = {k: b[k] for k in ("round", "at", "notes", "items") if k in b}
+        guard(lambda: ivs.edit_session(req.params["iid"], req.params["sid"], fields))
+        return {"ok": True}
+
+    @app.route("DELETE", "/api/interviews/{iid}/sessions/{sid}")
+    def session_delete(req: Request):
+        guard(lambda: ivs.delete_session(req.params["iid"], req.params["sid"]))
+        return listing()
 
     @app.route("POST", "/api/interviews/{iid}/questions/remove")
     def remove(req: Request):
@@ -135,13 +155,13 @@ def register(app: App, studio: Studio, chats: ChatRunner, hunt: Any = None, *,
     @app.route("POST", "/api/entries/{eid}/questions")
     def entry_add(req: Request):
         b = body(req)
-        return on_entry(req.params["eid"], lambda xs: qs.add(xs, [{"q": b.get("q") or "", "a": b.get("a") or ""}],
+        return on_entry(req.params["eid"], lambda xs: qs.add(xs, [{"q": b.get("q") or "", "a": b.get("a") or "", "asked": b.get("asked")}],
                                                             b.get("path"), cats=False))
 
     @app.route("PUT", "/api/entries/{eid}/questions")
     def entry_edit(req: Request):
         b = body(req)
-        fields = {k: b[k] for k in ("q", "a", "status") if k in b}
+        fields = {k: b[k] for k in ("q", "a", "status", "asked") if k in b}
         return on_entry(req.params["eid"], lambda xs: qs.edit(xs, b.get("path"), fields, cats=False))
 
     @app.route("POST", "/api/entries/{eid}/questions/remove")

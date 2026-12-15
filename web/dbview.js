@@ -177,7 +177,9 @@ function dbvGroups(p, rows) {
 }
 
 // ---------------------------------------------------------------- cells
+// a select's value as a chip; an option with a `mark` (an application's status) shows it before its words
 function dbvChip(o) {
+  if (o.mark) return h("span", { class: "state-chip " + (o.cls || "s-plain"), "aria-label": o.label }, o.mark(), h("span", { class: "st-label" }, o.label));
   return h("span", { class: "state-chip " + (o.cls || "s-plain") }, o.label);
 }
 

@@ -639,7 +639,7 @@ function uiSelect(o) {
         nodes.push(h("button", { type: "button", role: "option", tabindex: "-1", "data-value": x.value ?? "",
           class: "lb-opt" + (sel ? " on" : "") + (i === active ? " sel-hl" : "") + (x.created ? " sel-create" : ""), "aria-selected": String(i === active),
           onmousedown: (e) => e.preventDefault(), onclick: () => choose(x.value) },
-        h("span", { class: "lb-check" }, x.created ? icon("plus") : sel ? icon("check") : null),
+        h("span", { class: "lb-check" }, x.created ? icon("plus") : o.marks ? (x.mark ? x.mark() : null) : sel ? icon("check") : null),
         h("span", { class: "lb-main" }, h("span", { class: "lb-label" }, x.label), x.desc && h("span", { class: "lb-desc" }, x.desc)),
         x.hint && h("span", { class: "lb-hint" }, x.hint)));
       });

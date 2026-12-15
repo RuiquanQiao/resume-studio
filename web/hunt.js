@@ -23,7 +23,24 @@ const HSTATES = { saved: "Want to apply", applied: "Applied", assessment: "Tests
   hired: "Hired", rejected: "Not successful", withdrawn: "Withdrawn", closed: "Posting closed" };
 const HCHANNELS = { site: "Its own site", platform: "A platform", referral: "Referral", other: "Other" };
 const huntState = (id) => t(HSTATES[id] || id || "—");
-const hChip = (id) => h("span", { class: "state-chip s-" + (id || "unknown") }, huntState(id));
+// an application's status as a mark: a ring that fills as the application gets further, then a tick, a cross or a bar
+const HMARKS = {
+  saved: '<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2.2"/>',
+  applied: '<circle cx="8" cy="8" r="6"/><path d="M8 8V4.5A3.5 3.5 0 0 1 11.5 8z" fill="currentColor" stroke="none"/>',
+  assessment: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" stroke="none"/>',
+  interview: '<circle cx="8" cy="8" r="6"/><path d="M8 8V4.5A3.5 3.5 0 1 1 4.5 8z" fill="currentColor" stroke="none"/>',
+  offer: '<circle cx="8" cy="8" r="7" fill="currentColor" stroke="none"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" stroke="var(--panel)" stroke-width="1.6"/>',
+  rejected: '<circle cx="8" cy="8" r="7" fill="currentColor" stroke="none"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="var(--panel)" stroke-width="1.5"/>',
+  withdrawn: '<circle cx="8" cy="8" r="6"/><path d="M5.5 8h5"/>',
+};
+HMARKS.hired = HMARKS.offer;
+HMARKS.closed = HMARKS.withdrawn;
+function huntMark(id) {
+  const el = h("span", { class: "st-mark", "aria-hidden": "true" });
+  el.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">${HMARKS[id] || HMARKS.saved}</svg>`;
+  return el;
+}
+const hChip = (id) => h("span", { class: "state-chip s-" + (id || "unknown"), "aria-label": huntState(id) }, huntMark(id), h("span", { class: "st-label" }, huntState(id)));
 // by id, from an index built once per load of the data: a search through 5,000 companies for each application's
 // cells took most of a repaint (2026-11-13)
 const HUNT_BY_ID = new WeakMap();   // the companies' list -> Map(id -> company); a list replaced is indexed anew
@@ -74,7 +91,7 @@ function sentRoleChip(a) {
   const c = huntCompany(a.company) || {};
   return h("button", { type: "button", class: "role-chip s-" + a.status, title: huntState(a.status),
     onclick: async () => { if (W.ws !== "fill") setWorkspace("fill"); await openHunt("app", a.id); } },
-  h("span", { class: "rc-dot" }), h("span", { class: "rc-name" }, (c.name ? c.name + " / " : "") + a.role));
+  huntMark(a.status), h("span", { class: "rc-name" }, (c.name ? c.name + " / " : "") + a.role));
 }
 
 function sentText(s) {
@@ -284,7 +301,8 @@ const HUNT_KEPT = new Map();   // pageKey -> {sc, stamp}
 let HUNT_EPOCH = 0, HUNT_GOING = false;
 function huntGo(paint) { HUNT_GOING = true; try { paint(); } finally { HUNT_GOING = false; } }
 // the platforms come in on their own, often with nothing new in them: only their own table goes by them
-const huntStamp = () => [H.data, H.q, DBV.tables, I18N.lang, HUNT_EPOCH, dbvLastPane, H.tab === "platforms" ? F.sites : null];
+// the interviews too: the progress table shows each application's preparation (web/interview.js ivPrepCell)
+const huntStamp = () => [H.data, H.q, DBV.tables, I18N.lang, HUNT_EPOCH, dbvLastPane, H.tab === "platforms" ? F.sites : null, IV.data];
 const sameStamp = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 function paintHuntNow(el) {
@@ -386,7 +404,7 @@ async function cellCompany(c, fields) {
 
 function appProps() {
   const d = H.data;
-  const states = () => (d.states || []).map((s) => ({ value: s.id, label: huntState(s.id), cls: "s-" + s.id }));
+  const states = () => (d.states || []).map((s) => ({ value: s.id, label: huntState(s.id), cls: "s-" + s.id, mark: () => huntMark(s.id) }));
   const channels = () => Object.entries(HCHANNELS).map(([value, label]) => ({ value, label: t(label), cls: "s-plain" }));
   const co = (a) => huntCompany(a.company) || {};
   return [
@@ -394,7 +412,8 @@ function appProps() {
     { key: "company", label: t("Company"), type: "relation", width: 170, group: true, get: (a) => co(a).name || "",
       render: (a) => h("button", { type: "button", class: "role-chip co-chip", onclick: () => openHunt("company", a.company) },
         companyLogo(co(a), "xs"), h("span", { class: "rc-name" }, co(a).name || "")) },
-    { key: "status", label: t("Status"), type: "select", width: 140, get: (a) => a.status, options: states, set: (a, v) => cellStatus(a, v) },
+    // a status is read whole: the table squeezed to its pane still leaves room for the mark and the longest name (测评/笔试)
+    { key: "status", label: t("Status"), type: "select", width: 140, min: 118, get: (a) => a.status, options: states, set: (a, v) => cellStatus(a, v) },
     // its track: the one the user put it in, else its title's; a dot when its description reads like another one
     { key: "track", label: t("Track"), type: "select", width: 170, get: (a) => trackOf(a),
       options: () => huntTracks().map((tr) => ({ value: tr.id, label: trackName(tr), cls: "s-plain" })),
@@ -428,6 +447,9 @@ function appProps() {
     // one cell for one thing to do: what and when together, sorted by when (an apply with no date, 招满即止, last)
     { key: "events", label: t("Next step"), type: "custom", width: 220, get: (a) => { const e = nextSteps(a)[0]; return e ? `${e.at || "~"} ${evTitle(e)}` : ""; },
       render: (a) => bookedCell(a), edit: (td, a) => openEvents(a) },
+    // its interview's preparation (docs/INTERVIEW.md): how far it is, and the way there; sorted by the share prepared
+    { key: "prep", label: t("Interview preparation"), type: "custom", width: 150, min: 110, get: (a) => (ivEnsure(), ivPrepValue(a)),
+      render: (a) => ivPrepCell(a) },
     { key: "note", label: t("Notes"), type: "text", width: 220, hidden: true, get: (a) => a.note || "", set: (a, v) => cellApp(a, { note: v }) },
     { key: "jd", label: t("JD"), type: "text", width: 260, hidden: true, get: (a) => a.jd || "", set: (a, v) => cellApp(a, { jd: v }) },
   ];
@@ -1726,7 +1748,7 @@ async function applyPosting(p) {
 // a role as a chip, like a relation in a table: it opens the role
 function roleChip(a) {
   return h("button", { class: "role-chip s-" + a.status, title: huntState(a.status), onclick: () => openHunt("app", a.id) },
-    h("span", { class: "rc-dot" }), h("span", { class: "rc-name" }, a.role));
+    huntMark(a.status), h("span", { class: "rc-name" }, a.role));
 }
 
 function companyProps() {
@@ -2768,8 +2790,8 @@ function appPage(v) {
   const save = (key) => (val) => editApp(a.id, { [key]: val }, { repaint: false }).then((ok) => {
     if (ok && key === "role") { const hd = $(".hunt-wrap .ed-head h1 .r"); if (hd) hd.textContent = val; }
   });
-  const status = uiSelect({ id: "app-status", label: t("Status"), menuWidth: 220, value: a.status,
-    options: ((H.data && H.data.states) || []).map((s) => ({ value: s.id, label: huntState(s.id) })),
+  const status = uiSelect({ id: "app-status", label: t("Status"), menuWidth: 220, value: a.status, marks: true, cls: "st-select",
+    options: ((H.data && H.data.states) || []).map((s) => ({ value: s.id, label: huntState(s.id), mark: () => huntMark(s.id) })),
     onChange: (val) => setAppStatus(a, val) });
   const channel = uiSeg(Object.entries(HCHANNELS).map(([value, label]) => ({ value, label: t(label) })), a.channel || "site",
     (val) => editApp(a.id, { channel: val, ...(val === "platform" && !a.platform && platformSites().length ? { platform: platformSites()[0].id } : {}) }), { cls: "sm", label: t("How") });
@@ -2792,8 +2814,7 @@ function appPage(v) {
     h("div", { class: "row" }, backTo("apps"), h("button", { class: "btn sm ghost", onclick: () => openHunt("company", c.id) }, icon("globe"), c.name)),
     h("div", { class: "ed-head" }, h("h1", null, h("span", { class: "co" }, c.name, " / "), h("span", { class: "r" }, a.role)),
       h("span", { class: "ed-acts" }, status.el,
-      h("button", { class: "btn", id: "app-interview", title: t("The questions this interview will ask, and your answers, in Interviews"),
-        onclick: () => prepareInterview(a) }, icon("chat"), t("Prepare for the interview")),
+      ivAppButton(a),
       h("button", { class: "btn icon ghost", title: t("More"), "aria-label": t("More"), onclick: (e) => openMenu(e.currentTarget, [
         a.url && { label: t("Open the role's page"), icon: "external", onClick: () => openInBrowser(a.url) },
         a.co_app && jobsReady() && { label: t("Its evaluation in {name}", { name: jobsTool().name }), icon: "bolt", onClick: () => openPosting(String(a.co_app)) },

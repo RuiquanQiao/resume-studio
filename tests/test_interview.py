@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT
 from interview.store import GENERAL, Interviews, add, count, edit, node, remove
 
-IV_PY = ROOT / "scripts" / "interview.py"
+IV_PY = ROOT / "scripts" / "interviews.py"
 
 
 def cli(data_file, *args, stdin: str = "") -> tuple[int, str]:
@@ -142,7 +142,7 @@ def test_the_buttons_tell_claude_which_interview_and_how_to_write_it(server, dat
 
     code, r = send(action="iv_predict", interview_id=iid, text="侧重 RAG")
     assert code == 200
-    assert "interview.py" in r["text"] and f"add {iid} --stdin" in r["text"] and "星河科技" in r["text"]
+    assert "interviews.py" in r["text"] and f"add {iid} --stdin" in r["text"] and "星河科技" in r["text"]
     assert f"show {a['id']}" in r["text"] and "侧重 RAG" in r["text"] and "`interview`" in r["text"]
     server.wait_idle(cid)
     chats = server.req("GET", "/api/chats")[1]["chats"]
@@ -167,4 +167,87 @@ def test_the_buttons_tell_claude_which_interview_and_how_to_write_it(server, dat
 
 def test_every_chat_is_told_about_interview_preparation(server):
     note = "\n".join(fn() for fn in server.inst.chats.notes)
-    assert "## Interview preparation" in note and "interview.py" in note and "intro" in note and "【to fill in" in note
+    assert "## Interview preparation" in note and "interviews.py" in note and "intro" in note and "【to fill in" in note
+
+
+def test_records_keep_the_users_words_and_take_the_ais_beside_them(tmp_path):
+    """A mock interview is the AI's record; a real round's review is the user's, the AI's feedback beside it."""
+    ivs = Interviews(tmp_path / "resume-studio-data")
+    iid = ivs.open_for("A3")[0]["id"]
+    ivs.add(iid, [{"cat": "tech", "q": "讲讲 RAG", "a": "", "asked": ["一面", "一面", ""]}])
+    assert ivs.get(iid)["questions"][0]["asked"] == ["一面"]             # each round once, no empty ones
+    m = ivs.add_session(iid, {"items": [{"q": "讲讲 RAG", "a": "检索再生成", "ref": "0", "score": 3, "feedback": "缺少重排序"}],
+                               "score": 72, "summary": "基础扎实"})
+    assert m["kind"] == "mock" and m["id"] == "S1" and m["items"][0]["score"] == 3
+    r = ivs.add_session(iid, {"kind": "real", "round": "一面", "at": "2026-12-10T14:00",
+                              "items": [{"q": "自我介绍", "a": "我的原话", "went": "ok"}], "notes": "我的感受"})
+    ivs.review(iid, r["id"], {"items": [{"n": 0, "q": "改写", "a": "改写", "feedback": "开头太长", "ref": "0"},
+                                        {"q": "为什么离职？", "went": "poor"}], "summary": "准备不足", "score": 60})
+    got = next(x for x in ivs.get(iid)["sessions"] if x["id"] == r["id"])
+    assert got["items"][0] == {"q": "自我介绍", "a": "我的原话", "went": "ok", "feedback": "开头太长", "ref": "0"}   # the user's words stay
+    assert got["items"][1]["q"] == "为什么离职？" and got["notes"] == "我的感受" and got["summary"] == "准备不足"
+    with pytest.raises(KeyError):
+        ivs.review(iid, r["id"], {"items": [{"n": 9, "feedback": "x"}]})
+    with pytest.raises(ValueError):
+        ivs.add_session(GENERAL, {"kind": "real", "round": "一面"})      # a real round belongs to an application
+    with pytest.raises(ValueError):
+        ivs.add_session(iid, {"items": [{"q": "x", "score": 7}]})          # scores are 1-5
+    with pytest.raises(ValueError):
+        ivs.add_session(iid, {"items": [{"q": "x", "went": "great"}]})
+    ivs.edit_session(iid, r["id"], {"notes": "", "items": [{"q": "自我介绍", "a": "改过", "went": "good"}]})
+    got = next(x for x in ivs.get(iid)["sessions"] if x["id"] == r["id"])
+    assert "notes" not in got and got["items"] == [{"q": "自我介绍", "a": "改过", "went": "good"}] and got["summary"] == "准备不足"
+    ivs.delete_session(iid, m["id"])
+    assert [x["id"] for x in ivs.get(iid)["sessions"]] == [r["id"]]
+    assert ivs.add_session(iid, {"items": []})["id"] == "S3"              # record ids are never reused
+
+
+def test_claude_records_mock_interviews_and_reviews_with_its_command(data_file, tmp_path):
+    hunt_app = "A1"
+    ivs = Interviews(data_file.parent / "resume-studio-data")
+    iid = ivs.open_for(hunt_app)[0]["id"]
+    cli(data_file, "add", iid, "--stdin", stdin='[{"cat": "tech", "q": "讲讲 RAG", "a": "检索再生成"}]')
+    code, out = cli(data_file, "session", iid, "--stdin",
+                    stdin=json.dumps({"items": [{"q": "讲讲 RAG", "a": "我说的", "ref": "0", "score": 4, "feedback": "好"}], "score": 81, "summary": "不错"}, ensure_ascii=False))
+    assert code == 0 and "recorded S1" in out
+    code, out = cli(data_file, "record", iid, "--stdin", stdin=json.dumps({"round": "一面", "items": [{"q": "为什么选我们", "went": "poor"}]}, ensure_ascii=False))
+    assert code == 0 and "recorded S2" in out
+    code, out = cli(data_file, "review", iid, "S2", "--stdin", stdin=json.dumps({"items": [{"n": 0, "feedback": "要提产品"}], "summary": "补公司研究"}, ensure_ascii=False))
+    assert code == 0
+    code, out = cli(data_file, "tag", iid, "0", "--round", "一面")
+    assert code == 0
+    code, out = cli(data_file, "show", iid)
+    assert "[asked: 一面]" in out and "S1  mock interview" in out and "score 81/100" in out
+    assert "S2  real round  一面" in out and "feedback: 要提产品" in out and "summary: 补公司研究" in out
+    code, out = cli(data_file, "session", iid, "--stdin", stdin='{"items": [{"q": "x", "score": 9}]}')
+    assert code != 0 and "error:" in out
+
+
+def test_the_window_records_a_round_and_the_buttons_run_a_mock_and_a_review(server):
+    a = application(server)
+    iid = server.req("POST", "/api/interviews", {"app": a["id"]})[1]["id"]
+    code, r = server.req("POST", f"/api/interviews/{iid}/sessions", {"kind": "real", "round": "一面", "at": "2026-12-10"})
+    assert code == 200 and r["session"] == "S1"
+    sid = r["session"]
+    assert server.req("PUT", f"/api/interviews/{iid}/sessions/{sid}",
+                      {"items": [{"q": "自我介绍", "a": "我的原话", "went": "good"}], "notes": "顺利"})[0] == 200
+    rec = next(x for x in server.req("GET", "/api/interviews")[1]["interviews"] if x["id"] == iid)["sessions"][0]
+    assert rec["items"] == [{"q": "自我介绍", "a": "我的原话", "went": "good"}] and rec["notes"] == "顺利"
+    assert server.req("PUT", f"/api/interviews/{iid}/sessions/S9", {"notes": "x"})[0] == 404
+    assert server.req("POST", f"/api/interviews/{GENERAL}/sessions", {"kind": "real"})[0] == 400
+    server.req("POST", f"/api/interviews/{iid}/questions", {"cat": "tech", "q": "讲讲 RAG", "asked": ["一面"]})
+    assert next(x for x in server.req("GET", "/api/interviews")[1]["interviews"] if x["id"] == iid)["questions"][0]["asked"] == ["一面"]
+
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    send = lambda **b: server.req("POST", f"/api/chats/{cid}/send", {"subset_id": "ALL", **b})  # noqa: E731
+    code, r = send(action="iv_mock", interview_id=iid, count=5, scope="todo")
+    assert code == 200 and "面试官" in r["text"] and f"session {iid} --stdin" in r["text"] and "共提 5 个问题" in r["text"]
+    server.wait_idle(cid)
+    assert send(action="iv_mock", interview_id=iid, scope="everything")[0] == 400
+    code, r = send(action="iv_review", interview_id=iid, session_id=sid)
+    assert code == 200 and f"review {iid} {sid} --stdin" in r["text"] and "一面" in r["text"] and f"tag {iid}" in r["text"]
+    server.wait_idle(cid)
+    assert send(action="iv_review", interview_id=iid, session_id="S9")[0] == 404
+    m = server.req("POST", f"/api/interviews/{iid}/sessions", {"items": []})[1]["session"]
+    assert send(action="iv_review", interview_id=iid, session_id=m)[0] == 400      # a mock interview is not reviewed
+    assert server.req("DELETE", f"/api/interviews/{iid}/sessions/{sid}")[0] == 200

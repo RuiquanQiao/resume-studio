@@ -141,6 +141,7 @@ entries:                     # the library: every real experience, never limited
       - q: Why a multi-stage pipeline instead of one prompt?
         a: ...               # what the user would say, first person; 【to fill in: …】 where the facts run out
         status: ready        # optional, set by the user: todo (left out) | weak (needs work) | ready; never set it yourself
+        asked: [一面]         # optional: the real rounds it came up in (the user's review of a round)
         follow_ups:          # what the interviewer asks after hearing that answer; may nest further
           - {q: How did you know each stage worked?, a: ...}
 skills:                      # fact layer, never rendered: how well the user really has each skill

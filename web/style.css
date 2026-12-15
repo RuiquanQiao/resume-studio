@@ -27,6 +27,8 @@
   --bad-soft: #fdecec;
   --warn: #c2700c;
   --warn-soft: #fdf3e3;
+  --violet: #7048e8;
+  --violet-soft: #f2eefd;
   --fact: #fffaf0;
   --fact-line: #f3dfae;
   --fact-title: #9a6700;
@@ -80,7 +82,7 @@
     --line: #2a2b30; --line-strong: #393a40;
     --text: #ececef; --text-2: #a9a9b1; --text-3: #75757e; --accent: #7b8cff; --accent-hover: #93a1ff;
     --accent-soft: #232a45; --accent-ring: rgba(123, 140, 255, .28); --ok: #4ade80; --ok-soft: #173024;
-    --bad: #f87171; --bad-soft: #3b1d1f; --warn: #f0a63c; --warn-soft: #33270f; --fact: #262217; --fact-line: #4d4226; --fact-title: #e5c168;
+    --bad: #f87171; --bad-soft: #3b1d1f; --warn: #f0a63c; --warn-soft: #33270f; --violet: #a78bfa; --violet-soft: #2a2342; --fact: #262217; --fact-line: #4d4226; --fact-title: #e5c168;
     --canvas: #141518; --shadow-sm: 0 1px 2px rgba(0,0,0,.4); --shadow: 0 2px 10px rgba(0,0,0,.35); --shadow-lg: 0 16px 40px rgba(0,0,0,.5);
     --paper-shadow: 0 8px 28px rgba(0, 0, 0, .55);
     color-scheme: dark;
@@ -961,8 +963,16 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px va
 .score.mid { background: var(--warn-soft); color: var(--warn); }
 .score.low { background: var(--bad-soft); color: var(--bad); }
 .score.big { width: 46px; height: 40px; border-radius: 10px; font-size: var(--fs-head); }
-.state-chip { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; font-size: var(--fs-meta); white-space: nowrap; background: var(--hover); color: var(--text-2); }
-.state-chip.s-applied, .state-chip.s-responded, .state-chip.s-assessment, .state-chip.s-interview { background: var(--accent-soft); color: var(--accent); }
+.state-chip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: var(--fs-meta); white-space: nowrap; background: var(--hover); color: var(--text-2); }
+.state-chip:has(> .st-mark) { padding-left: 6px; }
+.state-chip .st-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* an application's status: a ring that fills as it gets further (待投递 a dashed ring, then a quarter, a half, three
+   quarters; an offer a filled tick, a no a filled cross, a withdrawal a ring with a bar), each stage its own colour */
+.st-mark { flex: none; display: inline-flex; width: 12px; height: 12px; }
+.st-mark svg { width: 12px; height: 12px; display: block; }
+.state-chip.s-applied, .state-chip.s-responded { background: var(--accent-soft); color: var(--accent); }
+.state-chip.s-assessment { background: var(--warn-soft); color: var(--warn); }
+.state-chip.s-interview { background: var(--violet-soft); color: var(--violet); }
 .state-chip.s-offer, .state-chip.s-hired { background: var(--ok-soft); color: var(--ok); }
 .state-chip.s-rejected, .state-chip.s-discarded, .state-chip.s-skip { color: var(--text-3); }
 .jobs-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 8px 4px 0; border-top: 1px solid var(--line); font-size: var(--fs-meta); color: var(--text-3); }
@@ -1534,7 +1544,7 @@ mark.w-add { background: color-mix(in srgb, var(--ok) 30%, transparent); }
 .htable .c-next { min-width: 100px; max-width: 240px; color: var(--text-2); }
 .htable .c-due { display: block; font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .htable .late, .htable .late .c-due { color: var(--warn); }
-.state-chip.s-saved { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.state-chip.s-saved { color: var(--text-2); }
 .state-chip.s-withdrawn, .state-chip.s-closed { color: var(--text-3); }
 .state-chip.s-warn { background: var(--warn-soft); color: var(--warn); }
 .state-chip.s-plain { background: var(--hover); color: var(--text-2); }
@@ -1654,14 +1664,25 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
    in an ellipsis and its hover shows the rest, like every compact label (2026-11-16: "需要登录" ran 5px past a 72px
    Sign-in column the user had narrowed) */
 .dbv-td :is(.state-chip, .badge) { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-.dbv-td .state-chip { line-height: 19px; }
+.dbv-td .state-chip { line-height: 20px; }
+/* a status with its mark lays out as a row (outranking the cell's one-line spans below), its words cut short in it */
+.dbv-td .dbv-in > .state-chip:has(> .st-mark), .dbv-td .state-chip:has(> .st-mark) { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+/* in a cell the words are the chip's own line, cut by the chip itself: a flex label lost half a pixel to rounding and
+   showed 待… where 待投递 fitted */
+.dbv-td .state-chip > .st-mark { display: inline-flex; vertical-align: -2px; margin-right: 5px; }
+.dbv-td .state-chip > .st-label { display: inline-block; max-width: calc(100% - 17px); overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .dbv-td .badge { line-height: 24px; }
 /* narrower than a pill holds ("需…" says nothing): the status drops its pill and stays coloured words, which wrap in a
    wrapped column and end in an ellipsis in a one-line one */
 .dbv-in { container-type: inline-size; }
 @container (max-width: 5.5em) {
-  .dbv-in > :is(.state-chip, .badge) { height: auto; padding: 0; border-radius: 0; background: none; line-height: inherit; }
-  .dbv-td.wrap .dbv-in > :is(.state-chip, .badge) { white-space: normal; overflow: visible; }
+  .dbv-in > :is(.state-chip:not(:has(> .st-mark)), .badge) { height: auto; padding: 0; border-radius: 0; background: none; line-height: inherit; }
+  .dbv-td.wrap .dbv-in > :is(.state-chip:not(:has(> .st-mark)), .badge) { white-space: normal; overflow: visible; }
+}
+/* a status with its mark keeps its pill; too narrow for its words, the mark alone says it (its name is its label) */
+@container (max-width: 3.6em) {
+  .dbv-in > .state-chip:has(> .st-mark) { padding: 0 4px; }
+  .dbv-in > .state-chip:has(> .st-mark) > .st-label { display: none; }
 }
 .dbv-td:not(.wrap) .dbv-in > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 .dbv-in .c-date { font-variant-numeric: tabular-nums; color: var(--text-2); }
@@ -1752,9 +1773,15 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   background: var(--hover); color: var(--text); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
 .role-chip:hover { background: var(--accent-soft); color: var(--accent); }
 .role-chip .rc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.role-chip .rc-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
-.role-chip.s-applied .rc-dot, .role-chip.s-assessment .rc-dot, .role-chip.s-interview .rc-dot { background: var(--accent); }
-.role-chip.s-offer .rc-dot, .role-chip.s-hired .rc-dot { background: var(--ok); }
+/* the status mark's colour wherever it stands outside a chip: a role chip, the status picker and its list */
+.st-mark { color: var(--text-3); }
+:is(.role-chip, .st-select, .lb-opt, .sel-mark) .st-mark { color: var(--text-3); }
+.s-applied .st-mark, [data-value=applied] .st-mark, .s-responded .st-mark { color: var(--accent); }
+.s-assessment .st-mark, [data-value=assessment] .st-mark { color: var(--warn); }
+.s-interview .st-mark, [data-value=interview] .st-mark { color: var(--violet); }
+.s-offer .st-mark, .s-hired .st-mark, [data-value=offer] .st-mark, [data-value=hired] .st-mark { color: var(--ok); }
+.s-saved .st-mark, [data-value=saved] .st-mark { color: var(--text-2); }
+.state-chip .st-mark { color: inherit; }
 .role-chip.s-rejected, .role-chip.s-withdrawn, .role-chip.s-closed { color: var(--text-3); }
 .src-link { color: var(--text-3); text-decoration: none; }
 .src-link:hover { color: var(--accent); text-decoration: underline; }
@@ -2558,11 +2585,148 @@ body[data-ws="interview"][data-chat="off"] .workspace { grid-template-columns: m
 
 /* the top bar */
 /* a narrow window or a long language: both choosers give way, each cut short with an ellipsis, the menu button stays */
-.ws-tools .select.iv-pick { flex: 0 1 320px; min-width: 96px; }
-.ws-tools .select.iv-new { flex: 0 1 auto; min-width: 64px; border-color: transparent; background: transparent; }
+/* one picker for the interview: a narrow window cuts its label short, the menu button stays */
+.ws-tools .select.iv-pick { flex: 0 1 380px; min-width: 120px; }
 .ws-tools #iv-more { flex: none; }
-.ws-tools .select.iv-new:hover { background: var(--tint); }
-.ws-tools .select.iv-new .sel-label.ph { color: var(--text); }
+.select.iv-pick .sel-mark { display: inline-flex; margin-right: 6px; }
+.select.iv-pick .sel-mark svg.i { width: 13px; height: 13px; color: var(--text-3); }
+.lb-opt .lb-check svg.i { color: var(--text-3); }
+
+/* the tabs under the interview's name: its question bank, its mock interviews, its reviews */
+/* they share the column's width: a long language cuts each label short rather than run past the column */
+.iv-tabs { display: flex; margin: 0 4px 14px; overflow: hidden; }
+.iv-tabs > .hunt-tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 0 8px; }
+.iv-tabs > .hunt-tab > .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.iv-tabs > .hunt-tab > .n { flex: none; }
+
+/* the entries, by the resume's sections; education and awards fold away while empty */
+.iv-sec { margin-top: 6px; }
+.iv-sec + .iv-sec { margin-top: 12px; }
+.iv-shead { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 4px; color: var(--text-3); font-size: var(--fs-meta); }
+.iv-sname { font-weight: 600; color: var(--text-2); }
+.iv-shint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); }
+details.iv-sec > summary { list-style: none; cursor: pointer; border-radius: var(--r-sm); }
+details.iv-sec > summary::-webkit-details-marker { display: none; }
+details.iv-sec > summary:hover { background: var(--hover); }
+details.iv-sec > summary > svg.i { flex: none; width: 12px; height: 12px; transition: transform .15s; }
+details.iv-sec[open] > summary > svg.i { transform: rotate(90deg); }
+details.iv-sec[open] > summary .iv-shint { display: none; }
+.iv-sec > .iv-entry { margin-left: 0; }
+
+/* a question asked in a real round */
+.iv-asked { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--violet-soft);
+  color: var(--violet); font-size: var(--fs-meta); line-height: 18px; white-space: nowrap; }
+.iv-q .iv-asked { margin-top: 2px; }
+
+/* the mock and review tabs */
+.iv-recs { display: flex; flex-direction: column; gap: 14px; padding: 0 4px; }
+.iv-mock-card { padding: 16px; border-radius: var(--r); background: var(--panel); box-shadow: var(--shadow-sm); }
+.iv-mock-card.going { box-shadow: inset 0 0 0 1px var(--accent), var(--shadow-sm); }
+.iv-mock-t { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.iv-mock-card p { margin: 6px 0 12px; color: var(--text-2); font-size: var(--fs-meta); line-height: 1.6; }
+.iv-mock-opts { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+.iv-mock-opts .seg { justify-self: start; flex-wrap: wrap; max-width: 100%; }
+.iv-mock-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.iv-live { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-ring); animation: iv-live 1.6s ease-in-out infinite; }
+@keyframes iv-live { 50% { box-shadow: 0 0 0 1px var(--accent-ring); } }
+@media (prefers-reduced-motion: reduce) { .iv-live { animation: none; } }
+.iv-rec-list { display: flex; flex-direction: column; gap: 2px; }
+.iv-rec-h { margin: 6px 0 6px; font-size: var(--fs-body); font-weight: 600; }
+.iv-rec { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 9px 10px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.iv-rec:hover:not(:disabled) { background: var(--hover); }
+.iv-rec.on { background: var(--accent-soft); }
+.iv-rec:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+.iv-rec:disabled { cursor: default; }
+.iv-rec.ahead .iv-rec-t, .iv-rec.ahead .iv-rec-ic { color: var(--text-3); }
+.iv-rec-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--fill); color: var(--text-2); }
+.iv-rec-ic svg.i { width: 15px; height: 15px; }
+.iv-rec-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.iv-rec-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.iv-rec-d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--text-3); }
+.iv-rec-state { flex: none; font-size: var(--fs-meta); color: var(--accent); }
+.iv-rec-state.done { color: var(--ok); }
+.iv-rec.ahead .iv-rec-state { color: var(--text-3); }
+.iv-score { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+  font-weight: 600; font-variant-numeric: tabular-nums; }
+.iv-score.hi { background: var(--ok-soft); color: var(--ok); }
+.iv-score.lo { background: var(--warn-soft); color: var(--warn); }
+.iv-score.none { background: var(--fill); color: var(--text-3); }
+.iv-rev-hint { padding: 0; }
+.iv-rev-other { align-self: flex-start; }
+
+/* a question's record: how it went before */
+.iv-practice { display: flex; flex-direction: column; gap: 6px; }
+.iv-practice > .iv-label { margin-bottom: 2px; }
+.iv-pr { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--r-sm); background: var(--panel-2);
+  color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.iv-pr:hover { background: var(--hover); }
+.iv-pr-head { display: flex; align-items: center; gap: 8px; }
+.iv-pr-t { flex: 1 1 auto; min-width: 0; font-size: var(--fs-meta); color: var(--text-2); }
+.iv-pr-fb { font-size: var(--fs-meta); line-height: 1.6; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.iv-pts { flex: none; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-meta); font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; }
+.iv-pts.hi { background: var(--ok-soft); color: var(--ok); }
+.iv-pts.lo { background: var(--warn-soft); color: var(--warn); }
+.iv-went { flex: none; padding: 0 7px; border-radius: 999px; font-size: var(--fs-meta); line-height: 20px; }
+.iv-went.good { background: var(--ok-soft); color: var(--ok); }
+.iv-went.ok { background: var(--hover); color: var(--text-2); }
+.iv-went.poor { background: var(--warn-soft); color: var(--warn); }
+
+/* a record on the right: a mock interview's scores, a real round's review */
+.iv-crumb .spacer { flex: 1; }
+.iv-total { display: flex; align-items: baseline; gap: 8px; margin-top: 12px; }
+.iv-total-n { font-size: var(--fs-title); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.iv-total-n.hi { color: var(--ok); }
+.iv-total-n.lo { color: var(--warn); }
+.iv-total-of { color: var(--text-2); font-size: var(--fs-meta); }
+.iv-sum { font-size: var(--fs-body); line-height: 1.7; overflow-wrap: anywhere; }
+.iv-sum > :first-child { margin-top: 0; }
+.iv-sum > :last-child { margin-bottom: 0; }
+.iv-item { padding: 14px 0; border-top: 1px solid var(--line); }
+.iv-item:first-of-type { border-top: 0; padding-top: 4px; }
+.iv-item-head { display: flex; align-items: flex-start; gap: 10px; }
+.iv-item-n { flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: 50%; background: var(--fill); color: var(--text-2);
+  display: grid; place-items: center; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.iv-item-q { flex: 1 1 auto; min-width: 0; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.iv-item-a, .iv-item-fb { margin: 8px 0 0 30px; }
+.iv-item-a p { margin: 2px 0 0; color: var(--text-2); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.iv-item-fb { padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft); }
+.iv-item-fb > .iv-label { display: block; margin-bottom: 2px; color: var(--accent); font-weight: 600; }
+.iv-item-fb > div { line-height: 1.65; overflow-wrap: anywhere; }
+.iv-item-fb > div > :first-child { margin-top: 0; }
+.iv-item-fb > div > :last-child { margin-bottom: 0; }
+.iv-rec-ref { margin: 6px 0 0 24px; }
+.iv-item.edit textarea { display: block; width: 100%; box-sizing: border-box; min-width: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: transparent; color: var(--text); resize: none; field-sizing: content; font: inherit; line-height: 1.6; }
+.iv-item.edit textarea:hover { border-color: var(--line); }
+.iv-item.edit textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); background: var(--panel); }
+.iv-item.edit textarea::placeholder { color: var(--text-3); }
+.iv-item-qin { font-weight: 600; }
+.iv-item-ain { margin: 4px 0 0 30px; width: calc(100% - 30px) !important; color: var(--text-2); }
+.iv-item-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 30px; }
+.iv-item-row .spacer { flex: 1; }
+.iv-item-row .iv-rec-ref { margin: 0; }
+.iv-went-seg button[data-value="good"].on { color: var(--ok); }
+.iv-went-seg button[data-value="poor"].on { color: var(--warn); }
+.iv-rec-round { display: block; width: 100%; box-sizing: border-box; margin: 10px 0 0 -10px; padding: 4px 10px; border: 1px solid transparent; border-radius: var(--r);
+  background: transparent; color: var(--text); font: inherit; font-size: var(--fs-title); font-weight: 600; }
+.iv-rec-round:hover { border-color: var(--line); }
+.iv-rec-round:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.iv-rec-round::placeholder { color: var(--text-3); font-weight: 400; }
+.iv-rec-notes { display: block; width: 100%; box-sizing: border-box; min-height: 88px; padding: 12px 14px; border: 1px solid transparent; border-radius: var(--r);
+  background: var(--fill); color: var(--text); resize: none; field-sizing: content; font: inherit; line-height: 1.7; }
+.iv-rec-notes:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); background: var(--panel); }
+.iv-rec-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+
+/* Applying's column and the application's page: how far its interview's preparation is */
+.iv-prep { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-meta); cursor: pointer; white-space: nowrap; }
+.iv-prep:hover { background: var(--hover); color: var(--text); }
+.iv-prep > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.iv-prep-bar { flex: none; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.iv-prep-bar > span { display: block; height: 100%; background: var(--ok); }
+.iv-prep.none { color: var(--accent); }
+.iv-prep.none svg.i { width: 13px; height: 13px; }
 
 @media (max-width: 1100px) {
   .iv-paper { padding: 24px 22px 60px; }
