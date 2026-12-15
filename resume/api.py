@@ -11,6 +11,8 @@ from core.agents import AgentHub
 from core.chat import IMAGE_TYPES, MODES, ChatRunner, valid_effort, valid_mode, valid_model
 from core.i18n import t
 from core.server import App, FileResponse, HttpError, Request, guess_type
+from interview import prompts as iv_prompts
+from interview import store as iv_store
 
 from . import evidence, model, prompts
 from .evidence import EvidenceTracker
@@ -581,7 +583,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         return studio.bullet_report(r, short=True)
 
     ACTIONS = ("polish", "translate", "fit", "sync", "mock", "probe", "answer", "batch_translate", "batch_fit", "batch_sync",
-               "skills")
+               "skills", "iv_predict", "iv_probe", "iv_answer")
+    IV_ACTIONS = ("iv_predict", "iv_probe", "iv_answer")
     ONE_ENTRY = ("polish", "translate", "fit", "sync", "mock", "probe", "answer")
 
     def chat_title(action: str, entry: str, subset: Any, target: str, lang: str) -> str:
@@ -600,6 +603,9 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             "batch_fit": lambda: t("{subset}: adjust bullet length", subset=sub),
             "batch_sync": lambda: t("Every changed project: update"),
             "skills": lambda: t("Skill levels: read the fact layer"),
+            "iv_predict": lambda: t("{interview}: predict the questions", interview=entry),
+            "iv_probe": lambda: t("{interview}: follow-up questions", interview=entry),
+            "iv_answer": lambda: t("{interview}: answer a question", interview=entry),
         }
         return names[action]() if action in names else ""
 
@@ -626,6 +632,18 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         name = lambda e: model.tr(e.get("title"), lang) or model.tr(e.get("title"), "en") or t("this entry")  # noqa: E731
         instruction = str(b.get("text") or "")
         involved = [entry] if entry is not None else []
+        # asked from the Interviews workspace: the interview it is for (docs/INTERVIEW.md)
+        iv, iv_info = None, {}
+        if b.get("interview_id") and getattr(studio, "interviews", None) is not None:
+            try:
+                iv = studio.interviews.get(str(b["interview_id"]))
+            except KeyError as e:
+                raise HttpError(404, str(e).strip("'\""))
+            iv_info = {**studio.interview_info(iv), "app": iv.get("app") or "", "data": data_path}
+        if action in IV_ACTIONS and iv is None:
+            raise HttpError(404, t("No interview “{ref}”", ref=str(b.get("interview_id") or "")))
+        iv_name = ((f"{iv_info.get('company') or ''} / {iv_info.get('role') or ''}" if iv_info.get("app") else t("General preparation"))
+                   if iv is not None else "")
         synced: list = []   # entries whose evidence baseline moves forward when the turn succeeds
         review = None       # (ids, notes) the AI read for the skill levels, marked read when the turn succeeds
 
@@ -653,14 +671,29 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
                                                                for r in rows), langs, vid, data_path)
             synced = [entry]
         elif action == "mock":
-            text = prompts.mock_message(name(entry), lang, instruction)
+            text = prompts.mock_message(name(entry), lang, instruction) + (iv_prompts.for_role(iv_info) if iv else "")
         elif action in ("probe", "answer"):
             path = b.get("path")
             q = model.interview_question(entry, path) if isinstance(path, list) else None
             if q is None:
                 raise HttpError(404, t("That question isn't there any more"))
             msg = prompts.probe_message if action == "probe" else prompts.answer_message
-            text = msg(name(entry), str(q.get("q") or "").strip(), model.interview_path(path), lang, instruction)
+            text = msg(name(entry), str(q.get("q") or "").strip(), model.interview_path(path), lang, instruction) \
+                + (iv_prompts.for_role(iv_info) if iv else "")
+        elif action == "iv_predict":
+            sid = iv_info.get("subset") or ""
+            pool = subset_entries(doc, model.get_subset(doc, sid)) if sid and model.get_subset(doc, sid) else list(doc.get("entries") or [])
+            involved = pool
+            text = iv_prompts.predict_message(iv["id"], iv_info, [f"{name(e)} ({e.get('id')})" for e in pool], instruction)
+        elif action in ("iv_probe", "iv_answer"):
+            path = b.get("path")
+            try:
+                q = iv_store.node(iv["questions"], path)
+            except (KeyError, ValueError):
+                raise HttpError(404, t("That question isn't there any more"))
+            number = ".".join(str(int(i)) for i in path)
+            msg = iv_prompts.probe_message if action == "iv_probe" else iv_prompts.answer_message
+            text = msg(iv["id"], iv_info, str(q.get("q") or "").strip(), number, instruction)
         elif action == "batch_translate":
             target = str(b.get("target") or "")
             if target not in langs:
@@ -706,7 +739,9 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
 
         # a chat a button starts is named for what the button does, never after the start of its long prompt
         # (user, 2026-11-08); a typed first message names its chat by its own start (core/chat.py)
-        if action:
+        if action in IV_ACTIONS:
+            title = chat_title(action, iv_name, subset, "", lang)
+        elif action:
             title = chat_title(action, name(entry) if entry is not None else "", subset, str(b.get("target") or ""), lang)
         else:
             title = str(b.get("title") or "")

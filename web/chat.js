@@ -690,6 +690,7 @@ function screenLine() {
       : t("{name}'s interface", { name: jobsTool().name });
   }
   if (W.ws === "plan") return planLine();
+  if (W.ws === "interview") return interviewLine();
   if (isPluginWs()) return pluginScreenLine();
   if (W.ws === "fill") {
     const p = H.page;
@@ -723,6 +724,7 @@ function renderChat() {
 function buildChat(log) {
   if (!ui.chat.messages.length && !ui.chat.running && W.ws === "fill") { log.append(fillWelcome()); return; }
   if (!ui.chat.messages.length && !ui.chat.running && W.ws === "plan") { log.append(planWelcome()); return; }
+  if (!ui.chat.messages.length && !ui.chat.running && W.ws === "interview") { log.append(interviewWelcome()); return; }
   if (!ui.chat.messages.length && !ui.chat.running && isPluginWs()) { log.append(pluginWelcome()); return; }
   if (!ui.chat.messages.length && !ui.chat.running && W.ws === "jobs" && jobsReady() && (!ui.chat.id || inToolFolder(ui.chat.meta))) {
     const name = jobsTool().name;
@@ -1576,7 +1578,7 @@ async function startChatWith(text, { fresh = false, title = "" } = {}) {
 // fresh: sent by a button (not typed in the chat), so it goes to a new chat when Settings says so (aiNewChat)
 // title: the chat's name if this is its first message, for a button's chat (user, 2026-11-08: "星河科技 添加", not the
 // first 28 characters of its prompt); the server names an editor action's chat itself (resume/api.py chat_title)
-async function sendChat(text, { action = null, entryId = null, target = null, lang = null, path = null, files = [], fresh = false, title = "", all = false } = {}) {
+async function sendChat(text, { action = null, entryId = null, target = null, lang = null, path = null, files = [], fresh = false, title = "", all = false, interviewId = null } = {}) {
   if (!ui.chat.available) { toast(t("The {cmd} command was not found", { cmd: agentOf().exe })); return false; }
   if (!action && !text.trim() && !files.length) return false;
   if (fresh) await freshChatForButton();
@@ -1596,7 +1598,7 @@ async function sendChat(text, { action = null, entryId = null, target = null, la
   const next = ui.chat.nextTitle;
   const named = title || (next && (next.chat === ui.chat.id || next.chat === null) ? next.title : "");   // null: no chat then
   ui.chat.nextTitle = null;
-  const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), title: named, all };
+  const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), title: named, all, interview_id: interviewId };
   const queued = ui.chat.running;
   if (named && !queued && !ui.chat.messages.length) nameChatHere(named);   // shown at once; the server keeps the same
   let mine = null;

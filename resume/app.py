@@ -26,6 +26,7 @@ from jobs import career_ops
 from jobs.base import JobTool
 from plugins import api as plugins_api
 from studyplan import api as plan_api
+from interview import api as interview_api
 
 from . import api, datafolder, prompts
 from .evidence import EvidenceTracker
@@ -58,6 +59,7 @@ class Instance:
     jobtool: JobTool | None = None             # the job-posting tool (per computer, survives data switches)
     jobs_watcher: SignatureWatcher | None = None
     plan_watcher: SignatureWatcher | None = None   # the plan's files (Claude writes them straight)
+    interview_watcher: SignatureWatcher | None = None   # the interviews' file (Claude writes it straight)
     plugins: Any = None                            # plugins.registry.Registry (docs/PLUGINS.md)
     fill: Any = None                               # autofill.service.Autofill: platforms' and companies' profiles
     plugins_watcher: SignatureWatcher | None = None   # the plugins' records (the AI writes them straight)
@@ -74,6 +76,8 @@ class Instance:
             self.jobs_watcher.stop()
         if self.plan_watcher:
             self.plan_watcher.stop()
+        if self.interview_watcher:
+            self.interview_watcher.stop()
         if self.plugins_watcher:
             self.plugins_watcher.stop()
         hunt = getattr(self, "hunt", None)   # set once the job hunt is registered
@@ -398,6 +402,10 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
 
     # ---- the plan: one document Claude helps the user write, with its versions (docs/PLAN.md) ----
     inst.plan, inst.plan_watcher = plan_api.register(app, studio, chats, watch_interval=watch_interval)
+
+    # ---- interview preparation: a question bank per application, and the entries' own questions (docs/INTERVIEW.md) ----
+    studio.interviews, inst.interview_watcher = interview_api.register(app, studio, chats, inst.hunt, watch_interval=watch_interval)
+    studio.interview_info = lambda iv: interview_api.app_info(inst.hunt, iv.get("app") or "")
 
     # ---- plugins: other kinds of applying, described as data, and the plugin market (docs/PLUGINS.md) ----
     # installed from the market: per computer, next to the app's own preferences (git-ignored)

@@ -790,6 +790,7 @@ function appsTable() {
 // Delete is always in sight; the status is changed in its own cell
 function appRowMenu(a) {
   return [
+    { label: t("Prepare for the interview"), icon: "chat", onClick: () => prepareInterview(a) },
     a.url && { label: t("Open the role's page"), icon: "external", onClick: () => openInBrowser(a.url) },
     a.url && { label: t("Copy link"), icon: "link", onClick: () => copyText(a.url) },
     "sep",
@@ -2791,6 +2792,8 @@ function appPage(v) {
     h("div", { class: "row" }, backTo("apps"), h("button", { class: "btn sm ghost", onclick: () => openHunt("company", c.id) }, icon("globe"), c.name)),
     h("div", { class: "ed-head" }, h("h1", null, h("span", { class: "co" }, c.name, " / "), h("span", { class: "r" }, a.role)),
       h("span", { class: "ed-acts" }, status.el,
+      h("button", { class: "btn", id: "app-interview", title: t("The questions this interview will ask, and your answers, in Interviews"),
+        onclick: () => prepareInterview(a) }, icon("chat"), t("Prepare for the interview")),
       h("button", { class: "btn icon ghost", title: t("More"), "aria-label": t("More"), onclick: (e) => openMenu(e.currentTarget, [
         a.url && { label: t("Open the role's page"), icon: "external", onClick: () => openInBrowser(a.url) },
         a.co_app && jobsReady() && { label: t("Its evaluation in {name}", { name: jobsTool().name }), icon: "bolt", onClick: () => openPosting(String(a.co_app)) },

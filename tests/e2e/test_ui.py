@@ -189,9 +189,9 @@ def test_the_document_edits_every_card_in_place(page, server, data_file):
     pg.click("#library .entry[data-id='EXP-003'] .check")
     wait_until(lambda: "EXP-003" in subset(server)["entries"], msg="back in the subset")
     pg.wait_for_selector("#editor .doc-card:not(.out)[data-key='entry:EXP-003']")
-    # the fact layer and the mock interview are open under each card, the mock interview last (user, 2026-11-15)
-    assert pg.is_visible("#active .fact-fold textarea") and pg.is_visible("#active .mock-fold .mock-bar")
-    assert pg.eval_on_selector("#active", """c => { const f = c.querySelector('.fact-fold'), m = c.querySelector('.mock-fold');
+    # the fact layer is open under each card (user, 2026-11-15); the interview questions are one line after it, last
+    assert pg.is_visible("#active .fact-fold textarea") and pg.is_visible("#active .iv-row-link .iv-open")
+    assert pg.eval_on_selector("#active", """c => { const f = c.querySelector('.fact-fold'), m = c.querySelector('.iv-row-link');
         return !!(f.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) && !m.nextElementSibling; }""")
     pg.click("#active .fact-fold > summary")                                   # folded by hand, it stays folded
     pg.wait_for_selector("#active .fact-fold textarea", state="hidden")
@@ -729,60 +729,88 @@ def test_an_ai_button_starts_a_new_chat_unless_settings_say_otherwise(page, serv
     server.req("PUT", "/api/prefs", {"ai_new_chat": True})
 
 
-def test_mock_interview_predicts_hides_answers_and_follows_up(page, server, data_file, fake_claude, monkeypatch):
-    mock = ("    evidence: []\n    interview:\n      - q: 为什么拆成多阶段？\n        a: 一个 prompt 会跑偏。\n"
-            "        follow_ups:\n          - {q: 怎么发现跑偏的？, a: 【待补充：一个具体例子】}\n  - id: EXP-003")
-    monkeypatch.setenv("FAKE_CLAUDE_EDIT", json.dumps({"file": str(data_file), "from": "    evidence: []\n  - id: EXP-003", "to": mock}))
+def test_interviews_prepare_an_entrys_questions_and_an_applications(page, server, data_file, fake_claude, monkeypatch):
+    """The Interviews workspace (docs/INTERVIEW.md): opened from an entry, the entry's own questions; opened from an
+    application, its own question bank; the AI's prediction is checked against what it really added."""
+    ivfile = data_file.parent / "resume-studio-data" / "interview" / "interviews.json"
+    ivs = lambda: server.req("GET", "/api/interviews")[1]["interviews"]  # noqa: E731
+    entry = lambda: next(x for x in state(server)["doc"]["entries"] if x["id"] == "EXP-002")  # noqa: E731
+
+    # from the resume: the entry's questions, in the general preparation
     open_entry(page, "EXP-002")
-    page.wait_for_selector("#active .mock-empty", state="visible")             # open from the start
-    page.fill("#active .mock-instr", "字节后端")
-    page.click("#active .mock-run")
-    page.wait_for_selector(".msg-user:has-text('字节后端')")
-    page.wait_for_selector("#active .card.diff", timeout=15000)
-    review = page.inner_text("#active .card.diff")                              # the review lists each question and answer
-    assert "模拟面试 · 1 · 问题" in review and "为什么拆成多阶段？" in review
-    assert "模拟面试 · 1 · 追问 · 1 · 问题" in review and "怎么发现跑偏的？" in review
-    page.wait_for_selector("#active .mq[data-path='[0]'] .mq-q")
-    assert page.input_value("#active .mq[data-path='[0]'] > .mq-q") == "为什么拆成多阶段？"
-    assert page.input_value("#active .mq[data-path='[0,0]'] .mq-ans") == "【待补充：一个具体例子】"
-    assert page.inner_text("#active .mock-fold .ff-sub") == "1 题 · 1 个追问"
-    page.click("#active .card.diff button:text('保留')")
+    page.click("#active .iv-row-link .iv-open")
+    page.wait_for_selector("body[data-ws='interview'] #interviewspace .iv-entry[data-entry='EXP-002']")
+    assert page.get_attribute("#iv-pick", "data-value") == "G"
+    page.click("#interviewspace .iv-entry[data-entry='EXP-002'] .iv-add")
+    page.wait_for_selector("#interviewspace .iv-detail .iv-qtext:focus")
+    page.keyboard.type("为什么拆成多阶段？")
+    page.wait_for_selector("#interviewspace .iv-q.on .iv-qline:text('为什么拆成多阶段？')")   # the list follows the typing
+    page.fill("#interviewspace .iv-detail .iv-ans", "一个 prompt 会跑偏。")
+    wait_until(lambda: (entry().get("interview") or [{}])[-1].get("a") == "一个 prompt 会跑偏。", msg="the entry's answer saved")
+    page.click("#interviewspace .iv-status [data-value='ready']")
+    wait_until(lambda: entry()["interview"][-1].get("status") == "ready", msg="ready saved")
+    assert "status: ready" in data_file.read_text(encoding="utf-8")
+    page.click("#interviewspace .iv-fu-add")                                   # a follow-up of my own
+    page.wait_for_selector("#interviewspace .iv-fu .iv-fu-q:focus")
+    page.keyboard.type("怎么发现跑偏的？")
+    wait_until(lambda: (entry()["interview"][-1].get("follow_ups") or [{}])[0].get("q") == "怎么发现跑偏的？", msg="follow-up saved")
+    # the filter: only what still needs work
+    page.click("#interviewspace .iv-filter [data-value='todo']")
+    assert page.locator("#interviewspace .iv-q[data-src='EXP-002']").count() == 0
+    page.click("#interviewspace .iv-filter [data-value='all']")
+    # hidden answers, to practise: each opens on its own
+    page.click("#interviewspace .iv-hide")
+    page.click("#interviewspace .iv-q[data-src='EXP-002'] >> nth=-1")
+    page.wait_for_selector("#interviewspace .iv-detail .iv-reveal")
+    assert page.locator("#interviewspace .iv-detail .iv-ans").count() == 0
+    page.click("#interviewspace .iv-detail .iv-reveal")
+    assert page.input_value("#interviewspace .iv-detail .iv-ans") == "一个 prompt 会跑偏。"
+    page.click("#interviewspace .iv-hide")
+    # what the question rests on: the entry as the resume tells it
+    assert page.is_visible("#interviewspace .iv-basis .iv-bullets li")
 
-    # hide the answers to practise: each opens on its own
-    page.click("#active .mock-hide")
-    assert page.locator("#active .mq-ans").count() == 0 and page.locator("#active .mq-show").count() == 2
-    page.click("#active .mq[data-path='[0]'] > .mq-a .mq-show")
-    assert page.input_value("#active .mq[data-path='[0]'] .mq-ans") == "一个 prompt 会跑偏。"
-    assert page.locator("#active .mq-ans").count() == 1
-    page.click("#active .mock-hide")
-    assert page.locator("#active .mq-ans").count() == 2
+    # from Applying: the application's own interview
+    h = server.inst.hunt
+    c = h.add_company({"name": "星河科技"})
+    a = h.add_application(c["id"], {"role": "AI 应用工程师", "jd": "Python, RAG"})
+    page.evaluate("id => { setWorkspace('fill'); return openHunt('app', id); }", a["id"])
+    page.click("#app-interview")
+    page.wait_for_selector("#interviewspace .iv-title:text('星河科技 / AI 应用工程师')")
+    iid = next(x["id"] for x in ivs() if x["app"] == a["id"])
+    assert page.get_attribute("#iv-pick", "data-value") == iid
+    page.click("#interviewspace .iv-group[data-cat='reverse'] .iv-add")
+    page.wait_for_selector("#interviewspace .iv-detail .iv-qtext:focus")
+    page.keyboard.type("团队现在最大的挑战是什么？")
+    wait_until(lambda: next(x for x in ivs() if x["id"] == iid)["questions"] == [{"cat": "reverse", "q": "团队现在最大的挑战是什么？", "a": ""}],
+               msg="the interview's question saved")
+    assert page.is_visible("#interviewspace .iv-basis summary")                 # the role's description is at hand
 
-    # a question of my own: Claude can answer it, and once answered, follow it up
-    page.click("#active .mock-add")
-    q2 = "#active .mq[data-path='[1]']"
-    page.wait_for_selector(f"{q2} .mq-q:focus")
-    assert not page.is_visible(f"{q2} .mq-answer")
-    page.keyboard.type("最难的问题是什么？")
-    assert page.is_visible(f"{q2} .mq-answer") and not page.is_visible(f"{q2} .mq-probe")
-    page.click(f"{q2} .mq-answer")
-    page.wait_for_selector(".msg-user .msg-action:has-text('回答')")
-    page.wait_for_selector("#active .card.diff h3:text('AI 未修改此条')", timeout=15000)   # the fake one changes nothing
-    page.click("#active .card.diff button:text('知道了')")
-    wait_until(lambda: "最难的问题是什么？" in data_file.read_text(encoding="utf-8"), msg="my question saved")
-    page.fill(f"{q2} .mq-ans", "把课件切块。")
-    assert page.is_visible(f"{q2} .mq-probe") and not page.is_visible(f"{q2} .mq-answer")
-    page.click(f"{q2} > .mq-top button[aria-label='手动添加追问']")
-    page.wait_for_selector(f"{q2} .mq[data-path='[1,0]'] .mq-q:focus")
-    page.keyboard.type("怎么切的？")
-    wait_until(lambda: "怎么切的？" in data_file.read_text(encoding="utf-8"), msg="my follow-up saved")
-    e = next(x for x in state(server)["doc"]["entries"] if x["id"] == "EXP-002")
-    assert e["interview"][1] == {"q": "最难的问题是什么？", "a": "把课件切块。", "follow_ups": [{"q": "怎么切的？", "a": ""}]}
-    assert len(e["interview"][0]["follow_ups"]) == 1
+    # the AI predicts: done only when questions really came in (the fake one writes one into the general preparation)
+    page.click("#iv-pick")
+    page.click(".float [role=option][data-value='G']")
+    empty_general = '"updated": "",\n   "questions": []'                    # the general preparation, never written to
+    assert empty_general in ivfile.read_text(encoding="utf-8")
+    monkeypatch.setenv("FAKE_CLAUDE_EDIT", json.dumps({"file": str(ivfile), "from": empty_general,
+                                                       "to": '"updated": "",\n   "questions": [{"cat": "tech", "q": "讲讲 RAG 的流程", "a": "检索、拼接、生成。"}]'}))
+    page.fill("#interviewspace .iv-instr", "侧重 RAG")
+    page.click("#interviewspace .iv-predict")
+    page.wait_for_selector(".msg-user:has-text('侧重 RAG')")
+    page.wait_for_selector("#interviewspace .iv-q .iv-qline:text('讲讲 RAG 的流程')", timeout=20000)
+    page.wait_for_selector("#toast:has-text('已添加 1 道题')", timeout=20000)
+    page.wait_for_selector("#interviewspace .iv-predict:not([aria-busy])")
+    sent = [x for x in calls(fake_claude) if "iv_predict" in json.dumps(x, ensure_ascii=False) or "interview.py" in json.dumps(x, ensure_ascii=False)]
+    assert sent, "the prediction reached the AI"
 
-    # delete a question with follow-ups: asked first
-    page.click(f"{q2} > .mq-top button[aria-label='删除此问题']")
-    page.click("#modal-root button:text('删除')")
-    wait_until(lambda: "最难的问题是什么？" not in data_file.read_text(encoding="utf-8"), msg="deleted")
+    # delete an application's interview: asked first; the general one has no such action
+    page.click("#iv-pick")
+    page.click(f".float [role=option][data-value='{iid}']")
+    page.click("#iv-more")
+    page.click(".float [role=menuitem].danger")
+    page.click("#modal-root button.danger-soft")
+    wait_until(lambda: all(x["id"] != iid for x in ivs()), msg="deleted")
+    page.wait_for_selector("#iv-pick[data-value='G']")
+    assert page.locator("#iv-more").count() == 0
+    assert "false" not in page.inner_text(".ws-tools")                      # no stray word where the menu would be
 
 
 @needs_tex

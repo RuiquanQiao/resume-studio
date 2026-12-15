@@ -777,6 +777,9 @@ function setWorkspace(ws, { path = null } = {}) {
   } else if (ws === "plan") {
     paintPlan();
     loadPlan();
+  } else if (ws === "interview") {
+    paintInterview();
+    loadInterviews();
   } else if (isPluginWs(ws)) {
     paintPluginspace();
   } else if (typeof applyZoom === "function" && ui.zoom === "fit") applyZoom();
@@ -928,6 +931,7 @@ function renderWsToolsNow(el) {
   if (Float.cur && el.contains(Float.cur.anchor)) return;   // a menu hangs off these buttons: redrawn when it closes
   if (W.ws === "fill") { renderFillTools(el); return; }
   if (W.ws === "plan") { renderPlanTools(el); return; }
+  if (W.ws === "interview") { renderInterviewTools(el); return; }
   const name = jobsTool().name;
   const out = [];
   if (jobsReady()) out.push(h("button", { class: "btn ghost", id: "evaluate-btn", "aria-haspopup": "dialog", disabled: !ui.chat.available,
@@ -1045,7 +1049,7 @@ window.addEventListener("blur", () => setTimeout(() => {
 
 function initWorkspaces() {
   for (const b of document.querySelectorAll(".ws-btn")) {
-    b.prepend(icon({ jobs: "briefcase", fill: "globe", plan: "compass" }[b.dataset.ws] || "file"));
+    b.prepend(icon({ jobs: "briefcase", fill: "globe", plan: "compass", interview: "chat" }[b.dataset.ws] || "file"));
     b.onclick = () => setWorkspace(b.dataset.ws);
   }
   W.path = store("jobs-path") || "/";
@@ -1064,5 +1068,5 @@ function initWorkspaces() {
   paintPluginButtons();   // the plugins are loaded by now (app.js main); the whole bar takes its saved order
   initWsDrag();
   const last = store("ws");
-  setWorkspace(["jobs", "fill", "plan"].includes(last) || wsPlugin(last) ? last : "resume");
+  setWorkspace(["jobs", "fill", "plan", "interview"].includes(last) || wsPlugin(last) ? last : "resume");
 }

@@ -98,7 +98,7 @@ function paintPluginspaceNow(el) {
 // to drag the window by: buttons that don't fit go into a "more" menu, the one on screen never (the priority+
 // pattern, as browsers' bookmark bars and VS Code's activity bar do)
 const DRAG_ROOM = 120;   // px of the top bar left empty, at the least
-// the plugins in the order the top bar shows them (Ctrl+5… follow it)
+// the plugins in the order the top bar shows them (Ctrl+6… follow it)
 const wsRank = (ws, i) => { const k = PL.order.indexOf(ws); return k < 0 ? 1000 + i : k; };
 const pluginsInBar = () => pluginsOn().map((p, i) => [p, wsRank("p." + p.id, i)]).sort((a, b) => a[1] - b[1]).map(([p]) => p);
 
@@ -109,7 +109,7 @@ function paintPluginButtons() {
   pluginsInBar().forEach((p, i) => {
     const name = L(p.manifest.name), ws = "p." + p.id;
     sw.append(h("button", { type: "button", class: "ws-btn plugin-ws" + (W.ws === ws ? " on" : ""), role: "tab", "data-ws": ws,
-      "aria-selected": String(W.ws === ws), title: i < 5 ? `${name} (Ctrl+${i + 5})` : name, onclick: () => setWorkspace(ws) },
+      "aria-selected": String(W.ws === ws), title: i < 4 ? `${name} (Ctrl+${i + 6})` : name, onclick: () => setWorkspace(ws) },
       h("span", { class: "ws-mono", "aria-hidden": "true" }, [...name][0] || "?"), h("span", { class: "lbl" }, name)));
   });
   sw.append(h("button", { type: "button", class: "ws-btn ws-more hidden", "aria-haspopup": "menu", title: t("More workspaces"),
@@ -179,7 +179,7 @@ function initWsDrag(sw = $("#ws-switch")) {
       PL.order = [...sw.querySelectorAll(".ws-btn:not(.ws-more)")].map((x) => x.dataset.ws);
       store("ws-order", JSON.stringify(PL.order));
       api("PUT", "/api/workspace-order", { order: PL.order }).catch((err) => toast(err.message));
-      paintPluginButtons();   // Ctrl+5… and their tips follow the new order
+      paintPluginButtons();   // Ctrl+6… and their tips follow the new order
     };
     sw.addEventListener("pointermove", move);
     sw.addEventListener("pointerup", up);

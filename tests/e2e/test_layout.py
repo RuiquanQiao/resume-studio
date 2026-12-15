@@ -622,6 +622,48 @@ def plan(pg, c):
     pg.wait_for_selector("#planspace .plan-empty:not(.loading), #planspace .plan-doc", timeout=20000)
 
 
+def interviews(pg, c):
+    pg.keyboard.press("Control+5")
+    pg.wait_for_selector("#interviewspace .iv-list", timeout=20000)
+
+
+LONG_ROLE = "Senior Machine Learning Infrastructure Engineer, Large Language Model Training and Evaluation Platform"
+
+
+def iv_data(c):
+    """An application with a long company and role, its interview with long questions in every category, the entries'
+    own questions (add_mock), and an application deleted after its interview was made."""
+    h = c.server.inst.hunt
+    co = h.add_company({"name": "北京星河智能科技有限公司（Galaxy Intelligence Technology Co., Ltd.）"})
+    a = h.add_application(co["id"], {"role": LONG_ROLE, "jd": "负责大模型训练与评测平台的设计与开发。" * 12})
+    h.add_booked(a["id"], {"kind": "round2", "at": "2099-03-18T14:00"})
+    iid = c.server.req("POST", "/api/interviews", {"app": a["id"]})[1]["id"]
+    long_q = "请详细讲讲你在多阶段 AI Agent 流水线里是如何设计每个阶段的输入输出格式、失败重试和人工复核的，以及为什么不用一个长 prompt 一次完成"
+    qs = [{"cat": "intro", "q": "请做一个一分钟的自我介绍。", "a": "我是……" * 40, "status": "ready"},
+          {"cat": "tech", "q": long_q, "a": "", "status": "weak",
+           "follow_ups": [{"q": "失败重试会不会导致重复写入？怎么保证幂等？", "a": "【待补充：一个具体例子】",
+                           "follow_ups": [{"q": "https://example.com/a/very/long/url/without/any/spaces/in/it/at/all/to/test/wrapping", "a": ""}]}]},
+          {"cat": "behavior", "q": "讲一次你和队友意见不一致的经历。", "a": ""},
+          {"cat": "company", "q": "为什么选择我们？", "a": "", "status": "ready"},
+          {"cat": "reverse", "q": "团队现在最大的技术挑战是什么？", "a": ""}]
+    c.server.inst.studio.interviews.add(iid, qs)
+    gone = h.add_application(co["id"], {"role": "已撤回的岗位"})
+    c.data["iv_gone"] = c.server.req("POST", "/api/interviews", {"app": gone["id"]})[1]["id"]
+    h.delete_application(gone["id"])
+    c.data["iv"] = iid
+    add_mock(c.server)
+
+
+def iv_open(pick=None, sel=None, hidden=False):
+    """The interview `pick` (a key of c.data, else the general one), with the question `sel` ({src, path}) open."""
+    def run(pg, c):
+        interviews(pg, c)
+        iid = c.data.get(pick, "G") if pick else "G"
+        pg.evaluate("""([iid, sel, hidden]) => { ivPick(iid); IV.sel = sel; IV.hidden = hidden; return loadInterviews(); }""", [iid, sel, hidden])
+        pg.wait_for_selector(f"#iv-pick[data-value='{iid}']", timeout=WAIT_MS)
+    return run
+
+
 STATES = [
     # ---- Resume: the document, its rail and the panes around it
     State("resume, ALL", nothing, ["#library .lib-hint", "#editor .doc-card", "#editor .doc-empty"]),   # the sample has no Experience
@@ -649,10 +691,8 @@ STATES = [
           then(lambda pg, c: choose(pg, "#subset-select", "RES-TECH-EN"), click(".doc-fold .df-title >> nth=0"),
                wait(".doc-card .ed-head .chip"), js("() => document.querySelector('.ed-head .chip').scrollIntoView({block: 'center'})")),
           [".doc-card .ed-head .chip"], prepare=long_subset_name),
-    State("resume, a card's mock interview, empty", lambda pg, c: (open_entry(pg, "EXP-002"), open_mock(pg)), ["#active .mock-empty"]),
-    State("resume, a card's mock interview, answers hidden",
-          lambda pg, c: (open_entry(pg, "EXP-002"), open_mock(pg), pg.click("#active .mock-hide"), pg.wait_for_selector("#active .mq-show")),
-          ["#active .mq.is-follow .mq-show"], prepare=lambda c: add_mock(c.server)),
+    State("resume, a card's interview questions", lambda pg, c: open_entry(pg, "EXP-002"), ["#active .iv-row-link .iv-open"],
+          prepare=lambda c: add_mock(c.server)),
     State("resume, a card's conflict", conflict, ["#active .banner.warn"]),
     # a skills line: its chips (one struck through, no entry in this subset uses it) and the levels bar above the section
     State("resume, a skills line with its levels bar",
@@ -903,6 +943,20 @@ STATES = [
           prepare=plan_versions),
     State("plan, its versions and a comparison", then(plan, click("#plan-versions"), click(".plan-side .ps-item >> nth=2"),
           wait(".plan-vbar"), click(".plan-vbar [role=radio] >> nth=1")), [".plan-side .ps-why", ".plan-diff .dl-add"], prepare=plan_versions),
+    # ---- Interviews (docs/INTERVIEW.md)
+    State("interviews, the general preparation, nothing open", then(iv_open(), wait("#interviewspace .iv-detail.empty")),
+          ["#interviewspace .iv-detail.empty .iv-empty", "#interviewspace .iv-group[data-cat='entry'] .iv-entry", "#chat .chat-welcome"]),
+    State("interviews, an application with long questions, a long one open",
+          then(iv_open("iv", {"src": "iv", "path": [1]}), wait("#interviewspace .iv-detail .iv-qtext")),
+          ["#interviewspace .iv-q.on", "#interviewspace .iv-progress .iv-bar", "#interviewspace .iv-next", "#interviewspace .iv-fu .iv-fu",
+           "#interviewspace .iv-basis"], prepare=iv_data),
+    State("interviews, an entry's question open with its resume beside it, answers hidden",
+          then(iv_open("iv", {"src": "EXP-002", "path": [0]}, hidden=True), wait("#interviewspace .iv-detail .iv-reveal")),
+          ["#interviewspace .iv-basis .iv-bullets li", "#interviewspace .iv-reveal", "#interviewspace .iv-hide.on"], prepare=iv_data),
+    State("interviews, an application deleted after its interview was made", then(iv_open("iv_gone"), wait("#interviewspace .iv-sub.warn")),
+          ["#interviewspace .iv-sub.warn"], prepare=iv_data),
+    State("interviews, the list of interviews", then(iv_open("iv"), click("#iv-pick"), wait(".float .lb-opt")),
+          [".float .lb-opt .lb-desc"], prepare=iv_data),
     # ---- plugins (docs/PLUGINS.md): last, since turning them on adds workspaces to the top bar
     State("plugins, a table with long records", plugin_ws(), ["#pluginspace .dbv-view[data-table='p.civil-service.positions'] tbody tr"],
           prepare=plugin_records),
@@ -962,7 +1016,7 @@ CONNECTED = [s for s in STATES if "connected" in s.needs]
 DRAG_MAP = r"""
 async () => {
   const out = [];
-  for (const ws of ['resume', 'jobs', 'fill', 'plan']) {
+  for (const ws of ['resume', 'jobs', 'fill', 'plan', 'interview']) {
     document.querySelector(`.ws-btn[data-ws=${ws}]`).click();
     await new Promise(r => setTimeout(r, 400));
     // app-region is inherited: what a point does is what the box drawn on top there says
@@ -1010,7 +1064,7 @@ async () => {
   const out = [];
   const bar = document.querySelector('.topbar');
   const last = pluginsOn()[pluginsOn().length - 1];
-  for (const ws of ['resume', 'jobs', 'fill', 'plan', 'p.' + base.id, 'p.' + last.id]) {
+  for (const ws of ['resume', 'jobs', 'fill', 'plan', 'interview', 'p.' + base.id, 'p.' + last.id]) {
     setWorkspace(ws);
     await new Promise((r) => setTimeout(r, 300));
     // the empty width along the bar's middle line: points with no control under them
@@ -1209,7 +1263,7 @@ def test_typing_in_a_field_lays_out_only_its_own_part_of_the_window(win, server)
     document. No pane that scrolls may sit in a grid row sized by its content, in any workspace."""
     open_window(win, server, "en")
     bad = []
-    for ws in ("resume", "jobs", "fill", "plan"):
+    for ws in ("resume", "jobs", "fill", "plan", "interview"):
         win.evaluate(f"() => setWorkspace('{ws}')")
         win.wait_for_selector(f"body[data-ws={ws}]")
         settle(win)
@@ -1349,15 +1403,8 @@ NOT_SHOWN = {
 }
 
 
-def open_mock(pg):
-    """The mock interview is open from the start (2026-11-15); unfold it only if a state folded it."""
-    if not pg.is_visible("#active .mock-body"):
-        pg.click("#active .mock-fold > summary")
-    pg.wait_for_selector("#active .mock-body", state="visible")
-
-
 def add_mock(server):
-    """EXP-002 with a mock interview: long questions, an answer, a follow-up with none yet."""
+    """EXP-002 with interview questions: long questions, an answer, a follow-up with none yet."""
     s = state(server)
     e = next(x for x in s["doc"]["entries"] if x["id"] == "EXP-002")
     e["interview"] = [{"q": "Why did you split the pipeline into stages instead of writing one long prompt that does everything at once?",
