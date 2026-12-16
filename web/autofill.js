@@ -23,7 +23,7 @@ const F = {
 const OPS = { add: "New", update: "Change", remove: "Remove" };
 const APPLIED = { doing: "Working on it…", done: "Done", failed: "Didn't work", skipped: "Skipped" };
 const SECTION_NAMES = { basics: "Headline and about", experience: "Experience", education: "Education", projects: "Projects",
-  awards: "Honours and awards", skills: "Skills" };
+  awards: "Honours and awards", skills: "Skills", form: "Personal information", attachment: "Resume file" };
 const ADD_ONE = { experience: "Add a position", education: "Add a school", projects: "Add a project", awards: "Add an award" };
 const FIELD_NAMES = {
   headline: "Headline", about: "About", title: "Title", org: "Organisation", location: "Location", start: "Start", end: "End",
@@ -651,7 +651,7 @@ function pushArea(v) {
       h("p", { class: "muted" }, t("Your copy says what {site} says. Edit the copy, and the changes show up here.", { site: site.name }))));
   }
   const groups = [];
-  for (const sec of ["basics", "experience", "projects", "education", "awards", "skills"]) {
+  for (const sec of ["basics", "form", "experience", "projects", "education", "awards", "skills", "attachment"]) {
     const list = p.filter((i) => i.section === sec);
     if (list.length) groups.push(h("div", { class: "fill-group" }, h("div", { class: "fg-title" }, t(SECTION_NAMES[sec])), list.map((i) => pushItem(v, i))));
   }
@@ -692,8 +692,10 @@ function pushItem(v, i) {
           : t("No recipe for this kind of change yet: the AI makes it in the browser and records one.") },
       icon(i.via === "recipe" ? "bolt" : "sparkle"), i.via === "recipe" ? t("By recipe, no AI") : t("By the AI")),
       a && h("span", { class: "fi-state s-" + a.state, title: a.note || null }, a.state === "doing" ? h("span", { class: "spin" }) : null, t(APPLIED[a.state] || a.state)),
-      h("button", { type: "button", class: "btn sm ghost", disabled: busy, title: t("Put back what {site} has", { site: site.name }),
-        onclick: () => editCopy({ op: "revert", change: i.id }) }, icon("rewind"), t("Undo")),
+      // the personal part and the file follow the applicant details and the resume: changed there, not undone here
+      (i.section === "form" || i.section === "attachment") ? null
+        : h("button", { type: "button", class: "btn sm ghost", disabled: busy, title: t("Put back what {site} has", { site: site.name }),
+          onclick: () => editCopy({ op: "revert", change: i.id }) }, icon("rewind"), t("Undo")),
       h("button", { type: "button", class: "btn icon sm ghost", title: open ? t("Hide the fields") : t("Show the fields"), onclick: () => { F.open[key] = !open; paintFill(); } }, icon(open ? "up" : "down"))),
     a && a.state === "failed" && a.note && h("div", { class: "fi-note" }, icon("alert"),
       h("span", { class: "fi-note-text" },
@@ -702,10 +704,13 @@ function pushItem(v, i) {
       a.by === "recipe" && a.kind !== "signed_out" && a.kind !== "unsafe" && h("button", { type: "button", class: "btn sm fi-redo",
         disabled: !ui.chat.available || (v.applying || []).length > 0, title: ui.chat.available ? null : missingAgentText(), onclick: () => redoByAI(i) },
       icon("sparkle"), t("Let the AI do it and record the recipe anew"))),
+    i.section === "form" && i.sensitive && h("div", { class: "fi-note quiet" }, icon("shield"),
+      h("span", { class: "fi-note-text" }, t("Typed into {site} by Resume Studio itself; never shown to the AI.", { site: site.name }))),
     open && h("div", { class: "fi-body" }, i.fields.map((f) => {
       const shown = (s) => (DATE_FIELDS.has(f.name) && s === "present" ? t("present") : s || "");
       return h("div", { class: "ff" },
-        h("div", { class: "ff-name" }, i.section === "skills" ? t("Skills") : fieldName(i.section, f.name), h("span", { class: "spacer" }),
+        h("div", { class: "ff-name" }, i.section === "skills" ? t("Skills") : i.section === "form" ? f.name
+          : i.section === "attachment" ? t("Resume file") : fieldName(i.section, f.name), h("span", { class: "spacer" }),
           f.limit && h("span", { class: "ff-count" + (f.over ? " over" : "") }, `${(f.to || "").length.toLocaleString()} / ${f.limit.toLocaleString()}`)),
         diffEl(shown(f.from), shown(f.to), i.id + "|" + f.name, F.unfolded),
         f.over && h("div", { class: "ff-warn" }, t("{site} takes at most {n} characters here: shorten it before it goes up.", { site: site.name, n: f.limit.toLocaleString() })));

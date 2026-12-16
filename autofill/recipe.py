@@ -79,6 +79,8 @@ class RecipeFailed(Exception):
 # ---- which recipe a change needs --------------------------------------------------------
 def keys_of(change: dict) -> list[str]:
     sec = change["section"]
+    if sec in ("form", "attachment"):   # filled from the applicant details, or a file: always the AI's, no recipe
+        return []
     if sec == "basics":
         return [f"basics.{change['item']}"]
     if sec == "skills":

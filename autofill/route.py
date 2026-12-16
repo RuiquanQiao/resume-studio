@@ -24,7 +24,7 @@ from . import signin
 from .profile import validate_current
 from .sites import ALL_SECTIONS, Site
 
-READS = ["basics", *ALL_SECTIONS]
+READS = ["basics", *ALL_SECTIONS, "form", "attachment"]   # form: the personal-information part; attachment: the file
 
 
 class RouteBroken(Exception):
@@ -119,6 +119,12 @@ def run(browser: Any, site: Site, route: dict, base: dict | None = None,
             reading["basics"].update(out["basics"])
         if "skills" in p["reads"] and isinstance(out.get("skills"), list):
             reading["skills"] += [s for s in out["skills"] if isinstance(s, str)]
+        if "form" in p["reads"]:
+            if not isinstance(out.get("form"), dict):
+                raise broken(t("The page's read script returned no profile data"), p["url"])
+            reading.setdefault("form", {}).update(out["form"])
+        if "attachment" in p["reads"]:
+            reading["attachment"] = str(out.get("attachment") or "")
         reading["url"] = reading["url"] or here.get("url") or p["url"]
     cur, errs = validate_current(reading, site)
     if errs:
@@ -129,6 +135,8 @@ def run(browser: Any, site: Site, route: dict, base: dict | None = None,
     # (basics "had" something only with a value in it: an empty profile keeps {"headline": "", "about": ""}, and
     # that read again is no failure; 拼多多, 2026-11-30)
     for sec in scope:
+        if sec in ("form", "attachment"):   # an empty personal part or no file is a real state, never a failure
+            continue
         if sec in ("basics", "skills"):
             had = bool((base or {}).get(sec)) and (sec != "basics" or any((base or {})["basics"].values()))
             now = bool(cur.get(sec)) and (sec != "basics" or any(cur["basics"].values()))

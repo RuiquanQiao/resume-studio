@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Upload</title>
+<style>.up input[type=file] { display: none; }</style>
+</head>
+<body>
+<!-- Like 立讯精密's hotjob résumé page (2026-12-17): the attachment slot is a 上传简历 button with the real file field
+     hidden behind it, and a 个人信息 part asking for 证件号码. -->
+<h1>附件简历</h1>
+<div class="up"><button type="button" onclick="document.getElementById('file').click()">上传简历</button>
+  <input id="file" type="file" accept=".pdf"></div>
+<p id="attached">未上传</p>
+<h2>个人信息</h2>
+<label for="idno">证件号码</label>
+<input id="idno" placeholder="请填写证件号码">
+<script>
+  window.DB = { file: "" };
+  document.getElementById("file").addEventListener("change", (e) => {
+    DB.file = e.target.files[0] ? e.target.files[0].name : "";
+    document.getElementById("attached").textContent = DB.file || "未上传";
+  });
+</script>
+</body>
+</html>

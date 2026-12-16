@@ -396,6 +396,128 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         bro(browser.leave_browse)
         return {"mode": "claude", "chat": learn_chat(site, b, str(fill.load(site.id).get("route_broken") or ""))}
 
+    # ---- the applicant details (个人信息): one answer per field, for every site --------------------------------
+    facts = fill.facts
+
+    def facts_view() -> dict:
+        cs = fill._companies()
+        return {"fields": facts.fields(), "relatives": facts.relatives(),
+                "sites": {s.id: s.name for s in fill.sites()},
+                "companies": sorted(({"id": k, "name": str(c.get("name") or k)} for k, c in cs.items()), key=lambda c: c["name"])}
+
+    def facts_changed() -> None:
+        app.bus.publish("facts", {})
+        publish(None)   # what waits to go up on each site follows the answers
+
+    def facts_call(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except KeyError as e:
+            raise HttpError(404, t("Unknown field: {name}", name=str(e).strip("'\"")))
+        except ValueError as e:
+            raise HttpError(400, str(e))
+
+    @app.route("GET", "/api/facts")
+    def facts_get(req: Request):
+        return facts_view()
+
+    @app.route("POST", "/api/facts")
+    def facts_add(req: Request):
+        """A field of the user's own (a question no site asked yet)."""
+        b = body(req)
+        name = str(b.get("name") or "").strip()
+        if not name:
+            raise HttpError(400, t("A field needs a name"))
+        if facts.find(name) is not None or facts.derived(name) or facts.is_relatives(name):
+            raise HttpError(409, t("“{name}” is already a field", name=name))
+        f = facts_call(lambda: facts.absorb(name, kind=str(b.get("kind") or "text"), options=b.get("options") or None,
+                                            sensitive=bool(b.get("sensitive"))))
+        facts_changed()
+        return {**facts_view(), "id": (f or {}).get("id")}
+
+    @app.route("PUT", "/api/facts/{fid}")
+    def facts_set(req: Request):
+        b = body(req)
+        facts_call(lambda: facts.set(req.params["fid"], value=b.get("value"), name=b.get("name"), alias=b.get("alias"),
+                                     kind=b.get("kind"), options=b.get("options"), sensitive=b.get("sensitive")))
+        if b.get("value") is None:   # typing comes from this window: no echo while the user types
+            app.bus.publish("facts", {})
+        publish(None)
+        return facts_view()
+
+    @app.route("DELETE", "/api/facts/{fid}")
+    def facts_remove(req: Request):
+        facts_call(lambda: facts.remove(req.params["fid"]))
+        facts_changed()
+        return facts_view()
+
+    @app.route("PUT", "/api/facts-relatives")
+    def facts_relatives(req: Request):
+        b = body(req)
+        if b.get("entries") is not None and not isinstance(b["entries"], list):
+            raise HttpError(400, "entries must be a list")
+        facts.set_relatives(checked=b.get("checked"), entries=b.get("entries"))
+        facts_changed()
+        return facts_view()
+
+    # what the AI reads and saves (`browser.py facts` / `fact`)
+    @app.route("POST", "/api/browser/facts")
+    def facts_for_ai(req: Request):
+        site = fill.site(str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""))
+        rel = None
+        if site is not None and site.kind == "company":
+            r = facts.relatives_at(site.company, fill._company_name(site))
+            rel = ("the user said: no relatives at this company" if r == [] else
+                   "unknown: the user hasn't said whether they have relatives here; ask them" if r is None else
+                   "the user has relatives here: " + "; ".join(f"{e['relation']} {e['name']} {e['position']}".strip() for e in r))
+        lines = ["The user's applicant details (个人信息), one answer per field for every site. A site's label matches "
+                 "a field by its name or one of its aliases. \"\" = not answered yet."]
+        for f in facts.for_ai():
+            extra = f"  aliases: {', '.join(f['aliases'])}" if f["aliases"] else ""
+            opts = f"  options: {' | '.join(f['options'])}" if f.get("options") else ""
+            lines.append(f"- {f['name']} ({f['kind']}{', sensitive' if f.get('sensitive') else ''}) = {json.dumps(f['value'], ensure_ascii=False)}{extra}{opts}")
+        lines.append("- name, phone, e-mail: from the resume's profile (never kept here)")
+        if rel is not None:
+            lines.append(f"- relatives at {site.name} (亲属回避): {rel}")
+        return {"text": "\n".join(lines)}
+
+    @app.route("POST", "/api/browser/fact")
+    def fact_for_ai(req: Request):
+        """`browser.py fact "<label>" [--value v] [--alias of] [--options a|b] [--sensitive]`: take in a field a site
+        asks (under its own label), save the answer the user gave, or say that a label is another wording of a field."""
+        b = body(req)
+        label = str(b.get("label") or "").strip()
+        if not label:
+            raise HttpError(400, "give the field's label")
+        if facts.derived(label):
+            return {"text": f"“{label}” is the resume profile's own (name, phone or e-mail): fill it from there, nothing kept."}
+        if facts.is_relatives(label):
+            return {"text": "relatives at a company come from the user's own list in the window (个人信息 → 亲属回避): ask the "
+                            "user, and tell them they can list such companies there once for every site."}
+        alias_of = str(b.get("alias_of") or "").strip()
+        if alias_of:
+            f = facts.find(alias_of)
+            if f is None:
+                raise HttpError(404, f"no field “{alias_of}”: see `facts`")
+            facts_call(lambda: facts.set(f["id"], alias=label))
+            facts_changed()
+            return {"text": f"saved: “{label}” is another wording of {f['name']} from now on."}
+        opts = [o.strip() for o in str(b.get("options") or "").split("|") if o.strip()]
+        f = facts.absorb(label, str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""),
+                         options=opts or None, sensitive=True if b.get("sensitive") else None)
+        if f is None:
+            raise HttpError(400, f"“{label}” isn't a field to keep")
+        if b.get("value") is not None:
+            if f["sensitive"]:
+                facts_changed()
+                return {"text": f"“{f['name']}” is sensitive: the user enters it in the window (个人信息), never through you. "
+                                "It is taken in; ask them to fill it there."}
+            facts_call(lambda: facts.set(f["id"], value=str(b["value"])))
+        facts_changed()
+        g = next(x for x in facts.for_ai() if x["name"] == f["name"])
+        return {"text": f"saved: {g['name']} = {json.dumps(g['value'], ensure_ascii=False)}"
+                        + ("" if g["value"] else " (not answered yet: the window shows it to the user under 个人信息)")}
+
     # ---- push the ticked changes: by recorded recipes (no AI), else the AI records them as it goes ----------
     pushing: dict[str, bool] = {}
 
@@ -444,8 +566,14 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     def ai_chat(site: Site, b: dict, items: list[dict], redo: list[str], on_done: Callable[[bool], None]) -> dict:
         st = fill.load(site.id)
+        attachment = ""
+        if any(i["section"] == "attachment" for i in items):
+            try:
+                attachment = str(fill.make_attachment(site))
+            except Exception as e:   # noqa: BLE001 — the rest still goes up; this one says why it didn't
+                fill.report(site, "attachment", "failed", t("The resume PDF couldn't be made: {error}", error=e))
         chat = start_chat(b, site, t("Update {site}", site=site.name), prompts.apply_message(site, len(items)),
-                          prompts.apply_context(site, str(studio.store.path), items, profile_url(st), st, redo),
+                          prompts.apply_context(site, str(studio.store.path), items, profile_url(st), st, redo, attachment),
                           on_done, action="autofill_apply")
         fill.save(site.id, apply_chat=chat["id"])
         publish(site.id)
@@ -611,7 +739,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                                 f"`wait-signed-in {site.id}`, and send the route again once the user has signed in."}
             return {"text": f"saved, but running it failed{' on ' + e.page if e.page else ''}: {e}\nFix the script and send the route again."}
         return {"text": "saved. Running it read this (compare it with the page; when it matches, run `sync`):\n"
-                        + json.dumps({"covers": scope, **reading}, ensure_ascii=False, indent=1)[:30000]
+                        + json.dumps(facts.redact({"covers": scope, **reading}), ensure_ascii=False, indent=1)[:30000]
                         + needs_check_text(site, reading.get("url") or r["pages"][0]["url"])}
 
     @app.route("POST", "/api/autofill/{site}/sync")
@@ -1144,6 +1272,18 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                 return browser.click(ref)
             if cmd == "hover":
                 return browser.hover(ref)
+            if cmd == "type" and b.get("fact"):
+                # an answer from the applicant details, typed by Resume Studio itself: a sensitive one never passes the AI
+                label = str(b["fact"])
+                site = fill.site(str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""))
+                if site is not None:
+                    value, _ = fill.form_answer(site, label)
+                else:
+                    value = str((facts.find(label) or {}).get("value") or "")
+                if not value:
+                    raise HttpError(409, f"no answer is saved for “{label}”: ask the user (or, for a sensitive one, have "
+                                         "them fill it in the window under 个人信息), then type it again")
+                return browser.type(ref, value, clear=not b.get("append"), stay=bool(b.get("stay")))
             if cmd == "type":
                 return browser.type(ref, str(b.get("text") or ""), clear=not b.get("append"), stay=bool(b.get("stay")))
             if cmd == "select":
@@ -1223,6 +1363,6 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                 say = "; ".join(f"{round(v)} s for {k}" for k, v in waited.items())
                 lead = f"this command first waited {say}: that was the browser being busy, not this page being slow."
                 r["note"] = f"{r['note']} {lead}" if r.get("note") else lead
-            return r
+            return facts.redact(r)   # a sensitive answer the page shows is never said to the AI
 
     return fill

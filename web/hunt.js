@@ -18,7 +18,7 @@ const H = {
   notes: {},             // a timeline note typed but not added yet, per application: {text, on}; repaints keep it
 };
 
-const HUNT_TABS = { apps: "Progress", picked: "Matching roles", companies: "Companies", platforms: "Job sites" };
+const HUNT_TABS = { apps: "Progress", picked: "Matching roles", companies: "Companies", platforms: "Job sites", details: "Applicant details" };
 const HSTATES = { saved: "Want to apply", applied: "Applied", assessment: "Tests", interview: "Interviewing", offer: "Offer",
   hired: "Hired", rejected: "Not successful", withdrawn: "Withdrawn", closed: "Posting closed" };
 const HCHANNELS = { site: "Its own site", platform: "A platform", referral: "Referral", other: "Other" };
@@ -190,6 +190,8 @@ async function checkLogo({ token, url }) {
 }
 
 function listenHunt(es) {
+  es.addEventListener("facts", () => loadFacts());
+  loadFacts();
   es.addEventListener("logo-check", (m) => checkLogo(JSON.parse(m.data)));
   // how far a scan has got: only its block is repainted, nothing reloaded
   es.addEventListener("scan-progress", (m) => {
@@ -282,7 +284,7 @@ function paintFill() {
 function huntBar() {
   const d = H.data;
   const n = { apps: d ? d.applications.length : null, picked: d && anyTracks() ? d.companies.reduce((k, c) => k + ((c.postings || {}).matching || 0), 0) : null,
-    companies: d ? d.companies.length : null, platforms: F.sites ? F.sites.length : null };
+    companies: d ? d.companies.length : null, platforms: F.sites ? F.sites.length : null, details: factsWaiting() || null };
   return h("div", { class: "hunt-bar" + (H.page ? " is-page" : "") },
     h("div", { class: "hunt-tabs", role: "tablist", "aria-label": t("Applying") }, Object.entries(HUNT_TABS).map(([id, label]) =>
       h("button", { type: "button", role: "tab", class: "hunt-tab" + (H.tab === id ? " on" : ""), "data-tab": id, "aria-selected": String(H.tab === id),
@@ -302,7 +304,7 @@ let HUNT_EPOCH = 0, HUNT_GOING = false;
 function huntGo(paint) { HUNT_GOING = true; try { paint(); } finally { HUNT_GOING = false; } }
 // the platforms come in on their own, often with nothing new in them: only their own table goes by them
 // the interviews too: the progress table shows each application's preparation (web/interview.js ivPrepCell)
-const huntStamp = () => [H.data, H.q, DBV.tables, I18N.lang, HUNT_EPOCH, dbvLastPane, H.tab === "platforms" ? F.sites : null, IV.data];
+const huntStamp = () => [H.data, H.q, DBV.tables, I18N.lang, HUNT_EPOCH, dbvLastPane, H.tab === "platforms" ? F.sites : null, IV.data, FX.data];
 const sameStamp = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 function paintHuntNow(el) {
@@ -337,7 +339,8 @@ function paintHuntNow(el) {
   else if (H.page && H.page.kind === "company") body = H.view && H.view.company ? companyPage(H.view) : h("div", { class: "muted" }, t("Loading…"));
   else if (H.page && H.page.kind === "app") body = H.view && H.view.application ? appPage(H.view) : h("div", { class: "muted" }, t("Loading…"));
   else if (H.page && H.page.kind === "directory") body = directoryPage();
-  else body = H.tab === "companies" ? companiesTable() : H.tab === "platforms" ? platformsTable() : H.tab === "picked" ? pickedPage() : appsTable();
+  else body = H.tab === "companies" ? companiesTable() : H.tab === "platforms" ? platformsTable() : H.tab === "picked" ? pickedPage()
+    : H.tab === "details" ? detailsPage() : appsTable();
   const sc = h("div", { class: "hunt-scroll", "data-page": key }, h("div", { class: "hunt-wrap" + (H.page ? " is-page" : "") }, body));
   if (key.startsWith("table:") && H.data) sc._stamp = huntStamp();
   reopenFolds(sc, opened);
@@ -3185,4 +3188,142 @@ async function applyTracker() {
   if (H.data && v === H.data.tracker) return;
   const r = await api("PUT", "/api/hunt/settings", { tracker: v });
   if (H.data) H.data.tracker = r.tracker;
+}
+
+
+// ================================================================ applicant details (网申资料)
+// What careers sites ask that a resume doesn't carry (政治面貌, 证件号码, 紧急联系人…): one answer per field for every
+// site (autofill/facts.py). The fields most sites ask are there from the start; a field a site asked that nothing knew
+// is taken in by itself, under the site's own wording, for the user to answer once.
+const FX = { data: null, adding: false, newRel: false };
+
+async function loadFacts() {
+  try { FX.data = await api("GET", "/api/facts"); }
+  catch (e) { return; }
+  if (W.ws === "fill" && !H.page) paintHunt();
+}
+
+// fields a site asked that have no answer yet: what the tab's count says waits for the user
+function factsWaiting() {
+  return FX.data ? FX.data.fields.filter((f) => !f.value && f.seen_on.length).length : 0;
+}
+
+async function setFact(id, body, { repaint = true } = {}) {
+  try {
+    const d = await api("PUT", "/api/facts/" + encodeURIComponent(id), body);
+    FX.data = d;
+    if (repaint) paintHunt();
+    else { const bar = $(".hunt-bar"); if (bar) bar.replaceWith(huntBar()); }
+  } catch (e) { toast(e.message, { warn: true }); paintHunt(); }
+}
+
+async function factsCall(method, url, body) {
+  try { FX.data = await api(method, url, body); paintHunt(); return FX.data; }
+  catch (e) { toast(e.message, { warn: true }); return null; }
+}
+
+function factControl(f) {
+  const id = "fact-" + f.id;
+  if (f.kind === "choice") {
+    const sel = uiSelect({ id, label: f.name, value: f.value || "", menuWidth: 260, search: f.options.length > 8,
+      searchPlaceholder: t("Search"), create: !f.preset,
+      placeholder: t("Not answered"),
+      options: [{ value: "", label: t("Not answered") }, ...f.options.map((o) => ({ value: o, label: o }))],
+      onChange: (v) => setFact(f.id, { value: v }) });
+    return sel.el;
+  }
+  return h("input", { id, type: "text", value: f.value || "", spellcheck: "false", autocomplete: "off",
+    placeholder: f.kind === "date" ? "YYYY-MM-DD" : t("Not answered"),
+    onchange: (e) => { const v = e.target.value.trim(); if (v !== f.value) setFact(f.id, { value: v }, { repaint: false }).then(() => { f.value = v; }); } });
+}
+
+function factField(f, names) {
+  const asked = f.seen_on.map((s) => names[s] || s);
+  const hint = f.sensitive ? t("Not shown to the AI") : asked.length ? t("Asked by {sites}", { sites: asked.join(listSep()) }) : "";
+  return h("div", { class: "field fx-field" + (f.value ? "" : " fx-empty"), "data-fact": f.id },
+    h("label", { for: "fact-" + f.id, title: f.sensitive ? t("Typed into sites by Resume Studio itself; never shown to the AI") : null }, f.sensitive && icon("shield"), h("span", { class: "fx-name" }, f.preset ? t(f.name) : f.name),
+      hint && h("span", { class: "hint" }, hint),
+      !f.preset && h("button", { type: "button", class: "btn icon sm ghost fx-remove", "aria-label": t("Remove the field “{name}”", { name: f.name }),
+        onclick: () => factsCall("DELETE", "/api/facts/" + encodeURIComponent(f.id)) }, icon("x"))),
+    factControl(f));
+}
+
+const listSep = () => (/^(zh|ja)/.test(document.documentElement.lang || "") ? "、" : ", ");
+
+function addFactRow() {
+  if (!FX.adding) {
+    return h("button", { type: "button", class: "btn sm ghost fx-add", onclick: () => { FX.adding = true; paintHunt(); requestAnimationFrame(() => { const i = $("#fx-new"); if (i) i.focus(); }); } },
+      icon("plus"), t("Add a field"));
+  }
+  const input = h("input", { id: "fx-new", type: "text", placeholder: t("e.g. English level"), autocomplete: "off",
+    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } else if (e.key === "Escape") { FX.adding = false; paintHunt(); } } });
+  async function add() {
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    if (await factsCall("POST", "/api/facts", { name })) FX.adding = false;
+    paintHunt();
+  }
+  return h("div", { class: "fx-new-row" }, input,
+    h("button", { type: "button", class: "btn sm primary", onclick: add }, t("Add")),
+    h("button", { type: "button", class: "btn sm ghost", onclick: () => { FX.adding = false; paintHunt(); } }, t("Cancel")));
+}
+
+function relativesCard() {
+  const r = FX.data.relatives;
+  const companies = FX.data.companies;
+  const save = (list, extra = {}) => factsCall("PUT", "/api/facts-relatives", { entries: list.filter((x) => x.company || x.company_name), ...extra });
+  const entries = r.entries.map((e) => ({ ...e }));
+  // a row being added: on screen until its company is picked (the list keeps only rows with a company)
+  if (FX.newRel) entries.push({ company: "", company_name: "", relation: "", name: "", position: "" });
+  const rows = entries.map((e, n) => {
+    const pick = uiSelect({ id: "rel-co-" + n, label: t("Company"), value: e.company || e.company_name || "", menuWidth: 300, search: true,
+      searchPlaceholder: t("Search"), create: true, placeholder: t("Choose a company"),
+      options: companies.map((c) => ({ value: c.id, label: c.name })),
+      onChange: (v) => {
+        const c = companies.find((x) => x.id === v);
+        entries[n] = { ...e, company: c ? c.id : "", company_name: c ? c.name : v };
+        FX.newRel = false;
+        save(entries);
+      } });
+    const text = (key, label, ph) => h("div", { class: "field" }, h("label", null, label),
+      h("input", { type: "text", value: e[key] || "", placeholder: ph, autocomplete: "off",
+        onchange: (ev) => { entries[n] = { ...entries[n], [key]: ev.target.value.trim() }; save(entries); } }));
+    return h("div", { class: "fx-rel" },
+      h("div", { class: "field" }, h("label", null, t("Company")), pick.el),
+      text("relation", t("Relation"), t("e.g. Father")), text("name", t("Relative's name"), ""), text("position", t("Position"), ""),
+      h("button", { type: "button", class: "btn icon sm ghost fx-remove", "aria-label": t("Remove this company"),
+        onclick: () => { if (!e.company && !e.company_name) { FX.newRel = false; paintHunt(); } else save(entries.filter((_, i) => i !== n)); } }, icon("x")));
+  });
+  const done = h("button", { type: "button", class: "check-row fx-complete", role: "checkbox", "aria-checked": String(r.checked),
+    onclick: () => save(entries, { checked: !r.checked }) },
+    h("span", { class: "check" + (r.checked ? " on" : "") }),
+    h("span", null, t("This list is complete"),
+      h("span", { class: "hint muted" }, t("Every company not listed is answered “No”. Until then, a site that asks is left for you to answer."))));
+  return card(t("Relatives at companies"), t("for questions such as “Do you have relatives working at this company?”"), [
+    rows.length ? h("div", { class: "fx-rels" }, rows) : h("p", { class: "muted card-p" }, t("No companies listed.")),
+    h("div", { class: "fx-acts" },
+      !FX.newRel && h("button", { type: "button", class: "btn sm ghost", onclick: () => { FX.newRel = true; paintHunt(); } }, icon("plus"), t("Add a company"))),
+    done,
+  ], { cls: "fx-card" });
+}
+
+function detailsPage() {
+  if (!FX.data) { loadFacts(); return h("div", { class: "muted" }, t("Loading…")); }
+  const names = FX.data.sites;
+  const preset = FX.data.fields.filter((f) => f.preset);
+  const taken = FX.data.fields.filter((f) => !f.preset);
+  const waiting = factsWaiting();
+  return [
+    h("div", { class: "hunt-head" }, h("h1", null, t("Applicant details")),
+      h("p", null, t("What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added below by itself, for you to answer once."))),
+    waiting > 0 && h("div", { class: "fill-banner warn" }, icon("alert"), h("span", { class: "nb-text" },
+      t("{n} field asked by a careers site has no answer yet.", { n: waiting }, "{n} fields asked by careers sites have no answer yet."))),
+    card(t("Common fields"), t("asked by most careers sites"), [h("div", { class: "grid2 fx-grid" }, preset.map((f) => factField(f, names)))], { cls: "fx-card" }),
+    card(t("Fields from careers sites"), t("added when a site asked them"), [
+      taken.length ? h("div", { class: "grid2 fx-grid" }, taken.map((f) => factField(f, names)))
+        : h("p", { class: "muted card-p" }, t("None yet. A field a careers site asks that is not in the common fields is added here.")),
+      h("div", { class: "fx-acts" }, addFactRow()),
+    ], { cls: "fx-card", count: taken.length || null }),
+    relativesCard(),
+  ];
 }

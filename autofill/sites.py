@@ -116,7 +116,8 @@ PRESETS: dict[str, Site] = {
   (avatar or 个人中心 → 我的简历 / 在线简历). Find it from the home page and remember its address
   for the rest of the chat.
 - "about" is 个人优势. 工作经历 (experience) and 实习经历 may be one list; 项目经历 is projects;
-  教育经历 is education. 求职期望, 资格证书 and the attachment resume (附件简历) are not part of the plan.
+  教育经历 is education. 求职期望 and 资格证书 are not part of the plan; the attachment resume (附件简历) only when the
+  plan has an `attachment` change.
 - Each item has its own edit link (编辑) and a 完成 / 保存 button; adding is 添加. Some fields are
   pickers (公司 suggestions, 时间 pickers, 学历): click them and choose the option that matches.
 - The site shows a character counter under long text fields; keep within it.
@@ -150,8 +151,12 @@ COMPANY_GUIDE = """\
   我的简历, 简历管理 or 在线简历, or it is the sign-up form itself. Find it and remember its address for the chat.
 - Map the site's sections: 实习经历 / 工作经历 = experience, 项目经历 = projects, 教育经历 = education,
   获奖经历 / 荣誉奖励 = awards, 技能 / 专业技能 = skills, 自我评价 / 个人优势 = about.
-- Careers sites also ask for what the copy doesn't keep: 身份证号, 家庭住址, 政治面貌, 期望薪资, 照片,
-  紧急联系人 and the like. Leave those fields as they are and never read them into the copy: they are the user's.
+- Careers sites also ask for personal information a resume doesn't carry: 政治面貌, 民族, 证件号码, 家庭住址, 期望薪资,
+  紧急联系人, 是否有亲属在本公司 and the like. Resume Studio keeps one answer per field for every site, the user's
+  applicant details (`facts`): a read sends that part of the profile as `form` (each field by the site's own
+  label), a push fills it from the details, and a field nothing knew yet is taken in, for the user to answer once.
+- An attached resume file (附件简历 / 上传简历) is read as `attachment` (its file name); a push attaches the resume's
+  PDF when the plan has an `attachment` change.
 - Never press anything that submits, sends or withdraws an application (投递, 提交申请, 确认投递, 申请职位,
   撤回) or changes the order of preferences (志愿): the user does that on the site."""
 

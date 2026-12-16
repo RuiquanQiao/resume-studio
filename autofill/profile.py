@@ -145,6 +145,11 @@ CURRENT_SHAPE = """\
                 "description": "..."}}
   ],
   "skills": ["Python", "..."],                            // every skill listed on the site
+  "form": {"政治面貌": "群众", "籍贯": ""},                // the personal-information part (个人信息 / 基本信息 / 其他信息):
+                                                          // every field by the site's own label, its value now ("" empty);
+                                                          // never the fields inside experience / education / project items
+  "attachment": "简历.pdf",                               // the resume file attached on the site ("" none); only for a site
+                                                          // with an attachment slot (附件简历 / 上传简历)
   "drafts": {"about": "..."},                             // your proposed text for fields the resume has none for
   "notes": "anything the user should know (a section you couldn't read, a field the site lacks), in the user's language"
 }"""
@@ -157,6 +162,17 @@ def validate_current(data: Any, site: Site) -> tuple[dict, list[str]]:
         return {}, ["the profile must be a JSON object"]
     out: dict[str, Any] = {"url": str(data.get("url") or ""), "basics": {}, "items": [], "skills": [], "drafts": {},
                            "notes": str(data.get("notes") or "")}
+    if data.get("form") is not None:
+        form = data["form"]
+        if not isinstance(form, dict) or not all(isinstance(v, (str, int, float)) or v is None for v in form.values()):
+            errs.append("`form` must map each personal-information field's label to its value as text")
+        else:
+            out["form"] = {str(k).strip(): str(v if v is not None else "").strip() for k, v in form.items() if str(k).strip()}
+    if data.get("attachment") is not None:
+        if not isinstance(data["attachment"], str):
+            errs.append("`attachment` must be the attached file's name as text (\"\" for none)")
+        else:
+            out["attachment"] = data["attachment"].strip()
     for name, slot in (("basics", "basics"), ("drafts", "drafts")):
         val = data.get(name) or {}
         if not isinstance(val, dict):

@@ -4839,3 +4839,74 @@ def test_the_directory_counts_hides_and_is_told_which_company_a_close_name_is(pa
     first.locator(".dir-added").wait_for()
     names = [x["name"] for x in server.req("GET", "/api/hunt")[1]["companies"]]
     assert "Westpac" in names and "Westpac Institutional" in names
+
+
+def test_applicant_details_are_answered_once_for_every_site(page_all, server):
+    """网申资料: the fields careers sites ask beyond the resume, answered once. A choice is picked from the list (never
+    typed), a field of the user's own is added, a company with relatives is listed; the push list shows the personal
+    part and the resume file in their own groups. Nothing runs past its card at a narrow, a usual or a wide window."""
+    pg = page_all
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=details]")
+    pg.wait_for_selector("[data-fact=political]")
+    choose(pg, "#fact-political", "共青团员")
+    wait_until(lambda: server.req("GET", "/api/facts")[1]["fields"][3]["value"] == "共青团员", msg="the answer saved")
+    pg.fill("#fact-salary", "15k-20k")
+    pg.press("#fact-salary", "Tab")
+    wait_until(lambda: next(f for f in server.req("GET", "/api/facts")[1]["fields"] if f["id"] == "salary")["value"] == "15k-20k", msg="typed answer saved")
+    pg.click(".fx-add")
+    pg.fill("#fx-new", "英语等级")
+    pg.press("#fx-new", "Enter")
+    pg.wait_for_selector(".fx-field:has-text('英语等级')")
+    pg.click("button:has-text('添加公司')")
+    pg.wait_for_selector("#rel-co-0")
+    pg.click("#rel-co-0")
+    pg.keyboard.type("某某集团")
+    pg.keyboard.press("Enter")
+    wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["entries"], msg="the company listed")
+    pg.click(".fx-complete")
+    wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["checked"], msg="the list marked complete")
+    for w in (760, 1440, 2000):
+        pg.set_viewport_size({"width": w, "height": 1900})
+        over = pg.evaluate("""() => [...document.querySelectorAll('.hunt-wrap *')].filter((e) => {
+            const r = e.getBoundingClientRect(), c = e.closest('.card') || e.closest('.hunt-wrap');
+            return r.width && (r.right > c.getBoundingClientRect().right + 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible');
+          }).map((e) => e.className || e.tagName)""")
+        assert not over, (w, over)
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        for scheme in ("light", "dark"):
+            pg.emulate_media(color_scheme=scheme)
+            pg.wait_for_timeout(300)   # the fields' colour eases over .12s
+            pg.screenshot(path=str(ART / f"facts-{w}-{scheme}.png"), full_page=True)
+    pg.emulate_media(color_scheme="light")
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    # a site's personal part and attachment slot, read: the answered fields and the file wait to go up
+    now = {"url": "https://www.linkedin.com/in/alex/", "basics": {"headline": "", "about": ""}, "items": [], "skills": [],
+           "form": {"政治面貌": "", "期望月薪": "10k"}, "attachment": ""}
+    assert server.req("POST", "/api/autofill/linkedin/current", now)[0] == 200
+    pg.click(".hunt-tab[data-tab=platforms]")
+    pg.click("text=LinkedIn")
+    pg.click("#fill-tab-push")
+    pg.wait_for_selector(".fi[data-id='form.政治面貌']")
+    titles = pg.locator(".fill-plan .fg-title").all_inner_texts()
+    assert "个人信息" in titles and "附件简历" in titles, titles
+    assert pg.locator(".fi[data-id='form.政治面貌'] button:has-text('撤销')").count() == 0
+    pg.screenshot(path=str(ART / "facts-push.png"))
+
+
+def test_applicant_details_rows_are_level(page_all, server):
+    """The lists and the text boxes of 网申资料 are one height, so every label in a row sits on one line (the lists
+    were shorter: 性别 sat below 出生日期, 2026-12-17)."""
+    pg = page_all
+    pg.set_viewport_size({"width": 2000, "height": 1200})
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=details]")
+    pg.wait_for_selector("[data-fact=political]")
+    tops = pg.evaluate("""() => {
+        const a = document.querySelector('[data-fact=gender] > label').getBoundingClientRect().top;
+        const b = document.querySelector('[data-fact=birth_date] > label').getBoundingClientRect().top;
+        const s = document.querySelector('#fact-gender').getBoundingClientRect().height;
+        const i = document.querySelector('#fact-birth_date').getBoundingClientRect().height;
+        return [a, b, s, i]; }""")
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    assert abs(tops[0] - tops[1]) < 1 and abs(tops[2] - tops[3]) < 1, tops

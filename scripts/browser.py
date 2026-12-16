@@ -6,6 +6,11 @@
     python scripts/browser.py click 12
     python scripts/browser.py type 13 --text "AI Agent Engineer"
     python scripts/browser.py type 14 --stdin <<'EOF'  # long or multi-line text
+    python scripts/browser.py type 16 --fact "政治面貌"   # the user's saved answer (个人信息), typed by Resume Studio
+    python scripts/browser.py upload 17 "E:/.../exports/attachments/co-x/张三_简历.pdf"   # a file field
+    python scripts/browser.py facts                      # the user's applicant details (个人信息)
+    python scripts/browser.py fact "婚恋情况" --alias-of "婚姻状况"   # a site's label that is another wording
+    python scripts/browser.py fact "班级排名（本科）" [--value "前 10%"] [--options "前5%|前10%"]   # take a field in
     python scripts/browser.py select 15 "March"
     python scripts/browser.py press Enter
     python scripts/browser.py screenshot               # prints the PNG's path (open it with Read)
@@ -129,6 +134,7 @@ def main() -> int:
     p = sub.add_parser("hover", help="put the mouse over an element (menus and buttons that show on hover)"); p.add_argument("ref")
     p = sub.add_parser("type"); p.add_argument("ref"); p.add_argument("--text"); p.add_argument("--stdin", action="store_true")
     p.add_argument("--file"); p.add_argument("--append", action="store_true", help="keep what the field holds and add to it")
+    p.add_argument("--fact", help="type the user's saved answer to this applicant-details field (个人信息) instead of text")
     p.add_argument("--stay", action="store_true",
                    help="keep the focus in the field (to pick from its suggestions next); by default typing leaves the "
                         "field, as a person does, since many sites save a field's text only once it is left")
@@ -159,6 +165,10 @@ def main() -> int:
     p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
     p = sub.add_parser("sign-in-recipe", help="record the clicks that sign in with the password the browser saved; run at once")
     p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
+    sub.add_parser("facts", help="the user's applicant details (个人信息): every field and its saved answer")
+    p = sub.add_parser("fact", help="take in a field a site asks, save the user's answer, or note another wording")
+    p.add_argument("label"); p.add_argument("--value"); p.add_argument("--alias-of", dest="alias_of")
+    p.add_argument("--options", help="the site's choices, separated by |"); p.add_argument("--sensitive", action="store_true")
     p = sub.add_parser("recipe", help="save a write recipe for one kind of change (experience.update, basics.about…)")
     p.add_argument("site"); p.add_argument("key"); p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
     p = sub.add_parser("push", help="make one approved change by its recipe, read it back and report it")
@@ -188,6 +198,13 @@ def main() -> int:
         return 0
     if c == "push":
         show(call(url, "POST", f"/api/autofill/{args.site}/push", {"id": args.id, "dry": args.dry}))
+        return 0
+    if c == "facts":
+        show(call(url, "POST", "/api/browser/facts", {}))
+        return 0
+    if c == "fact":
+        show(call(url, "POST", "/api/browser/fact", {"label": args.label, "value": args.value, "alias_of": args.alias_of,
+                                                    "options": args.options, "sensitive": args.sensitive}))
         return 0
     if c == "extract":
         r = call(url, "POST", "/api/browser/do", {"cmd": "extract", "script": read_text(args)})
@@ -232,7 +249,7 @@ def main() -> int:
     elif c in ("click", "hover", "select", "type", "upload", "scroll"):
         payload["ref"] = args.ref
     if c == "type":
-        payload.update(text=read_text(args), append=args.append, stay=args.stay)
+        payload.update(text="" if args.fact else read_text(args), fact=args.fact, append=args.append, stay=args.stay)
     elif c == "select":
         payload["option"] = args.option
     elif c == "press":

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -14,9 +15,10 @@ from typing import Any, Callable
 from resume import model
 from resume.service import Studio
 
-from . import profile, recipe, route, sites, sync
+from . import facts as facts_mod, profile, recipe, route, sites, sync
 from .sites import Site
 from core.atomic import replace as atomic_replace
+from core.store import fingerprint
 
 APPLY_STATES = ("doing", "done", "failed", "skipped")
 SITE_FIELDS = ("name", "home", "lang", "notes")   # what the user can change on any site in the list
@@ -27,6 +29,7 @@ class Autofill:
         self.studio = studio
         self.root = studio.store.state_dir / "autofill"
         self.lock = threading.RLock()
+        self.facts = facts_mod.Facts(self.root)   # the user's applicant details (个人信息), shared by every site
         # the tracker's companies (jobhunt), id -> company: a company's 网申 profile takes its name, address, system
         # and subset from there. Set by the app once the tracker exists; none until then.
         self.companies: Callable[[], dict[str, dict]] = lambda: {}
@@ -311,14 +314,98 @@ class Autofill:
         base, local = self.copies(site.id, st)
         ticks = st.get("ticks") or {}
         applied = st.get("applied") or {}
-        out = sync.pending(base, local)
+        out = sync.pending(base, local) + self._form_pending(site, st, base) + self._attachment_pending(site, st, base)
         for it in out:
-            it["checked"] = bool(ticks.get(it["id"], True))
+            it["checked"] = bool(ticks.get(it["id"], it.pop("tick", True)))
             self._limits(site, it)
             if it["id"] in applied:
                 it["applied"] = applied[it["id"]]
             it["via"] = recipe.via(site, st, it)   # by a recorded recipe (no AI), or by the AI
         return out
+
+    # ---- the personal-information part: what the user's applicant details say it should hold ----------------
+    def _company_name(self, site: Site) -> str:
+        return str((self._companies().get(site.company) or {}).get("name") or site.name) if site.kind == "company" else site.name
+
+    def form_answer(self, site: Site, label: str, st: dict | None = None) -> tuple[str, dict | None]:
+        doc, _ = self.studio.store.load()
+        _, lang = self.target(site, st)
+        return self.facts.answer(label, company_id=site.company, company_name=self._company_name(site), lang=lang,
+                                 profile=doc.get("profile") or {})
+
+    def _form_pending(self, site: Site, st: dict, base: dict | None) -> list[dict]:
+        """A change per field of the site's personal part whose answer the user gave and the site doesn't hold (only
+        for what a read saw: the site's own labels). A value pushed once and shown by the site in its own wording
+        (中共党员 → 中国共产党党员) is the same answer, not a change again."""
+        form = (base or {}).get("form")
+        if not isinstance(form, dict):
+            return []
+        pushed = st.get("form_pushed") or {}
+        out = []
+        for label, now in form.items():
+            want, f = self.form_answer(site, label, st)
+            if not want or self.facts.same(want, now):
+                continue
+            p = pushed.get(label) or {}
+            if p.get("site") is not None and self.facts.same(p.get("want", ""), want) and self.facts.same(p["site"], now):
+                continue
+            secret = bool(f and f.get("sensitive"))
+            hide = lambda s: ("•" * min(len(s), 8)) if secret and s else s   # noqa: E731
+            out.append({"id": f"form.{label}", "op": "update" if now else "add", "section": "form", "item": label,
+                        "label": label, "fact": (f or {}).get("id"), "sensitive": secret,
+                        "fields": [{"name": label, "from": hide(now), "to": hide(want)}]})
+        return out
+
+    # ---- the attached resume file: the PDF of the subset this site gets, in its language ------------------
+    FILE_WORD = {"zh": "简历", "ja": "履歴書", "ko": "이력서", "de": "Lebenslauf", "fr": "CV", "es": "CV"}
+
+    def attachment_want(self, site: Site, st: dict | None = None) -> dict:
+        """What the site's attachment should be: {"subset", "lang", "key" (the PDF's content: changes when the resume
+        does), "name" (姓名_简历.pdf)}."""
+        doc, _ = self.studio.store.load()
+        subset, lang = self.target(site, st)
+        v = dict(subset)
+        v["lang"] = lang
+        key = fingerprint(model.build_view(doc, v))
+        who = model.tr((doc.get("profile") or {}).get("name"), lang).strip() or "resume"
+        word = self.FILE_WORD.get(lang.split("-")[0], "Resume")
+        name = re.sub(r'[\\/:*?"<>|]+', "", f"{who}_{word}.pdf".replace(" ", "_"))
+        return {"subset": str(subset.get("id")), "lang": lang, "key": key, "name": name}
+
+    def make_attachment(self, site: Site) -> Path:
+        """The PDF to attach on this site, laid out now, in the data folder's exports (`attachments/<site>/`): the
+        browser uploads only files from the data folder, and the user finds what went up there."""
+        want = self.attachment_want(site)
+        res = self.studio.render(want["subset"], want["lang"], images=False)
+        if not res.get("ok") or not res.get("pdf"):
+            raise RuntimeError(f"the resume didn't lay out as a PDF: {'; '.join(map(str, res.get('errors') or [])) or 'no PDF'}")
+        doc, _ = self.studio.store.load()
+        out = self.studio.data_dir / str((doc.get("settings") or {}).get("export_dir") or "exports") / "attachments" / site.id
+        out.mkdir(parents=True, exist_ok=True)
+        for old in out.glob("*.pdf"):   # one file a site: never an older one to pick by mistake
+            if old.name != want["name"]:
+                old.unlink(missing_ok=True)
+        path = out / want["name"]
+        shutil.copyfile(res["pdf"], path)
+        return path
+
+    def _attachment_pending(self, site: Site, st: dict, base: dict | None) -> list[dict]:
+        """The resume file goes up when the site has an attachment slot (its read says what is attached) and holds none,
+        or the resume changed since Resume Studio attached it. A file the user attached themselves is offered to be
+        replaced, unticked."""
+        if not isinstance((base or {}).get("attachment"), str):
+            return []
+        now = base["attachment"]
+        try:
+            want = self.attachment_want(site, st)
+        except Exception:   # noqa: BLE001 — a resume that can't be laid out: nothing to attach yet
+            return []
+        sent = st.get("attachment_sent") or {}
+        if now and sent.get("key") == want["key"]:
+            return []
+        return [{"id": "attachment", "op": "update" if now else "add", "section": "attachment", "item": "attachment",
+                 "label": want["name"], "tick": not now or bool(sent),
+                 "fields": [{"name": "attachment", "from": now, "to": want["name"]}]}]
 
     def reference(self, site: Site, local: dict | None, st: dict) -> dict:
         """What the chosen resume subset says, next to the local copy: per item the fields the resume
@@ -390,10 +477,17 @@ class Autofill:
     # ---- a fresh read of the site comes in (by the route, or from Claude) ---------------
     def take_reading(self, site: Site, reading: dict, scope: list[str] | None, mode: str) -> dict:
         reading = {**reading, "items": [{**i, "fields": _dates(i.get("fields") or {})} for i in reading.get("items") or []]}
+        for label in (reading.get("form") or {}):   # a field nothing here knew: taken in, for the user to answer once
+            self.facts.absorb(label, site.id)
         with self.lock:
             st = self.load(site.id)
             base, local = self.copies(site.id, st)
             m = sync.merge(base, local, reading, scope)
+            # a value pushed: what the site now shows for it is its own wording of the same answer
+            pushed = dict(st.get("form_pushed") or {})
+            for label, p in pushed.items():
+                if p.get("site") is None and label in (reading.get("form") or {}):
+                    p["site"] = reading["form"][label]
             # an unsettled conflict stays while neither side moved on
             old = st.get("conflicts") or {}
             keep = {}
@@ -406,7 +500,7 @@ class Autofill:
             now = time.time()
             check = {"at": now, "mode": mode, "synced": m["synced"], "conflicts": len(m["conflicts"]), "notes": m["notes"]}
             self.save(site.id, base=m["base"], local=m["local"], conflicts=conflicts, notes=m["notes"], synced_at=now,
-                      last_check=check, signed_out=False, checking=None, route_broken=None,
+                      last_check=check, signed_out=False, checking=None, route_broken=None, form_pushed=pushed,
                       current={**reading, "url": reading.get("url", "")})
             return check
 
@@ -515,6 +609,9 @@ class Autofill:
                     raise KeyError(item)
                 local["items"] = [i for i in local["items"] if i["id"] != item]
                 conflicts = {k: v for k, v in conflicts.items() if not k.startswith(item + ".")}
+            elif kind == "revert" and str(op.get("change") or "").startswith(("form.", "attachment")):
+                raise ValueError("what the personal part and the attached file should say comes from the applicant details "
+                                 "and the resume: untick it, or change it there")
             elif kind == "revert":
                 local = sync.revert(base or sync.empty(), local, str(op.get("change") or ""))
                 pre = str(op.get("change") or "").removeprefix("item.")
@@ -541,14 +638,26 @@ class Autofill:
         with self.lock:
             st = self.load(site.id)
             base, local = self.copies(site.id, st)
-            pend = {p["id"]: p for p in sync.pending(base, local)}
+            pend = {p["id"]: p for p in self.pending(site, st)}
             applied = dict(st.get("applied") or {})
             if change_id not in pend and not (state == "done" and change_id in (st.get("applying") or [])):
                 raise KeyError(change_id)
             applied[change_id] = {"state": state, "note": note, "at": time.time(), **extra}
             fields: dict[str, Any] = {"applied": applied}
-            if state == "done" and change_id in pend:
-                fields["base"] = sync.pushed(base or sync.empty(), local or sync.empty(), pend[change_id])
+            change = pend.get(change_id)
+            if state == "done" and change is not None:
+                b = sync.clean(base or sync.empty())
+                if change["section"] == "form":
+                    want, _ = self.form_answer(site, change["item"], st)
+                    b.setdefault("form", {})[change["item"]] = want
+                    fields["form_pushed"] = {**(st.get("form_pushed") or {}), change["item"]: {"want": want, "site": None}}
+                elif change["section"] == "attachment":
+                    want = self.attachment_want(site, st)
+                    b["attachment"] = want["name"]
+                    fields["attachment_sent"] = {**want, "at": time.time()}
+                else:
+                    b = sync.pushed(b, local or sync.empty(), change)
+                fields["base"] = b
             return self.save(site.id, **fields)
 
     def choose(self, site: Site, *, subset_id: str | None = None, lang: str | None = None,

@@ -38,6 +38,17 @@ these sites). You work in it only through this command (Bash); every call prints
   custom pickers: click, then click the option) · `press Enter|Escape|Tab|ArrowDown|ctrl+a` · `scroll [<ref>]`
   · `hover <ref>` (menus that open on hover). Buttons a site shows only while the mouse is over their row
   appear in the snapshot marked `(shows on hover)`: `click` them as they are, it moves the mouse there first.
+  Typing leaves the field afterwards, as a person does (many sites keep a field's text only once it is left);
+  `type <ref> --text "..." --stay` keeps the focus, for a box whose suggestions you pick next.
+- `{b} upload <ref> "<file>"` puts a file in a file field (`file "..."` in the snapshot; the hidden one behind an
+  upload button is listed too, marked hidden). Only files in the data folder; the file to attach comes in your
+  instructions. Then check the page shows the file's name.
+- The user's applicant details (个人信息: 政治面貌, 民族, 证件号码, 紧急联系人…, one answer per field for every site):
+  `{b} facts` lists them. `type <ref> --fact "<field>"` types a saved answer (a sensitive one, like 证件号码, only
+  this way: you never see it, and pages show it to you as `[hidden: …]`). `{b} fact "<the site's label>"` takes in a
+  field nothing knew (`--options "a|b"` with the site's choices; `--value "..."` with the answer the user gave you),
+  and `fact "<label>" --alias-of "<field>"` notes that a label is another wording of a known field (婚恋情况 =
+  婚姻状况). Name, phone and e-mail come from the resume's profile.
 - `{b} screenshot` saves a PNG and prints its path: open it with Read when the lines aren't enough.
 - `{b} text` — the page's plain text (long lists, when snapshots are cut off).
 - A page that shows nothing (a snapshot with no lines, or a note saying so) is still loading or drawing itself,
@@ -128,7 +139,8 @@ def learn_context(site: Site, data_path: str, old_route: dict | None, broken: st
 
 Resume Studio keeps a local copy of the user's {site.name} profile. "Check for updates" reads the site
 by a recorded **route**: per page, a short read-only JavaScript function you write and test now, which
-Resume Studio then runs by itself every time, without you. {why} Change nothing on {site.name}.
+Resume Studio then runs by itself every time, without you. {why} Change nothing of the user's profile on
+{site.name}; the one exception is creating an empty online resume when the site has none yet (step 2).
 
 ## {site.name}
 {guide(site)}
@@ -139,14 +151,23 @@ Resume Studio then runs by itself every time, without you. {why} Change nothing 
    (run it again while it says "not signed in yet"), and you go on in the same reply. Don't end the reply to
    ask them to tell you. Note the real profile address it ends on.
 2. Find the pages that show every section the copy keeps: {", ".join(site.basics + site.sections)} (the full lists,
-   not the cards that show two or three items). Use `snapshot` and `text` to see what is there.
+   not the cards that show two or three items), the personal-information part (个人信息 / 基本信息 / 其他信息, read as
+   `form`) and the attachment slot (附件简历, read as `attachment`) when the site has them. Use `snapshot` and `text`.
+   - **No online resume yet** (a 新建简历 / 创建简历 / 创建在线简历 button, 已创建简历数 0, an empty 简历管理): create the
+     empty one, the way the user would before anything else: press that button, take the site's default name and
+     template, and stop there. That is the one change allowed while reading: fill in nothing, save no field, upload
+     nothing, apply to nothing. A route recorded on a page with no resume reads nothing and breaks the moment there
+     is one, so record it on the editor of the resume you created. Say in your reply that you created it.
 3. For each page write a script: `async (h) => ({{basics, items, skills}})`, returning only what that page
    shows, in this shape (dates as YYYY-MM or "present"; only these fields):
 ```
 {CURRENT_SHAPE}
 ```
    The fields each section has here: {json.dumps(site.public()["fields"], ensure_ascii=False)}. Items need only
-   `section` and `fields` (no `key`).
+   `section` and `fields` (no `key`). `form`: every field of the personal part by the label the page shows (without
+   the * of a required one), its value as shown ("" when empty; a picker's chosen text), including the ones empty
+   now: a field Resume Studio doesn't know yet is taken into the user's applicant details from this. Never a field
+   inside an experience / education / project / award item. `attachment`: the attached file's name, "" for none.
    `h` has: `h.text(el)` (an element's visible text), `h.all(sel, root)`, `h.one(sel, root)`,
    `h.section(heading)` (the part of the page under a heading: a string or a RegExp), `h.waitFor(sel)`,
    `h.scrollToEnd()` (lazy lists), `h.sleep(ms)`.
@@ -163,7 +184,7 @@ Resume Studio then runs by itself every time, without you. {why} Change nothing 
      it returns. Fix it until it matches what you see, every item and the whole text.
 4. Save the route: `{b} route {site.id} --stdin` with
    `{{"pages": [{{"url": "<the page's full address>", "reads": ["experience"], "script": "async (h) => ..."}}]}}`
-   (`reads`: what that page gives, from basics, {", ".join(site.sections)}). It is run once at once and prints
+   (`reads`: what that page gives, from basics, {", ".join(site.sections)}, form, attachment). It is run once at once and prints
    what it read: compare it with the pages; send it again until it is right. When the site has no sign-in
    check recorded yet, the answer says so: record one then, before `sync` (many sites, 国聘 among them, sign
    the user out every so often, and only the site's own answer tells that apart from a broken route).{_shape_step(site)}
@@ -177,15 +198,22 @@ Resume Studio then runs by itself every time, without you. {why} Change nothing 
 
 def learn_message(site: Site, recorded: bool, broken: str) -> str:
     if broken:
-        return t("Reading {site} by the recorded route stopped working. Read it again in the browser and record the route anew. Don't change anything on {site}.", site=site.name)
+        return t("Reading {site} by the recorded route stopped working. Read it again in the browser and record the route anew. Don't change my profile on {site}; if it has no online resume yet, create an empty one.", site=site.name)
     if recorded:
-        return t("Read my {site} profile in the browser again and record the route anew. Don't change anything on {site}.", site=site.name)
-    return t("Read my {site} profile in the browser and record how to read it, so Resume Studio can check it for updates by itself. Don't change anything on {site}.", site=site.name)
+        return t("Read my {site} profile in the browser again and record the route anew. Don't change my profile on {site}; if it has no online resume yet, create an empty one.", site=site.name)
+    return t("Read my {site} profile in the browser and record how to read it, so Resume Studio can check it for updates by itself. Don't change my profile on {site}; if it has no online resume yet, create an empty one.", site=site.name)
 
 
 def apply_context(site: Site, data_path: str, items: list[dict], current_url: str, st: dict | None = None,
-                  redo: list[str] | tuple = ()) -> str:
+                  redo: list[str] | tuple = (), attachment: str = "") -> str:
     def one(i: dict) -> dict:
+        if i["section"] == "form":
+            to = i["fields"][0]["to"]
+            return {"id": i["id"], "op": "update", "section": "form", "field": i["item"],
+                    "set": f'(sensitive: `type <ref> --fact "{i["item"]}"`)' if i.get("sensitive") else to}
+        if i["section"] == "attachment":
+            return {"id": i["id"], "op": "attach", "section": "attachment", "file": attachment or "(not made: report it failed)",
+                    "now_on_site": i["fields"][0]["from"] or None}
         if i["section"] == "skills":
             return {"id": i["id"], "op": "update", "section": "skills", "add": i.get("add") or [], "remove": i.get("remove") or []}
         return {"id": i["id"], "op": i["op"], "section": i["section"],
@@ -199,14 +227,25 @@ The user ticked these changes in the window and asked you to make them on {site.
 changes and no others.
 
 The site may require fields the plan doesn't give (国聘's 统招 / 全日制 and 学制, a degree type, a school
-chosen from its own list). Fill them yourself, the way a careful recruiter would, from what is known about
-the user: the plan's own values, and the user's resume data in `{data_path}` (the entries' fields, notes and
-fact layer). For example: 学制 from the dates (2021-09 to 2025-06 is 4 years); a regular degree with term
-dates is 统招 and 全日制 unless the data says otherwise; a school or company is the site's own entry for it,
-without the resume's notes in brackets (南京信息工程大学（双一流） is 南京信息工程大学). Say each value you
-worked out, and from what, in that change's `done` note. Only when nothing known supports any of the site's
-choices, ask the user (AskUserQuestion, with the site's own choices) in the same reply, then go on. A change
-never fails for a field you could work out or ask about.
+chosen from its own list, 立讯精密's 班级排名). Work through them in this order; a change never fails for a field
+you could work out, look up or ask about:
+1. **Work it out** the way a careful recruiter would, from what is known about the user: the plan's own values, and
+   the user's resume data in `{data_path}` (the entries' fields, notes and fact layer). For example: 学制 from the
+   dates (2021-09 to 2025-06 is 4 years); a regular degree with term dates is 统招 and 全日制 unless the data says
+   otherwise; 是否应届 from the graduation date; a school or company is the site's own entry for it, without the
+   resume's notes in brackets (南京信息工程大学（双一流） is 南京信息工程大学). Say each value you worked out, and from
+   what, in that change's `done` note.
+2. **Look it up** in the user's applicant details (`facts`): a field there by its name or one of its aliases (a site's
+   label that is another wording of one: `fact "<label>" --alias-of "<field>"`, then use it). Type it with
+   `type <ref> --fact "<field>"`.
+3. **Take it in and ask**: a field neither knows is taken in under the site's own label (`fact "<label>"`, with
+   `--options` when the site offers choices). A field that belongs to one item is named with it: 班级排名（南京信息
+   工程大学）. Then ask the user (AskUserQuestion, with the site's own choices when it has them) in the same reply,
+   save the answer (`fact "<label>" --value "..."`) and go on: every later site gets it from there. A sensitive one
+   (证件号码, 家庭住址, a phone number of someone else) is never asked through you: take it in, and tell the user in one
+   line to fill it under 个人信息 in the window; that change waits (report it `skipped` with that reason).
+   Relatives at the company (是否有亲属在本公司任职): `facts` says what the user's own list gives; when it says
+   unknown, ask the user, and say that they can list such companies once under 个人信息 → 亲属回避.
 
 ## {site.name}
 {guide(site)}
@@ -214,7 +253,10 @@ never fails for a field you could work out or ask about.
 ## The approved changes
 `op`: add = a new item with the `set` fields; update = change only the fields in `set` on the item that
 is `now_on_site` (a field set to "" is emptied); remove = delete that item; skills: add the `add` ones,
-remove the `remove` ones. Text goes in as written (it is already in the right
+remove the `remove` ones. Section `form`: the personal-information `field` (the site's own label) gets `set`
+(type it with `--fact` when it says so). Section `attachment`: attach `file` (`upload` it to the site's file field;
+when the site holds a file already, replace or delete it first by the site's own control), then check the page
+shows its name. Text goes in as written (it is already in the right
 language; the user may have edited it). Dates are YYYY-MM or "present" (= currently there, no end date).
 A field the site doesn't have: leave it out and say so in the report note.
 

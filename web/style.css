@@ -1297,6 +1297,7 @@ button.fg-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-h
 .fi-note-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .fi-note .fi-redo { flex: none; margin-top: -2px; color: var(--text); }
 .fi-note .fi-redo svg.i { margin-top: 0; }
+.fi-note.quiet { color: var(--text-3); }
 /* how a change goes up: by a recorded recipe (no AI) or by the AI; plain meta text, so the state pill stays the row's only pill */
 .fi-via { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--text-3); white-space: nowrap; }
 .fi-via svg.i { width: 12px; height: 12px; }
@@ -2771,3 +2772,27 @@ details.iv-sec[open] > summary .iv-shint { display: none; }
 @media (max-width: 1100px) {
   .iv-paper { padding: 24px 22px 60px; }
 }
+
+/* applicant details (网申资料): the answers every careers site gets */
+.fx-card .card-b { padding-bottom: 4px; }
+.fx-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.fx-field > label { white-space: normal; }
+.fx-field > label svg.i { width: 13px; height: 13px; color: var(--text-3); flex: none; }
+.fx-field .fx-name { min-width: 0; overflow-wrap: anywhere; }
+.fx-field .fx-remove { margin-left: auto; width: 20px; height: 20px; min-height: 20px; opacity: 0; }
+.fx-field:hover .fx-remove, .fx-field .fx-remove:focus-visible { opacity: 1; }
+.fx-field .select { width: 100%; }
+.fx-acts { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.fx-new-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fx-new-row input { width: 240px; max-width: 100%; border: 1px solid transparent; border-radius: var(--r-sm); padding: 6px 10px; background: var(--fill); min-height: 30px; }
+.fx-new-row input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); background: var(--panel); }
+.fx-rels { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; max-width: 1100px; }
+.fx-rel { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(110px, 1fr)) 28px; gap: 10px 12px; align-items: end; }
+.fx-rel > .field { margin-bottom: 0; }
+.fx-rel .select { width: 100%; }
+.fx-rel > .fx-remove { margin-bottom: 4px; }
+.fx-complete { padding: 2px 0 14px; }
+.fx-complete .hint { display: block; margin-top: 2px; }
+@container (max-width: 640px) { .fx-rel { grid-template-columns: 1fr 1fr 28px; } .fx-rel > .field:first-child { grid-column: 1 / -2; } }
+/* one height for the lists and the text boxes, so the labels of a row stay level */
+.fx-field > input, .fx-field .select, .fx-rel input, .fx-rel .select { box-sizing: border-box; height: 36px; min-height: 36px; }

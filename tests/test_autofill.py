@@ -377,7 +377,9 @@ def test_a_companys_careers_site_keeps_a_copy_like_a_platform(server, data_file)
     # what the AI is told: whose careers site, what never to press, which system
     from autofill import prompts
     ctx = prompts.learn_context(next(x for x in _fill_of(server).sites() if x.id == sid), "d.yaml", None, "", False)
-    assert "星河科技's own careers site" in ctx and "投递" in ctx and "runs on 北森" in ctx and "身份证号" in ctx
+    assert "星河科技's own careers site" in ctx and "投递" in ctx and "runs on 北森" in ctx and "证件号码" in ctx and "applicant details" in ctx
+    # a site with no online resume yet: reading creates the empty one, so the route is recorded on the real editor (立讯精密, 2026-12-17)
+    assert "No online resume yet" in ctx and "the one change allowed while reading" in ctx and "`form`" in ctx and "`attachment`" in ctx
 
     # its first read says what it has; the next company on 北森 starts with that
     now = {"url": "https://xinghe.example.com/campus/resume", "basics": {"about": "热爱编程"},
@@ -704,6 +706,40 @@ def test_typing_leaves_the_field_so_a_site_saving_on_blur_keeps_the_text(live, d
     assert r.returncode == 0, out(r)
     assert b._eval_page("document.activeElement.id") == "city"
     assert b._eval_page("document.getElementById('suggest').hidden") is False
+
+
+def test_a_hidden_file_field_is_listed_and_a_sensitive_answer_is_typed_unseen(live, data_file, fake_site):
+    """立讯精密, 2026-12-17: the 上传简历 button hides its real file field, so the snapshot showed only the button and the
+    AI said nothing could be uploaded. The hidden field is listed and `upload` fills it. And 证件号码: typed from the
+    user's applicant details by Resume Studio itself, never in anything the AI reads."""
+    cli(data_file, "open", fake_site + "/editor/upload.html")
+    snap = out(cli(data_file, "snapshot"))
+    assert "file" in snap and "hidden: `upload`" in snap, snap
+    pdf = data_file.parent / "exports" / "cv.pdf"
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+    ref = next(line.split("]")[0].strip(" [") for line in snap.splitlines() if "hidden: `upload`" in line)
+    r = cli(data_file, "upload", ref, str(pdf))
+    assert r.returncode == 0, out(r)
+    b = live.inst.browser
+    assert json.loads(b._eval_page("JSON.stringify(DB)"))["file"] == "cv.pdf"
+
+    secret = "320102200001011234"
+    assert live.req("PUT", "/api/facts/id_number", {"value": secret})[0] == 200
+    idref = ref_of(snap, 'textbox "证件号码"')
+    r = cli(data_file, "type", idref, "--fact", "证件号码")
+    assert r.returncode == 0, out(r)
+    assert b._eval_page("document.getElementById('idno').value") == secret
+    assert secret not in out(r)
+    later = out(cli(data_file, "snapshot"))
+    assert secret not in later and "[hidden: ID number]" in later, later
+    facts = out(cli(data_file, "facts"))
+    assert secret not in facts and "ID number" in facts
+    # a field nothing knew, taken in by the AI with the user's answer, and found again under another wording
+    r = cli(data_file, "fact", "班级排名", "--value", "前10%")
+    assert r.returncode == 0 and "前10%" in out(r), out(r)
+    assert "班级排名" in out(cli(data_file, "facts"))
+    assert "sensitive" in out(cli(data_file, "fact", "家庭住址", "--value", "某路 1 号"))   # never through the AI
 
 
 def test_a_page_busy_for_longer_than_a_command_waits_still_answers(live, data_file, fake_site):

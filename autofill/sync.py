@@ -28,9 +28,17 @@ def empty() -> dict:
 
 
 def clean(p: dict | None) -> dict:
+    """A profile in the shape the copies keep. `form` (the site's personal-information fields by its own labels) and
+    `attachment` (the attached file's name) are the site's only: what they should say comes from the user's applicant
+    details (autofill/facts.py) and the resume's PDF, never from an edit of the copy."""
     p = p or {}
-    return {"basics": dict(p.get("basics") or {}), "items": [dict(i, fields=dict(i.get("fields") or {})) for i in p.get("items") or []],
-            "skills": list(p.get("skills") or [])}
+    out = {"basics": dict(p.get("basics") or {}), "items": [dict(i, fields=dict(i.get("fields") or {})) for i in p.get("items") or []],
+           "skills": list(p.get("skills") or [])}
+    if isinstance(p.get("form"), dict):
+        out["form"] = {str(k): str(v) for k, v in p["form"].items()}
+    if isinstance(p.get("attachment"), str):
+        out["attachment"] = p["attachment"]
+    return out
 
 
 def new_id(*profiles: dict | None) -> str:
@@ -174,6 +182,11 @@ def merge(base: dict | None, local: dict | None, remote: dict, scope: list[str] 
     # the local copy keeps its order; items new on the site go after the others of their section
     order = {s: n for n, s in enumerate(["experience", "education", "projects", "awards"])}
     nl["items"].sort(key=lambda i: order.get(i["section"], 9))
+
+    # ---- the personal-information part and the attached file: the site's word, as read
+    for part in ("form", "attachment"):
+        if part in remote and _covers(scope, part):
+            nb[part] = copy.deepcopy(remote[part])
 
     # ---- skills (a set)
     if _covers(scope, "skills"):

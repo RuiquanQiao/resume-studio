@@ -170,6 +170,10 @@
       if (!shown(el)) {
         const hov = hoverOnly(el);
         if (hov.length) { flush(); for (const c of hov) push("  " + describe(c, kind(c)) + " (shows on hover)"); }
+        // an upload button's real file field is hidden behind it, nearly always: listed, since `upload` sets it directly
+        // (立讯精密's 上传简历, 2026-12-17: the AI saw only the button and thought nothing could be uploaded)
+        const files = t === "input" ? (kind(el) === "file" ? [el] : []) : [...el.querySelectorAll("input[type=file]")];
+        if (files.length) { flush(); for (const c of files) push("  " + describe(c, "file") + " (hidden: `upload` sets it directly)"); }
         return;
       }
       const cs = win(el).getComputedStyle(el);

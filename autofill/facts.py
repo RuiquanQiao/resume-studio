@@ -1,0 +1,341 @@
+"""The user's applicant details (个人信息): what careers sites ask for that a resume doesn't carry.
+
+政治面貌, 民族, 婚姻状况, 证件号码, 紧急联系人… are asked by one company's 网申 after another. Resume Studio keeps
+one answer for each, so the user answers once and every later site is filled from here:
+
+- PRESETS: the fields most sites ask, there from the start (empty until the user answers);
+- fields a site asked that nothing here knew are **taken in** as they are met (`absorb`): by a read of a site (its
+  personal-information part, autofill/route.py `form`), or by the AI when a push meets one. The user answers them
+  once in the window, or the AI asks and saves the answer. Nothing is fixed in advance: any site's new field fits;
+- the same question worded differently (婚姻状况 / 婚恋情况) is one field: its `aliases`;
+- name, phone and e-mail come from the resume's own profile (DERIVED): never kept twice;
+- "relatives at this company" (亲属回避) depends on the company: it is answered from the user's list of the
+  companies where they have relatives (`relatives`), and only once the user said that list is complete;
+- sensitive values (证件号码, 家庭住址, 紧急联系人电话) are typed into the site by Resume Studio itself
+  (`browser.py type <ref> --fact <name>`) and hidden from the AI everywhere else (`redact`).
+
+Kept in `resume-studio-data/autofill/facts.json` next to the data file (personal data: git-ignored)."""
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from core.atomic import replace as atomic_replace
+
+ETHNIC_GROUPS = ["汉族", "蒙古族", "回族", "藏族", "维吾尔族", "苗族", "彝族", "壮族", "布依族", "朝鲜族", "满族", "侗族", "瑶族",
+                 "白族", "土家族", "哈尼族", "哈萨克族", "傣族", "黎族", "傈僳族", "佤族", "畲族", "高山族", "拉祜族", "水族", "东乡族",
+                 "纳西族", "景颇族", "柯尔克孜族", "土族", "达斡尔族", "仫佬族", "羌族", "布朗族", "撒拉族", "毛南族", "仡佬族", "锡伯族",
+                 "阿昌族", "普米族", "塔吉克族", "怒族", "乌孜别克族", "俄罗斯族", "鄂温克族", "德昂族", "保安族", "裕固族", "京族",
+                 "塔塔尔族", "独龙族", "鄂伦春族", "赫哲族", "门巴族", "珞巴族", "基诺族"]
+
+def _t(text: str) -> str:
+    """Marks a name the window translates (scripts/i18n_keys.py collects it); the stored name stays English."""
+    return text
+
+
+# key -> (English name the window translates, the wordings sites use, kind, options, sensitive)
+# kind: "choice" (one of `options`; a site's own wording of an option still matches it), "text", "date" (YYYY-MM-DD)
+PRESETS: dict[str, dict[str, Any]] = {
+    "gender": {"name": _t("Gender"), "aliases": ["性别", "gender", "sex"], "kind": "choice", "options": ["男", "女"]},
+    "birth_date": {"name": _t("Date of birth"), "aliases": ["出生日期", "出生年月", "生日", "date of birth", "birthday"], "kind": "date"},
+    "ethnicity": {"name": _t("Ethnic group"), "aliases": ["民族", "ethnicity"], "kind": "choice", "options": ETHNIC_GROUPS},
+    "political": {"name": _t("Political affiliation"), "aliases": ["政治面貌", "political status"], "kind": "choice",
+                  "options": ["中共党员", "中共预备党员", "共青团员", "民主党派", "无党派人士", "群众"]},
+    "marital": {"name": _t("Marital status"), "aliases": ["婚姻状况", "婚恋情况", "婚育状况", "婚育情况", "婚否", "marital status"],
+                "kind": "choice", "options": ["未婚", "已婚", "离异", "丧偶"]},
+    "health": {"name": _t("Health"), "aliases": ["健康状况", "身体状况", "health"], "kind": "choice", "options": ["健康", "良好", "一般"]},
+    "id_type": {"name": _t("ID type"), "aliases": ["证件类型", "id type"], "kind": "choice",
+                "options": ["居民身份证", "护照", "港澳居民来往内地通行证", "台湾居民来往大陆通行证", "外国人永久居留身份证"]},
+    "id_number": {"name": _t("ID number"), "aliases": ["证件号码", "证件号", "身份证号", "身份证号码", "护照号码", "id number"],
+                  "kind": "text", "sensitive": True},
+    "native_place": {"name": _t("Native place"), "aliases": ["籍贯"], "kind": "text"},
+    "hukou": {"name": _t("Household registration"), "aliases": ["户口所在地", "户籍所在地", "户籍", "户口"], "kind": "text"},
+    "origin": {"name": _t("Place of origin as a student"), "aliases": ["生源地", "生源所在地"], "kind": "text"},
+    "residence": {"name": _t("Current city"), "aliases": ["现居住地", "现居住城市", "现居城市", "现居地", "所在城市", "current city"], "kind": "text"},
+    "address": {"name": _t("Home address"), "aliases": ["家庭住址", "家庭地址", "通讯地址", "联系地址", "home address", "address"],
+                "kind": "text", "sensitive": True},
+    "available": {"name": _t("Available from"), "aliases": ["可到岗时间", "最快到岗时间", "到岗时间", "可入职时间", "available from"], "kind": "text"},
+    "salary": {"name": _t("Expected salary"), "aliases": ["期望薪资", "期望月薪", "期望综合月薪", "期望年薪", "expected salary"], "kind": "text"},
+    "source": {"name": _t("Where you heard of the opening"), "aliases": ["招聘信息来源", "信息来源", "获知渠道", "了解渠道", "获取招聘信息渠道"],
+               "kind": "text"},
+    "emergency_name": {"name": _t("Emergency contact"), "aliases": ["紧急联系人", "紧急联系人姓名", "emergency contact"], "kind": "text"},
+    "emergency_relation": {"name": _t("Emergency contact's relation"), "aliases": ["紧急联系人关系", "与紧急联系人关系", "与本人关系"], "kind": "text"},
+    "emergency_phone": {"name": _t("Emergency contact's phone"), "aliases": ["紧急联系人电话", "紧急联系人手机", "紧急联系电话"],
+                        "kind": "text", "sensitive": True},
+}
+RELATIVES = {"name": _t("Relatives at the company"), "aliases": ["是否有亲属在本公司", "是否有亲属在本公司任职", "是否有亲属在本单位",
+                                                          "亲属关系", "亲属回避", "是否有亲友在本公司", "relatives at the company"]}
+# what the resume's own profile already says: never kept here as well
+DERIVED: dict[str, list[str]] = {"name": ["姓名", "名字", "name", "full name"],
+                                 "phone": ["手机", "手机号", "手机号码", "联系电话", "电话", "phone", "mobile"],
+                                 "email": ["邮箱", "电子邮箱", "邮件", "email", "e-mail"]}
+KINDS = ("text", "choice", "date")
+
+_NOISE = re.compile(r"^\s*(请选择|请填写|请输入|选择|填写)|[（(][^）)]*[）)]|[*＊:：?？\s·/、，,.。_\-]+")
+
+
+def norm(label: str) -> str:
+    """A field's name as a site words it, reduced to what decides which field it is: no 请选择/请填写, no bracketed
+    remark (（税前）), no punctuation, no spaces, lower case."""
+    return _NOISE.sub("", str(label or "")).lower()
+
+
+class Facts:
+    def __init__(self, root: Path):
+        self.root = root
+        self.path = root / "facts.json"
+        self.lock = threading.RLock()
+
+    # ---- the file ----------------------------------------------------------------------------
+    def _raw(self) -> dict:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, data: dict) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        atomic_replace(tmp, self.path)
+
+    def fields(self) -> list[dict]:
+        """Every field: the presets first (in their order, with what the user answered), then the ones taken in."""
+        raw = self._raw()
+        kept = {str(f.get("id")): f for f in raw.get("fields") or [] if isinstance(f, dict) and f.get("id")}
+        out = []
+        for key, p in PRESETS.items():
+            f = kept.get(key) or {}
+            out.append({"id": key, "preset": True, "name": p["name"], "aliases": list(p["aliases"]) + [a for a in f.get("aliases") or [] if a not in p["aliases"]],
+                        "kind": p["kind"], "options": list(p.get("options") or []), "sensitive": bool(p.get("sensitive")),
+                        "value": str(f.get("value") or ""), "seen_on": list(f.get("seen_on") or []), "at": f.get("at")})
+        for fid, f in kept.items():
+            if fid in PRESETS:
+                continue
+            out.append({"id": fid, "preset": False, "name": str(f.get("name") or ""), "aliases": list(f.get("aliases") or []),
+                        "kind": f.get("kind") if f.get("kind") in KINDS else "text", "options": [str(o) for o in f.get("options") or []],
+                        "sensitive": bool(f.get("sensitive")), "value": str(f.get("value") or ""),
+                        "seen_on": list(f.get("seen_on") or []), "at": f.get("at")})
+        return out
+
+    def relatives(self) -> dict:
+        r = self._raw().get("relatives") or {}
+        return {"checked": bool(r.get("checked")),
+                "entries": [{"id": str(e.get("id") or ""), "company": str(e.get("company") or ""), "company_name": str(e.get("company_name") or ""),
+                             "relation": str(e.get("relation") or ""), "name": str(e.get("name") or ""), "position": str(e.get("position") or "")}
+                            for e in r.get("entries") or [] if isinstance(e, dict)]}
+
+    def _save_field(self, f: dict) -> None:
+        raw = self._raw()
+        rest = [x for x in raw.get("fields") or [] if isinstance(x, dict) and x.get("id") != f["id"]]
+        keep = {k: f[k] for k in ("id", "name", "aliases", "kind", "options", "sensitive", "value", "seen_on", "at") if k in f}
+        if f["id"] in PRESETS:   # the preset says the rest
+            keep = {"id": f["id"], "value": f.get("value", ""), "seen_on": f.get("seen_on") or [], "at": f.get("at"),
+                    "aliases": [a for a in f.get("aliases") or [] if a not in PRESETS[f["id"]]["aliases"]]}
+        raw["fields"] = [*rest, keep]
+        self._write(raw)
+
+    # ---- which field a site's label is ------------------------------------------------------------
+    def find(self, label: str) -> dict | None:
+        """The field a site's label asks for (its name or one of its wordings), or None."""
+        n = norm(label)
+        if not n:
+            return None
+        for f in self.fields():
+            if n in {norm(f["name"]), *(norm(a) for a in f["aliases"])}:
+                return f
+        return None
+
+    @staticmethod
+    def derived(label: str) -> str:
+        """"name" / "phone" / "email" when the label asks for what the resume's profile says, else ""."""
+        n = norm(label)
+        return next((k for k, words in DERIVED.items() if n in {norm(w) for w in words}), "")
+
+    @staticmethod
+    def is_relatives(label: str) -> bool:
+        n = norm(label)
+        return bool(n) and (n in {norm(a) for a in RELATIVES["aliases"]} or ("亲属" in n and ("本公司" in n or "本单位" in n or "任职" in n)))
+
+    # ---- taking in what a site asks ----------------------------------------------------------------
+    def absorb(self, label: str, site_id: str = "", *, kind: str = "", options: list[str] | None = None,
+               sensitive: bool | None = None) -> dict | None:
+        """A field a site asked: the one that knows it (noting the site), else a new one under the site's own wording.
+        None for what is never kept here (the resume's own name, phone, e-mail; relatives, answered per company)."""
+        label = re.sub(r"\s+", " ", re.sub(r"^\s*(请选择|请填写|请输入)", "", str(label or ""))).strip(" *＊:：")
+        if not norm(label) or self.derived(label) or self.is_relatives(label):
+            return None
+        with self.lock:
+            f = self.find(label)
+            if f is None:
+                fid = "c" + str(int(time.time() * 1000))
+                while any(x["id"] == fid for x in self.fields()):
+                    fid = "c" + str(int(fid[1:]) + 1)
+                f = {"id": fid, "preset": False, "name": label, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else "text"),
+                     "options": [str(o) for o in options or []], "sensitive": bool(sensitive), "value": "", "seen_on": [], "at": None}
+            elif options and not f["preset"]:
+                f["options"] = list(dict.fromkeys([*f["options"], *[str(o) for o in options]]))
+                if f["kind"] == "text":
+                    f["kind"] = "choice"
+            if site_id and site_id not in f["seen_on"]:
+                f["seen_on"].append(site_id)
+            self._save_field(f)
+            return f
+
+    def set(self, fid: str, *, value: str | None = None, name: str | None = None, alias: str | None = None,
+            kind: str | None = None, options: list[str] | None = None, sensitive: bool | None = None) -> dict:
+        """The user's (or the AI's) answer, or a change to a field taken in. A preset's name and kind stay its own."""
+        with self.lock:
+            f = next((x for x in self.fields() if x["id"] == fid), None)
+            if f is None:
+                raise KeyError(fid)
+            if value is not None:
+                v = str(value).strip()
+                if v and f["kind"] == "choice" and f["options"] and v not in f["options"]:
+                    hit = next((o for o in f["options"] if norm(o) == norm(v)), None)
+                    if hit is None and f["preset"]:
+                        raise ValueError(f"{f['name']} is one of: {', '.join(f['options'])}")
+                    v = hit or v
+                    if hit is None:
+                        f["options"].append(v)
+                if v and f["kind"] == "date" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                    raise ValueError("a date is YYYY-MM-DD")
+                f["value"], f["at"] = v, time.time()
+            if alias:
+                a = str(alias).strip()
+                other = self.find(a)
+                if other is not None and other["id"] != fid:
+                    raise ValueError(f"“{a}” is already a wording of {other['name']}")
+                if a and norm(a) not in {norm(f["name"]), *(norm(x) for x in f["aliases"])}:
+                    f["aliases"].append(a)
+            if not f["preset"]:
+                if name is not None and str(name).strip():
+                    f["name"] = str(name).strip()
+                if kind in KINDS:
+                    f["kind"] = kind
+                if options is not None:
+                    f["options"] = [str(o).strip() for o in options if str(o).strip()]
+                if sensitive is not None:
+                    f["sensitive"] = bool(sensitive)
+            self._save_field(f)
+            return f
+
+    def remove(self, fid: str) -> None:
+        """A field taken in goes (a preset only loses its answer)."""
+        with self.lock:
+            if fid in PRESETS:
+                self.set(fid, value="")
+                return
+            raw = self._raw()
+            raw["fields"] = [x for x in raw.get("fields") or [] if isinstance(x, dict) and x.get("id") != fid]
+            self._write(raw)
+
+    # ---- relatives at a company (亲属回避) -------------------------------------------------------------
+    def set_relatives(self, *, checked: bool | None = None, entries: list[dict] | None = None) -> dict:
+        with self.lock:
+            raw = self._raw()
+            r = self.relatives()
+            if checked is not None:
+                r["checked"] = bool(checked)
+            if entries is not None:
+                clean = []
+                for n, e in enumerate(entries):
+                    if not isinstance(e, dict):
+                        continue
+                    clean.append({"id": str(e.get("id") or f"r{int(time.time() * 1000)}{n}"),
+                                  **{k: str(e.get(k) or "").strip() for k in ("company", "company_name", "relation", "name", "position")}})
+                r["entries"] = [e for e in clean if e["company"] or e["company_name"]]
+            raw["relatives"] = r
+            self._write(raw)
+            return r
+
+    def relatives_at(self, company_id: str, company_name: str = "") -> list[dict] | None:
+        """The user's relatives at this company: a list (empty: none there), or None while the user hasn't said the
+        list is complete and the company isn't on it (then the answer is the user's to give)."""
+        r = self.relatives()
+        cn = norm(company_name)
+        here = [e for e in r["entries"] if (company_id and e["company"] == company_id) or (cn and norm(e["company_name"]) == cn)]
+        if here:
+            return here
+        return [] if r["checked"] else None
+
+    # ---- what a site's field should say -------------------------------------------------------------
+    def answer(self, label: str, *, company_id: str = "", company_name: str = "", lang: str = "zh",
+               profile: dict | None = None) -> tuple[str, dict | None]:
+        """(the value this site's field should hold, the field it is) — "" when nothing known answers it."""
+        if self.is_relatives(label):
+            rel = self.relatives_at(company_id, company_name)
+            if rel is None:
+                return "", None
+            yes, no = ("是", "否") if lang.startswith(("zh", "ja")) else ("Yes", "No")
+            return (yes if rel else no), {"id": "relatives", "name": RELATIVES["name"], "sensitive": False, "kind": "choice"}
+        d = self.derived(label)
+        if d:
+            return _from_profile(profile or {}, d, lang), {"id": d, "name": d, "sensitive": False, "kind": "text", "derived": True}
+        f = self.find(label)
+        return (f["value"] if f else ""), f
+
+    def same(self, a: str, b: str) -> bool:
+        return norm(a) == norm(b)
+
+    # ---- never shown to the AI ------------------------------------------------------------------
+    def secrets(self) -> list[tuple[str, str]]:
+        """(value, field name) of every sensitive answer, longest first."""
+        out = [(f["value"], f["name"]) for f in self.fields() if f["sensitive"] and len(f["value"]) >= 4]
+        return sorted(out, key=lambda x: -len(x[0]))
+
+    def redact(self, obj: Any) -> Any:
+        """`obj` with every sensitive answer replaced by a mark that names the field, in any string inside it."""
+        hide = self.secrets()
+        if not hide:
+            return obj
+
+        def one(s: str) -> str:
+            for v, name in hide:
+                if v in s:
+                    s = s.replace(v, f"[hidden: {name}]")
+            return s
+
+        def walk(x: Any) -> Any:
+            if isinstance(x, str):
+                return one(x)
+            if isinstance(x, list):
+                return [walk(y) for y in x]
+            if isinstance(x, dict):
+                return {k: walk(v) for k, v in x.items()}
+            return x
+        return walk(obj)
+
+    def for_ai(self) -> list[dict]:
+        """What the AI may read: every field, with a sensitive answer only said to be there."""
+        out = []
+        for f in self.fields():
+            v = f["value"]
+            if f["sensitive"] and v:
+                v = f"(saved, hidden: type it with `type <ref> --fact \"{f['name']}\"`)"
+            out.append({"name": f["name"], "aliases": f["aliases"], "kind": f["kind"],
+                        **({"options": f["options"]} if f["kind"] == "choice" and len(f["options"]) <= 12 else {}),
+                        "value": v, **({"sensitive": True} if f["sensitive"] else {})})
+        return out
+
+
+def _from_profile(profile: dict, what: str, lang: str = "zh") -> str:
+    """The resume profile's name, phone or e-mail in the site's language (the profile keeps one per language)."""
+    from resume import model
+    if what == "name":
+        return model.tr(profile.get("name"), lang).strip()
+    for c in profile.get("contacts") or []:
+        if not isinstance(c, dict):
+            continue
+        label = str(c.get("label") or c.get("kind") or "").lower()
+        val = model.tr(c.get("value"), lang).strip()
+        if what == "email" and (label in ("email", "mail") or "@" in val):
+            return val
+        if what == "phone" and label in ("phone", "tel", "mobile"):
+            return val
+    return ""
