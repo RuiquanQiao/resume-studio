@@ -92,7 +92,6 @@
  "After an interview": "面接の振り返り",
  "After every update these are checked again: they are what Resume Studio reads from {name}. If one fails, you can go back to the previous version.": "更新のたびにこれらを再確認します。Resume Studio が {name} から読み取る部分です。問題があれば前のバージョンに戻せます。",
  "All": "すべて",
- "All applications": "すべての応募",
  "All companies": "すべての会社",
  "All done": "すべてあり",
  "All entries": "全経歴",
@@ -2372,10 +2371,8 @@
  "All sites": "すべてのサイト",
  "Chinese resume style: start with a verb (主导, 搭建, 设计, 优化, 实现, 定位…), never \"I\"; drop articles, clauses and filler from other languages and keep the information dense; keep technical terms, product names and numbers as they are (don't force-translate words like LLM or React); Chinese is shorter, so never translate an English bullet line for line: give each Chinese bullet a full line's substance, merge two into one, and leave out one that doesn't matter for the job.": "中国語の履歴書の書き方：動詞で始め（主导、搭建、设计、优化、实现、定位…）、「我」は書かない。ほかの言語の冠詞・従属節・冗語を削って情報密度を保つ。技術用語・製品名・数字はそのまま（LLM や React などを無理に訳さない）。中国語は短くなるため、英語の箇条書きを1行ずつ訳さないこと。中国語の各箇条書きに1行分の中身を持たせ、2つを1つにまとめ、職務に関係ないものは省く。",
  "Each bullet is a map like {example}. When a bullet isn't needed in the {lang} version, set its `{code}` to an empty string '' and it shows only in the other languages; when the {lang} version needs an extra bullet, add one and set the other languages to ''.": "各箇条書きは {example} のようなマップです。{lang} 版で不要な箇条書きは `{code}` を空文字列 '' にすると、ほかの言語にだけ表示されます。{lang} 版で箇条書きを追加するときは、1つ追加してほかの言語を '' にします。",
- "Companies' careers sites": "企業の採用サイト",
  "Company careers site": "企業の採用サイト",
  "Job platform": "求人サイト",
- "Job platforms": "求人サイト",
  "Job sites": "求人・採用サイト",
  "More ways to add": "ほかの追加方法",
  "No code arriving?": "コードが届かない場合",
@@ -2873,7 +2870,6 @@
  "the fields answered on each company's page": "会社ごとに回答する項目",
  "Applicant information": "応募者情報",
  "Change it in Applicant information": "応募者情報で変更",
- "Back to the resume": "履歴書に戻る",
  "Collapse the outline into a strip above the resume (it opens on hover)": "アウトラインを履歴書の上の帯に折りたたむ（ホバーで開く）",
  "Hide the preview (more room for the resume)": "プレビューを隠す（履歴書の表示領域を広げる）",
  "Keep the outline as a rail beside the resume": "アウトラインを履歴書の横に固定する",
@@ -2925,5 +2921,6 @@
  "e.g. Shanghai, Suzhou, Nanjing": "例：上海、蘇州、南京",
  "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site} の {n} 件の項目にまだ回答がありません。応募者情報のいずれかに対応させるか、このサイト専用の回答を入力してください。",
  "Pick a time": "時刻を選択",
- "Type a time, e.g. 14:30": "時刻を入力（例：14:30）"
+ "Type a time, e.g. 14:30": "時刻を入力（例：14:30）",
+ "Breadcrumb": "パンくずリスト"
 }

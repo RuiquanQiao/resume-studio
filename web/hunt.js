@@ -2245,8 +2245,8 @@ function directorySet(fields, { now = true } = {}) {
 
 function directoryPage() {
   const d = DIR.data;
-  if (!d) { loadDirectory(); return [backTo("companies"), h("div", { class: "muted" }, t("Loading…"))]; }
-  if (d.error) return [backTo("companies"), h("div", { class: "muted" }, d.error)];
+  if (!d) { loadDirectory(); return [backTo("companies", t("Employer directory")), h("div", { class: "muted" }, t("Loading…"))]; }
+  if (d.error) return [backTo("companies", t("Employer directory")), h("div", { class: "muted" }, d.error)];
   const all = d.countries.reduce((n, c) => n + c.employers, 0);
   const search = h("input", { class: "hunt-search dir-search", type: "search", id: "dir-search", value: DIR.q, spellcheck: "false",
     placeholder: t("Search by name, industry or city"), "aria-label": t("Search by name, industry or city"),
@@ -2273,7 +2273,7 @@ function directoryPage() {
     : d.added ? t("{n} employers, {m} of them in your companies", { n: d.total.toLocaleString(), m: d.added.toLocaleString() })
     : t("{n} employer", { n: d.total.toLocaleString() }, "{n} employers");
   const shown = DIR.rows;
-  return [backTo("companies"), h("div", { class: "dir-page" },
+  return [backTo("companies", t("Employer directory")), h("div", { class: "dir-page" },
     h("div", { class: "hunt-head" }, h("h1", null, t("Employer directory")),
       h("p", null, t("Employers that hire graduates, from the open campus-employers database: {n} in {k} countries and regions, updated {date}. Adding one puts it in your companies; the others stay here.",
         { n: all.toLocaleString(), k: d.countries.length, date: d.updated || "—" }))),
@@ -2459,15 +2459,26 @@ function hfield(label, value, save, { placeholder = "", hint = "", multiline = f
   return h("div", { class: "field" }, h("label", null, label, hint && h("span", { class: "hint" }, hint)), link ? linkOpen(input) : input);
 }
 
-// a page's back row: it stays at the top while the page scrolls (user, 2026-12-17), with what else sits beside it
-function backTo(tab, ...beside) {
-  const label = { apps: t("All applications"), companies: t("All companies"), platforms: t("All sites") }[tab];
-  return h("div", { class: "hunt-backbar" }, h("button", { class: "btn sm ghost hunt-back", onclick: () => setHuntTab(tab) }, icon("chevLeft"), label), ...beside);
+// a page's breadcrumb: the list it belongs to (named as its tab is), the pages between, then this page's name. It
+// stays at the top while the page scrolls (user, 2026-12-17) and starts on the page's own left edge, as its title does.
+// Each item is a {label, go} to go back to, or this page's name (a string).
+function crumbBar(cls, items, ...after) {
+  const parts = [];
+  items.filter(Boolean).forEach((x, i) => {
+    if (i) parts.push(h("span", { class: "crumb-sep", "aria-hidden": "true" }, icon("chevRight")));
+    parts.push(typeof x === "string" ? h("span", { class: "crumb-now", "aria-current": "page" }, x)
+      : h("button", { type: "button", class: "crumb" + (i ? "" : " hunt-back"), onclick: x.go }, x.label));
+  });
+  return h("nav", { class: "crumbs " + cls, "aria-label": t("Breadcrumb") }, ...parts, ...(after.length ? [h("span", { class: "spacer" }), ...after] : []));
 }
-// from a company's 网申 profile back to the company it belongs to
-function backToCompany(cid) {
+function backTo(tab, ...items) {
+  return crumbBar("hunt-backbar", [{ label: t(HUNT_TABS[tab]), go: () => setHuntTab(tab) }, ...items]);
+}
+// a company's 网申 profile: under the company it belongs to
+function backToCompany(cid, here) {
   const c = huntCompany(cid);
-  return h("div", { class: "hunt-backbar" }, h("button", { class: "btn sm ghost hunt-back", onclick: () => openHunt("company", cid) }, icon("chevLeft"), c ? c.name : t("All companies")));
+  return crumbBar("hunt-backbar", [{ label: t(HUNT_TABS.companies), go: () => setHuntTab("companies") },
+    c && { label: c.name, go: () => openHunt("company", cid) }, here]);
 }
 
 async function openOnSite(url) {
@@ -2514,7 +2525,7 @@ function companyPage(v) {
       h("button", { class: "btn icon sm ghost", title: t("Move down"), "aria-label": t("Move down"), disabled: i === apps.length - 1, onclick: () => moveApp(a, i + 2) }, icon("down")))));
   const ab = c.about;
   return [
-    backTo("companies"),
+    backTo("companies", c.name),
     h("div", { class: "ed-head" }, companyLogo(c, "lg"), h("h1", null, c.name), h("span", { class: "id" }, c.id), h("span", { class: "ed-acts" },
       h("button", { class: "btn sm", id: "company-fill", "data-ai": aiKey("fill", [c]), title: ui.chat.available ? null : missingAgentText(), disabled: !ui.chat.available, onclick: () => askFill([c]) }, icon("sparkle"),
         filledSome(c) ? t("Ask AI to fill it in again") : t("Ask AI to fill it in")),
@@ -2914,7 +2925,7 @@ function appPage(v) {
   const when = pickerField("date", { id: "app-note-on", value: draft.on, label: t("When") });
   when.addEventListener("change", () => { draft.on = when.value; });
   return [
-    backTo("apps", h("button", { class: "btn sm ghost", onclick: () => openHunt("company", c.id) }, icon("globe"), c.name)),
+    backTo("apps", { label: c.name, go: () => openHunt("company", c.id) }, a.role),
     h("div", { class: "ed-head" }, h("h1", null, h("span", { class: "co" }, c.name, " / "), h("span", { class: "r" }, a.role)),
       h("span", { class: "ed-acts" }, status.el,
       ivAppButton(a),

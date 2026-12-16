@@ -92,7 +92,6 @@
  "After an interview": "面试后复盘",
  "After every update these are checked again: they are what Resume Studio reads from {name}. If one fails, you can go back to the previous version.": "每次更新后都会重新检查以下各项（Resume Studio 从 {name} 读取的内容）。如有任一项未通过，可回退到上一个版本。",
  "All": "全部",
- "All applications": "全部投递",
  "All companies": "全部公司",
  "All done": "均已包含该语言",
  "All entries": "全部经历",
@@ -2372,10 +2371,8 @@
  "All sites": "全部网站",
  "Chinese resume style: start with a verb (主导, 搭建, 设计, 优化, 实现, 定位…), never \"I\"; drop articles, clauses and filler from other languages and keep the information dense; keep technical terms, product names and numbers as they are (don't force-translate words like LLM or React); Chinese is shorter, so never translate an English bullet line for line: give each Chinese bullet a full line's substance, merge two into one, and leave out one that doesn't matter for the job.": "中文简历写法：以动词开头（主导、搭建、设计、优化、实现、定位…），不写「我」；去掉其他语言中的冠词、从句和冗词，保持信息密度；技术名词、产品名和数字保持原样（LLM、React 等不强行翻译）；中文更短，所以绝不能逐行翻译英文要点：每条中文要点要有满一行的实质内容，可以两条合并为一条，与岗位无关的可以不写。",
  "Each bullet is a map like {example}. When a bullet isn't needed in the {lang} version, set its `{code}` to an empty string '' and it shows only in the other languages; when the {lang} version needs an extra bullet, add one and set the other languages to ''.": "每条要点是形如 {example} 的映射。{lang} 版不需要某条要点时，把它的 `{code}` 设为空字符串 ''，它就只出现在其他语言中；{lang} 版需要额外的要点时，新增一条并把其他语言设为 ''。",
- "Companies' careers sites": "公司官网（网申）",
  "Company careers site": "公司官网（网申）",
  "Job platform": "招聘平台",
- "Job platforms": "招聘平台",
  "Job sites": "招聘网站",
  "More ways to add": "其他添加方式",
  "No code arriving?": "收不到验证码？",
@@ -2873,7 +2870,6 @@
  "the fields answered on each company's page": "按公司作答的字段",
  "Applicant information": "申请人信息",
  "Change it in Applicant information": "在申请人信息中修改",
- "Back to the resume": "返回简历",
  "Collapse the outline into a strip above the resume (it opens on hover)": "将大纲收起至简历上方（鼠标悬停时展开）",
  "Hide the preview (more room for the resume)": "隐藏预览（为简历留出空间）",
  "Keep the outline as a rail beside the resume": "把大纲固定在简历旁边",
@@ -2925,5 +2921,6 @@
  "e.g. Shanghai, Suzhou, Nanjing": "例如：上海、苏州、南京",
  "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site} 有 {n} 个字段尚无答案。请将其对应到一项申请人信息，或填写仅用于此网站的回答。",
  "Pick a time": "选择时间",
- "Type a time, e.g. 14:30": "输入时间，例如 14:30"
+ "Type a time, e.g. 14:30": "输入时间，例如 14:30",
+ "Breadcrumb": "路径导航"
 }

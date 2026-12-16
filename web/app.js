@@ -697,8 +697,10 @@ function paintEditor({ flash = false, keepScroll = true } = {}) {
   const scroll = mid.scrollTop;
   const opened = keepScroll ? openFolds(mid) : null;   // the same page drawn anew: what the user opened stays open
   const wrap = h("div", { class: "editor is-page", id: "active" });   // not "page": that is a preview page
-  wrap.append(h("div", { class: "page-back" }, h("button", { class: "btn sm ghost", onclick: () => select((ui.lastDoc || {}).kind || "profile", (ui.lastDoc || {}).id ?? null) },
-    icon("chevLeft"), t("Back to the resume")), h("span", { class: "spacer" }), previewToggle()));
+  // 简历 › this page, like the Applying pages' breadcrumbs
+  const here = { details: "Applicant information", sections: "Sections & resume settings", profile: "Profile", versions: "Versions", subset: "Subset settings" }[ui.sel.kind];
+  wrap.append(crumbBar("page-back", [{ label: t("Resume"), go: () => select((ui.lastDoc || {}).kind || "profile", (ui.lastDoc || {}).id ?? null) }, here && t(here)],
+    previewToggle()));
   if (ui.conflict) wrap.append(conflictBanner(ui.ed));
   if (ui.draft == null && ui.sel.kind !== "sections" && !NOT_IN_FILE.has(ui.sel.kind)) wrap.append(h("p", { class: "muted" }, t("Nothing here.")));
   else wrap.append(...[BUILDERS()[ui.sel.kind]()].flat(Infinity).filter(Boolean));

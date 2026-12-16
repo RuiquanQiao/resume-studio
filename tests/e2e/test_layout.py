@@ -477,7 +477,7 @@ def read_failed(c):
     filled_companies(c)
 
     class NoPage:
-        def read_page(self, url, script, timeout=60.0):
+        def read_page(self, url, script, timeout=60.0, **kw):
             raise RuntimeError("couldn't open https://careers.xinghe.example/campus/job/2: net::ERR_NAME_NOT_RESOLVED")
     c.server.inst.hunt.scanner.browser = NoPage()
     aid = c.server.req("POST", "/api/hunt/postings/P3/apply")[1]["application"]["id"]
@@ -520,7 +520,7 @@ def open_platform(pg, c, sid="linkedin"):
     pg.keyboard.press("Control+3")
     pg.click(".hunt-tab[data-tab=platforms]")
     pg.click(f".dbv-view tr[data-id='{sid}'] .dbv-title")
-    pg.wait_for_selector(f"#fill-site-pick[data-value='{sid}']")
+    pg.wait_for_selector(f"#fill-sites[data-site='{sid}']")
 
 
 def read_linkedin(c):

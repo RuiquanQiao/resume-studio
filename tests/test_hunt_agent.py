@@ -431,7 +431,7 @@ class FakeBrowser:
     def run_script(self, script, timeout=60.0):
         return self.pages[self.at]
 
-    def read_page(self, url, script, timeout=60.0):
+    def read_page(self, url, script, timeout=60.0, **kw):
         self.opened.append(url)
         self.held_while_reading.append(self.holds > 0)
         return self.pages[url]
@@ -975,7 +975,7 @@ def test_one_page_that_times_out_keeps_what_the_other_pages_read(hunt):
     campus, intern, social = (f"https://careers.xinghe.example/{k}/jobs" for k in ("campus", "intern", "social"))
 
     class SlowSocial(FakeBrowser):
-        def read_page(self, url, script, timeout=60.0):
+        def read_page(self, url, script, timeout=60.0, **kw):
             if url == social and self.slow:
                 self.opened.append(url)
                 raise BrowserError("Runtime.evaluate timed out")
@@ -1522,9 +1522,10 @@ def test_the_window_and_claude_scan_and_apply(live, data_file, monkeypatch):
     # tracks: the AI sets the whole list, and reads it back
     code, out = cli(data_file, "tracks", "--stdin", stdin=json.dumps({"tracks": [
         {"name": "后端", "keywords": ["后端", "服务端"], "exclude": ["测试"]}, {"name": "AI 产品", "keywords": ["AI+产品"]}]}))
-    assert code == 0 and "T1 后端: 后端, 服务端; not: 测试" in out and "T2 AI 产品: AI+产品" in out, out
+    assert code == 0 and "「后端」 [T1]: 后端, 服务端; not: 测试" in out and "「AI 产品」 [T2]: AI+产品" in out, out
+    assert "never say it to the user" in out   # the id is for commands; the user knows each track by its name only
     code, out = cli(data_file, "tracks")
-    assert "T2 AI 产品" in out
+    assert "「AI 产品」 [T2]" in out
     assert [t["name"] for t in live.req("GET", "/api/hunt/matches")[1]["tracks"]] == ["后端", "AI 产品"]
     # one that says, and reads fewer: never kept, and the AI is told why in so many words (鹏芯微, 2026-11-05)
     fake.pages[page]["total"] = 9
@@ -1575,7 +1576,7 @@ def test_a_logo_a_site_wont_hand_a_script_comes_through_the_browser(live, data_f
         def __init__(self):
             self.read = []
 
-        def read_page(self, url, script, timeout=60):
+        def read_page(self, url, script, timeout=60, **kw):
             self.read.append(url)
             return {"type": "image/png", "b64": base64.b64encode(PNG).decode()}
 
@@ -1699,7 +1700,7 @@ def test_picked_roles_get_their_descriptions_read_and_ranked_by_their_tracks_res
            base + "3": ""}
 
     class Pages:
-        def read_page(self, url, script, timeout=60.0):
+        def read_page(self, url, script, timeout=60.0, **kw):
             if url == base + "3":
                 raise RuntimeError("the page didn't open")
             return {"jd": jds[url], "text": "截止日期：2026-12-01" if url == base + "1" else ""}
@@ -1742,7 +1743,7 @@ def test_a_scan_never_opens_role_pages_and_want_to_apply_reads_one_and_ranks_it(
     opened = []
 
     class Pages:
-        def read_page(self, url, script, timeout=60.0):
+        def read_page(self, url, script, timeout=60.0, **kw):
             opened.append(url)
             return {"jd": "岗位职责 熟悉 Python 和 PyTorch，了解 scikit-learn 任职要求", "text": ""}
 
@@ -1788,7 +1789,7 @@ def test_a_scan_reads_and_scores_its_companys_matching_roles_and_a_score_follows
     opened = []
 
     class Pages:
-        def read_page(self, url, script, timeout=60.0):
+        def read_page(self, url, script, timeout=60.0, **kw):
             opened.append(url)
             return {"jd": "岗位职责 熟悉 Python 和 PyTorch，了解 scikit-learn 和 Docker 任职要求", "text": ""}
 
@@ -1829,7 +1830,7 @@ def test_a_scan_reads_and_scores_its_companys_matching_roles_and_a_score_follows
     slow = _t.time()
 
     class Slow(Pages):
-        def read_page(self, url, script, timeout=60.0):
+        def read_page(self, url, script, timeout=60.0, **kw):
             _t.sleep(0.3)
             return super().read_page(url, script, timeout)
     hunt.scanner.browser = Slow()

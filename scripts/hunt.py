@@ -707,8 +707,10 @@ def main() -> int:
         trs = r["settings"]["tracks"]
         if not trs:
             print("tracks: none (every posting counts)")
+        if trs:
+            print("(each track is shown to the user by its name; the id after it is for commands only: never say it to the user)")
         for tr in trs:
-            print(f"{tr['id']} {tr.get('name') or '(no name)'}: {', '.join(tr['keywords']) or '(no keywords)'}"
+            print(f"「{tr.get('name') or '(no name)'}」 [{tr['id']}]: {', '.join(tr['keywords']) or '(no keywords)'}"
                   + (f"; not: {', '.join(tr['exclude'])}" if tr.get("exclude") else "")
                   + (f"; resume {tr['subset']}" if tr.get("subset") else "")
                   + (f"; only at: {', '.join(natures.label(x) for x in tr['natures'])}" if tr.get("natures") else ""))

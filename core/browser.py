@@ -547,6 +547,8 @@ class ManagedBrowser:
                     self._reopen_shown()
                     return False
                 return False
+            if getattr(self.local, "look_only", False):   # a watcher's look (autofill's sign-in watch): never a start
+                raise BrowserError("The browser isn't running.")
             if self.state == "signin" and self.signin_purpose == "browse":
                 raise BrowserError("The user is looking around a site in a plain browser window, without Resume "
                                    "Studio's control (the site refuses a controlled browser). Resume Studio's browser "
@@ -936,7 +938,11 @@ class ManagedBrowser:
         return True
 
     def stop(self) -> None:
-        """Close the browser (its profile, with the sign-ins, stays)."""
+        """Close the browser (its profile, with the sign-ins, stays), and the windowless one reading beside it."""
+        bg = getattr(self, "_bg", None)
+        if bg is not None and bg.state == "running":
+            with contextlib.suppress(Exception):
+                bg.stop()
         with self.lock:
             if self.state == "signin":
                 self._close_signin()
@@ -1370,11 +1376,41 @@ class ManagedBrowser:
         with self._page():
             return self._js(f"read({int(ref)})")
 
-    def read_page(self, url: str, script: str, timeout: float = 60.0) -> Any:
+    # ---- reading where nobody sees it -------------------------------------------
+    # A browser with a window can't open a tab nobody sees: a new window shows (about:blank, then the page) before
+    # it can be moved away, sits in the taskbar and Alt+Tab, and a tab in the user's window shows in its tab strip
+    # (2026-12-17: postings read while the AI recorded a route flashed a window each). So while this one has a
+    # window, a posting's page (read_page(unseen=True)) and a signed-out look go to a second browser of the same
+    # kind with no window, closed a minute after its last read. It never gets this one's cookies: recruiting
+    # systems hand out a new session token at each visit, and the second browser using the user's sign-in signed
+    # them out of the first (立讯精密 on wecruit, the same day, at every click). A posting that shows nothing to a
+    # visitor is read here, as before.
+    def _background(self) -> "ManagedBrowser | None":
+        if self.headless or not self.shown or self.conn is None or self.conn.closed:
+            return None
+        with self.lock:
+            bg = getattr(self, "_bg", None)
+            if bg is None:
+                bg = self._bg = ManagedBrowser(self.profile_root / "background", self.log.with_name("browser-background.log"),
+                                               prefer=self.kind or self.prefer, headless=True, pace=self.pace, idle_close=60.0)
+            return bg
+
+    def read_page(self, url: str, script: str, timeout: float = 60.0, unseen: bool = False,
+                  enough: Callable[[Any], bool] | None = None) -> Any:
         """Run a read script on `url` in a tab of its own, in a window off the screen, then close it: reading a
         posting never takes the tab Claude or the user is working in, nor covers the screen. Off the screen,
         not minimized: a minimized window stops painting, and sites drawn by scripts (Feishu) then never
-        draw the posting."""
+        draw the posting. `unseen`: while this browser has a window, read it as a visitor in the windowless one
+        first, and here only when that answer isn't `enough`."""
+        bg = self._background() if unseen else None
+        if bg is not None:
+            try:
+                bg.ensure()
+                got = bg.read_pages(url, [script], timeout=timeout)[0]
+                if not isinstance(got, Exception) and (enough is None or enough(got)):
+                    return got
+            except BrowserError:
+                pass
         out = self.read_pages(url, [script], timeout=timeout)[0]
         if isinstance(out, Exception):
             raise out
@@ -1453,6 +1489,14 @@ class ManagedBrowser:
         storage), in a tab off the screen, closed afterwards. What a sign-in check must say "no" to."""
         if not url.startswith(("http://", "https://")):
             raise BrowserError("only http(s) addresses can be opened")
+        bg = self._background()
+        if bg is not None:
+            try:
+                bg.ensure()
+            except BrowserError:
+                bg = None
+        if bg is not None:
+            return bg.run_signed_out(url, script, timeout=timeout)
         with self.lock:
             self.ensure()
             assert self.conn is not None

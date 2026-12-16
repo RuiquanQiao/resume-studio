@@ -134,7 +134,9 @@ def details(text: str) -> dict:
 
 def read_posting(browser: Any, url: str) -> dict:
     """{"jd", "places", "deadline", "title"} from the role's page; "jd" is "" when no description was found."""
-    got = browser.read_page(url, READ_JS, timeout=60) or {}
+    # unseen: no window flashes up while the browser has one; a posting that shows a visitor nothing is read signed in
+    got = browser.read_page(url, READ_JS, timeout=60, unseen=True,
+                            enough=lambda g: isinstance(g, dict) and bool(str(g.get("jd") or "").strip())) or {}
     if not isinstance(got, dict):
         got = {}
     return {"jd": str(got.get("jd") or "").strip(), "title": str(got.get("title") or ""), **details(str(got.get("text") or ""))}

@@ -156,6 +156,7 @@ def test_a_question_from_the_resume_workspace_is_about_the_resume(server, data_f
     assert "On screen right now: the Resume workspace" in ctx and "PDF preview" in ctx
     assert "A hint, not the subject" in ctx                                 # what is on screen only hints
     assert "You are the assistant built into Resume Studio" in ctx and "Look in the user's own data first" in ctx
+    assert "Speak only of what the user can see" in ctx and "`T3`" in ctx   # 2026-12-17: "T3" in a reply, never on screen
 
 
 def _info(server, fresh: bool = False):

@@ -92,7 +92,6 @@
  "After an interview": "면접 후 돌아보기",
  "After every update these are checked again: they are what Resume Studio reads from {name}. If one fails, you can go back to the previous version.": "업데이트할 때마다 다시 확인합니다. Resume Studio가 {name}에서 읽는 부분입니다. 하나라도 실패하면 이전 버전으로 돌아갈 수 있습니다.",
  "All": "전체",
- "All applications": "전체 지원",
  "All companies": "전체 회사",
  "All done": "모두 있음",
  "All entries": "전체 경력",
@@ -2372,10 +2371,8 @@
  "All sites": "모든 사이트",
  "Chinese resume style: start with a verb (主导, 搭建, 设计, 优化, 实现, 定位…), never \"I\"; drop articles, clauses and filler from other languages and keep the information dense; keep technical terms, product names and numbers as they are (don't force-translate words like LLM or React); Chinese is shorter, so never translate an English bullet line for line: give each Chinese bullet a full line's substance, merge two into one, and leave out one that doesn't matter for the job.": "중국어 이력서 작성법: 동사로 시작하고(主导, 搭建, 设计, 优化, 实现, 定位…) \"我\"는 쓰지 않습니다. 다른 언어의 관사, 종속절, 군더더기를 빼고 정보 밀도를 유지합니다. 기술 용어, 제품명, 숫자는 그대로 둡니다(LLM, React 등을 억지로 번역하지 않음). 중국어는 더 짧으므로 영어 항목을 한 줄씩 번역하지 마세요. 중국어 항목마다 한 줄 분량의 내용을 담고, 두 개를 하나로 합치며, 직무와 상관없는 것은 뺍니다.",
  "Each bullet is a map like {example}. When a bullet isn't needed in the {lang} version, set its `{code}` to an empty string '' and it shows only in the other languages; when the {lang} version needs an extra bullet, add one and set the other languages to ''.": "각 항목은 {example} 같은 맵입니다. {lang} 버전에 필요 없는 항목은 `{code}`를 빈 문자열 ''로 두면 다른 언어에만 표시됩니다. {lang} 버전에 항목이 더 필요하면 하나를 추가하고 다른 언어는 ''로 둡니다.",
- "Companies' careers sites": "기업 채용 사이트",
  "Company careers site": "기업 채용 사이트",
  "Job platform": "채용 플랫폼",
- "Job platforms": "채용 플랫폼",
  "Job sites": "채용 사이트",
  "More ways to add": "다른 추가 방법",
  "No code arriving?": "인증 코드가 오지 않나요?",
@@ -2873,7 +2870,6 @@
  "the fields answered on each company's page": "회사별로 작성하는 항목",
  "Applicant information": "지원자 정보",
  "Change it in Applicant information": "지원자 정보에서 수정",
- "Back to the resume": "이력서로 돌아가기",
  "Collapse the outline into a strip above the resume (it opens on hover)": "개요를 이력서 위 띠로 접기(마우스를 올리면 열림)",
  "Hide the preview (more room for the resume)": "미리보기 숨기기(이력서 공간 확보)",
  "Keep the outline as a rail beside the resume": "개요를 이력서 옆에 고정",
@@ -2925,5 +2921,6 @@
  "e.g. Shanghai, Suzhou, Nanjing": "예: 상하이, 쑤저우, 난징",
  "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site}의 항목 {n}개에 아직 답이 없습니다. 지원자 정보의 항목에 대응시키거나 이 사이트 전용 답변을 입력하세요.",
  "Pick a time": "시간 선택",
- "Type a time, e.g. 14:30": "시간 입력(예: 14:30)"
+ "Type a time, e.g. 14:30": "시간 입력(예: 14:30)",
+ "Breadcrumb": "이동 경로"
 }

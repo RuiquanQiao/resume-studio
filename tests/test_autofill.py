@@ -603,6 +603,36 @@ def test_work_runs_the_browser_with_no_window_and_pages_see_a_windowed_one(tmp_p
         b.stop()
 
 
+def test_a_posting_is_read_in_a_windowless_browser_while_the_browser_has_a_window(tmp_path, fake_site, monkeypatch):
+    """With the browser's window open (the AI recording a route), reading a posting opened a window of its own that
+    showed about:blank, then the posting, before it was moved away, in the taskbar too (2026-12-17). It is read by a
+    second browser with no window, and nothing opens in the first. That one never gets the user's cookies: given
+    them, it signed the user out of 立讯精密 at every click (recruiting systems renew the session token at each
+    visit). A posting it sees nothing on is read in the first, as before."""
+    from core.browser import ManagedBrowser
+    monkeypatch.setenv("RESUME_STUDIO_BROWSER", "msedge")
+    b = ManagedBrowser(tmp_path / "profiles", tmp_path / "browser.log", pace=0)
+    try:
+        b.ensure()
+        b.shown = True   # as with a window (the tests' browsers never get one)
+        b.conn.send("Storage.setCookies", {"cookies": [{"name": "sid", "value": "signed-in", "domain": "127.0.0.1", "path": "/"}]})
+        opened = []
+        b.conn.listeners.append(lambda m: opened.append(m) if m.get("method") == "Target.targetCreated" and m["params"]["targetInfo"]["type"] == "page" else None)
+        page = fake_site + "/jobs/posting.html"
+        assert b.read_page(page, "async (h) => 'seen:' + document.cookie", unseen=True) == "seen:"   # a visitor's look
+        assert not opened, opened                      # no tab, no window in the browser the user sees
+        assert b._bg is not None and b._bg.state == "running" and b._bg.status()["shown"] is False
+        assert b.run_signed_out(page, "async (h) => document.cookie") == ""
+        assert not opened, opened
+        # nothing for a visitor: read signed in, here
+        assert b.read_page(page, "async (h) => document.cookie", unseen=True, enough=bool) == "sid=signed-in"
+        assert not [c for c in b._bg.conn.send("Storage.getCookies", {})["cookies"] if c["name"] == "sid"]   # never given the user's sign-in
+        assert b.read_page(page, "async (h) => 1") == 1 and len(opened) == 2   # any other read: here, as before
+    finally:
+        b.stop()
+    assert b._bg.state != "running"                    # closed with it
+
+
 def test_showing_the_browser_reopens_it_with_a_window_and_keeps_each_works_page(live, fake_site):
     """`front` (the 显示浏览器 button, a sign-in, a form filled for the user) opens the windowless browser anew with a
     window; each chat finds its page again in its own tab. (The tests' browser stays headless, flagged shown.)"""
@@ -1115,6 +1145,21 @@ def test_signed_out_shows_up(live, data_file, fake_site, monkeypatch):
     assert live.req("GET", "/api/autofill")[1]["sites"][0]["signed_out"] is True
     r = cli(data_file, "signed-out", "linkedin")
     assert "sign in" in out(r)
+    live.req("POST", "/api/browser/stop", {})   # the user's now (opened for them): nothing else closes it
+
+
+def test_signing_in_to_a_site_with_no_route_yet_is_seen_by_itself(live, data_file, fake_site, monkeypatch):
+    """新和成 (2026-12-17): its first read stopped at the sign-in, so it had no route; the user signed in through
+    "Sign in to 新和成" and the bar stayed, because only a site with a route to read again was watched."""
+    import dataclasses
+    monkeypatch.setitem(PRESETS, "linkedin", dataclasses.replace(PRESETS["linkedin"], home=fake_site + "/login/index.html",
+                                                               domains=["127.0.0.1"], login_paths=["/login"]))
+    assert not live.inst.fill.load("linkedin").get("route")
+    st, r = live.req("POST", "/api/autofill/linkedin/open", {})
+    assert st == 200 and r["signed_out"] is True
+    live.inst.browser.open(fake_site + "/linkedin/profile.html")       # signed in: the site shows its own page
+    wait_for(lambda: not live.req("GET", "/api/autofill")[1]["sites"][0]["signed_out"], "the sign-in seen", timeout=20)
+    live.req("POST", "/api/browser/stop", {})
 
 
 def test_sign_in_addresses_on_any_site():

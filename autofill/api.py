@@ -258,7 +258,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             fill.save(site.id, signed_out=not said)
         out = bool(fill.load(site.id).get("signed_out"))
         publish(site.id)
-        if needs_reading(site):
+        if needs_reading(site) or waits_sign_in(site):
             watch_sign_in(site)
         return {**here, "signed_out": out, "browser": browser.status()}
 
@@ -270,6 +270,13 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             return False
         return bool(st.get("signed_out")) or (bool(st.get("route_broken"))
                                               and (st.get("last_check") or {}).get("sign_in") != "in")
+
+    def waits_sign_in(site: Site) -> bool:
+        """A site with no route yet (its first read stopped at the sign-in) that still says to sign in: nothing can be
+        read again by itself, so seeing the user signed in is all there is to do (新和成, 2026-12-17: signed in, and
+        the bar stayed, because only a site with a route was watched)."""
+        st = fill.load(site.id)
+        return not st.get("route") and bool(st.get("signed_out"))
 
     watching: dict[str, bool] = {}
 
@@ -287,8 +294,10 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         def run() -> None:
             end = time.monotonic() + 15 * 60
             tried_at, tried_url = 0.0, ""
+            # it only looks: a browser closed meanwhile (by the user, or the app quitting) stays closed
+            browser.local.look_only = True
             try:
-                while time.monotonic() < end and browser.state == "running" and needs_reading(site):
+                while time.monotonic() < end and browser.state == "running" and (needs_reading(site) or waits_sign_in(site)):
                     if tried_at:
                         time.sleep(3)
                     try:
@@ -301,6 +310,9 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                         continue
                     if said is False:
                         continue
+                    if waits_sign_in(site):   # no route to read by: a page of the site with no sign-in on it is enough
+                        signed_in_now(site)
+                        break
                     # signed in (by the check), or no sign against it: read. Without a check, a read that failed is
                     # tried again when the page changes, else after a while (the user may still be signing in)
                     if said is None and tried_at and url == tried_url and time.monotonic() - tried_at < 20:

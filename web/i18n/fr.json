@@ -95,7 +95,6 @@
  "After an interview": "Après un entretien",
  "After every update these are checked again: they are what Resume Studio reads from {name}. If one fails, you can go back to the previous version.": "Après chaque mise à jour, ces points sont revérifiés : c'est ce que Resume Studio lit dans {name}. Si l'un échoue, vous pouvez revenir à la version précédente.",
  "All": "Toutes",
- "All applications": "Toutes les candidatures",
  "All companies": "Toutes les entreprises",
  "All done": "Tout est là",
  "All entries": "Toutes les entrées",
@@ -2558,10 +2557,8 @@
  "All sites": "Tous les sites",
  "Chinese resume style: start with a verb (主导, 搭建, 设计, 优化, 实现, 定位…), never \"I\"; drop articles, clauses and filler from other languages and keep the information dense; keep technical terms, product names and numbers as they are (don't force-translate words like LLM or React); Chinese is shorter, so never translate an English bullet line for line: give each Chinese bullet a full line's substance, merge two into one, and leave out one that doesn't matter for the job.": "Style d'un CV chinois : commencer par un verbe (主导, 搭建, 设计, 优化, 实现, 定位…), jamais « 我 » ; supprimer les articles, subordonnées et mots de remplissage des autres langues et garder une information dense ; garder tels quels les termes techniques, noms de produits et chiffres (ne pas traduire de force LLM ou React) ; le chinois est plus court, donc ne jamais traduire un point anglais ligne à ligne : donner à chaque point chinois la substance d'une ligne pleine, en fusionner deux en un, et omettre celui qui ne compte pas pour le poste.",
  "Each bullet is a map like {example}. When a bullet isn't needed in the {lang} version, set its `{code}` to an empty string '' and it shows only in the other languages; when the {lang} version needs an extra bullet, add one and set the other languages to ''.": "Chaque point est une table comme {example}. Quand un point n'est pas utile dans la version {lang}, mettez son `{code}` à une chaîne vide '' et il n'apparaît que dans les autres langues ; quand la version {lang} a besoin d'un point de plus, ajoutez-le et mettez les autres langues à ''.",
- "Companies' careers sites": "Sites carrières des entreprises",
  "Company careers site": "Site carrières d'entreprise",
  "Job platform": "Plateforme d'emploi",
- "Job platforms": "Plateformes d'emploi",
  "Job sites": "Sites d'emploi",
  "More ways to add": "Autres façons d'ajouter",
  "No code arriving?": "Le code n'arrive pas ?",
@@ -3089,7 +3086,6 @@
  "the fields answered on each company's page": "les champs répondus par entreprise",
  "Applicant information": "Informations du candidat",
  "Change it in Applicant information": "Modifier dans Informations du candidat",
- "Back to the resume": "Retour au CV",
  "Collapse the outline into a strip above the resume (it opens on hover)": "Replier le plan en bandeau au-dessus du CV (il s'ouvre au survol)",
  "Hide the preview (more room for the resume)": "Masquer l'aperçu (plus de place pour le CV)",
  "Keep the outline as a rail beside the resume": "Garder le plan en colonne à côté du CV",
@@ -3144,5 +3140,6 @@
   "{n} champs de {site} n'ont pas encore de réponse. Associez chacun à une information de candidature, ou répondez-y pour ce site uniquement."
  ],
  "Pick a time": "Choisir une heure",
- "Type a time, e.g. 14:30": "Saisir une heure, p. ex. 14:30"
+ "Type a time, e.g. 14:30": "Saisir une heure, p. ex. 14:30",
+ "Breadcrumb": "Fil d'Ariane"
 }

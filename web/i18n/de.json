@@ -95,7 +95,6 @@
  "After an interview": "Nach einem Gespräch",
  "After every update these are checked again: they are what Resume Studio reads from {name}. If one fails, you can go back to the previous version.": "Nach jedem Update wird das erneut geprüft: Es ist das, was Resume Studio aus {name} liest. Schlägt etwas fehl, können Sie zur vorherigen Version zurück.",
  "All": "Alle",
- "All applications": "Alle Bewerbungen",
  "All companies": "Alle Unternehmen",
  "All done": "Alles vorhanden",
  "All entries": "Alle Einträge",
@@ -2558,10 +2557,8 @@
  "All sites": "Alle Websites",
  "Chinese resume style: start with a verb (主导, 搭建, 设计, 优化, 实现, 定位…), never \"I\"; drop articles, clauses and filler from other languages and keep the information dense; keep technical terms, product names and numbers as they are (don't force-translate words like LLM or React); Chinese is shorter, so never translate an English bullet line for line: give each Chinese bullet a full line's substance, merge two into one, and leave out one that doesn't matter for the job.": "Stil chinesischer Lebensläufe: mit einem Verb beginnen (主导, 搭建, 设计, 优化, 实现, 定位…), nie „我“; Artikel, Nebensätze und Füllwörter anderer Sprachen weglassen und die Information dicht halten; Fachbegriffe, Produktnamen und Zahlen unverändert lassen (Wörter wie LLM oder React nicht zwanghaft übersetzen); Chinesisch ist kürzer, daher nie einen englischen Punkt Zeile für Zeile übersetzen: jedem chinesischen Punkt die Substanz einer vollen Zeile geben, zwei zu einem zusammenfassen und einen für die Stelle unwichtigen weglassen.",
  "Each bullet is a map like {example}. When a bullet isn't needed in the {lang} version, set its `{code}` to an empty string '' and it shows only in the other languages; when the {lang} version needs an extra bullet, add one and set the other languages to ''.": "Jeder Punkt ist eine Zuordnung wie {example}. Wird ein Punkt in der {lang}-Fassung nicht gebraucht, setzen Sie sein `{code}` auf eine leere Zeichenkette '', dann erscheint er nur in den anderen Sprachen; braucht die {lang}-Fassung einen zusätzlichen Punkt, fügen Sie einen hinzu und setzen Sie die anderen Sprachen auf ''.",
- "Companies' careers sites": "Karriereseiten von Unternehmen",
  "Company careers site": "Karriereseite eines Unternehmens",
  "Job platform": "Jobplattform",
- "Job platforms": "Jobplattformen",
  "Job sites": "Jobseiten",
  "More ways to add": "Weitere Möglichkeiten zum Hinzufügen",
  "No code arriving?": "Kein Code angekommen?",
@@ -3089,7 +3086,6 @@
  "the fields answered on each company's page": "die je Unternehmen beantworteten Felder",
  "Applicant information": "Bewerberangaben",
  "Change it in Applicant information": "In Bewerberangaben ändern",
- "Back to the resume": "Zurück zum Lebenslauf",
  "Collapse the outline into a strip above the resume (it opens on hover)": "Gliederung als Leiste über dem Lebenslauf einklappen (öffnet sich beim Darüberfahren)",
  "Hide the preview (more room for the resume)": "Vorschau ausblenden (mehr Platz für den Lebenslauf)",
  "Keep the outline as a rail beside the resume": "Gliederung als Leiste neben dem Lebenslauf behalten",
@@ -3144,5 +3140,6 @@
   "{n} Felder von {site} sind noch nicht beantwortet. Ordnen Sie jedes einer Bewerberangabe zu oder beantworten Sie es nur für diese Website."
  ],
  "Pick a time": "Uhrzeit wählen",
- "Type a time, e.g. 14:30": "Uhrzeit eingeben, z. B. 14:30"
+ "Type a time, e.g. 14:30": "Uhrzeit eingeben, z. B. 14:30",
+ "Breadcrumb": "Navigationspfad"
 }

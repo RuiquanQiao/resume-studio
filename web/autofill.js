@@ -344,7 +344,7 @@ function paintPlatform() {
   // a company's 网申 profile goes back to its company; a platform's to the Platforms
   const own = fillSite().kind === "company" ? fillSite().company : null;
   // back to where it was opened from: its company's page, or the Job sites table
-  const back = own && H.tab === "companies" ? backToCompany(own) : backTo("platforms");
+  const back = own && H.tab === "companies" ? backToCompany(own, t("Application profile")) : backTo("platforms", fillSite().name);
   if (!F.sites || !fillView()) {
     el.replaceChildren(huntBar(), h("div", { class: "fill-wrap" }, back, h("div", { class: "muted" }, t("Loading…"))));
     return;
@@ -364,7 +364,7 @@ function paintPlatform() {
               { site: ((F.sites || []).find((s) => s.id === fillSite().learned_from) || {}).name || fillSite().learned_from, system: fillSite().system })))
             : h("div", { class: "fh-text" }, h("h1", null, t("Your profile on {site}", { site: fillSite().name })),
               h("p", null, t("Resume Studio keeps a copy of each profile. Edit it here or on the site: “Check for updates” brings the site's changes in, and yours go up when you say so."))),
-          // the site's own actions, in one place: which site (a list that grows with the companies), open it, ⋯
+          // the site's own actions: open it, ⋯
           h("div", { id: "fill-sites", class: "fill-sites" })),
         h("div", { id: "fill-browser" }),
         syncCard(v),
@@ -801,15 +801,9 @@ function paintFillSites() {
   const box = $("#fill-sites");
   if (!box) return;
   const site = fillSite();
-  const sites = [...platformSites(), ...(F.sites || []).filter((s) => s.kind === "company")];
-  const pick = uiSelect({
-    id: "fill-site-pick", label: t("Site"), value: F.site, cls: "fill-site-pick", search: sites.length > 8, menuWidth: 300,
-    options: sites.map((s) => ({ value: s.id, label: s.name, hint: siteState(s), hintClass: s.signed_out || s.check_error ? "warn" : "",
-      group: s.kind === "company" ? t("Companies' careers sites") : t("Job platforms"), find: s.home || "" })),
-    // the page stays under the tab it is in (Job sites, or a company's page under Companies)
-    onChange: (id) => openHunt("platform", id, { tab: H.tab === "companies" && sites.find((s) => s.id === id).kind !== "company" ? "platforms" : H.tab }),
-  });
-  box.replaceChildren(pick.el,
+  // no list of sites here: another site is opened from where this one was (its list, or its company's page)
+  box.dataset.site = site.id;
+  box.replaceChildren(
     h("button", { class: "btn sm", id: "fill-open-site", disabled: (F.browser || {}).found === false, title: t("Show {site} in Resume Studio's browser", { site: site.name }),
       onclick: openSite }, icon("external"), t("Open {site}", { site: site.name })),
     h("button", { class: "btn sm icon ghost", id: "fill-site-settings", title: t("More"), "aria-label": t("More"), onclick: (e) => siteMenu(e.currentTarget, site) }, icon("more")));

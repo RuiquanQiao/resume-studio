@@ -2663,23 +2663,24 @@ def test_a_companys_wangshen_profile_is_copied_from_its_page_and_comes_back_afte
     pg.evaluate("(id) => openHunt('company', id)", cid)
     pg.click("#company-profile-add")
     pg.wait_for_selector(".fill-card.fill-start")
-    assert "星河网申" in pg.inner_text(".fill-head h1") and pg.inner_text(".hunt-back").strip() == "星河网申"
+    assert "星河网申" in pg.inner_text(".fill-head h1")
+    assert pg.inner_text(".hunt-backbar").split() == ["公司", "星河网申", "网申资料"], pg.inner_text(".hunt-backbar")   # 公司 › 星河 › its profile
     assert pg.evaluate("() => H.tab") == "companies"
-    # one site switcher for every site, a company's among them (a tab row ran out of room once companies came in)
-    assert pg.inner_text("#fill-site-pick .sel-label").strip() == "星河网申"
+    # no site switcher on a site's page (another site is opened from the list it came from)
+    assert not pg.query_selector("#fill-site-pick")
     assert pg.inner_text(".hunt-tab[data-tab=platforms] .n") == "3"   # LinkedIn, BOSS直聘 and the company's site
     pg.reload()
     pg.wait_for_selector(".fill-card.fill-start")
     assert "星河网申" in pg.inner_text(".fill-head h1")
-    pg.click(".hunt-back")
+    pg.click(".hunt-backbar .crumb >> nth=1")                  # its company
     pg.wait_for_selector("#company-profile-open")
     assert "尚未读取" in pg.inner_text("#company-profile")
     # a platform's page comes back after a reload too
     pg.evaluate("() => openHunt('platform', 'linkedin')")
     pg.wait_for_selector("#fill-sites")
     pg.reload()
-    pg.wait_for_selector("#fill-site-pick")
-    assert pg.inner_text("#fill-site-pick .sel-label").strip() == "LinkedIn"
+    pg.wait_for_selector("#fill-sites[data-site=linkedin]")
+    assert pg.inner_text(".hunt-backbar").split() == ["招聘网站", "LinkedIn"]
     # the Job sites table lists the platforms and the companies' careers sites, told apart by their Type
     pg.click(".hunt-tab[data-tab=platforms]")
     pg.wait_for_selector(".dbv-view[data-table=platforms] tbody tr")
@@ -3616,18 +3617,28 @@ def fill_view(server):
     return server.req("GET", "/api/autofill/linkedin")[1]
 
 
+def assert_crumbs_aligned(pg, bar, title):
+    """A page's breadcrumb starts where its title does, and the title follows it closely (2026-12-17: "全部网站" sat left
+    of the page's edge, just under the tabs, far above the title)."""
+    pg.evaluate("(bar) => { for (let e = document.querySelector(bar); e; e = e.parentElement) e.scrollTop = 0; }", bar)   # the page's top
+    pg.wait_for_timeout(150)
+    m = pg.evaluate("""([bar, title]) => { const c = document.querySelector(bar + ' > :first-child').getBoundingClientRect();
+        const b = document.querySelector(bar).getBoundingClientRect(), h = document.querySelector(title).getBoundingClientRect();
+        return { left: c.left, title: h.left, gap: h.top - b.bottom }; }""", [bar, title])
+    assert abs(m["left"] - m["title"]) < 1.5 and 0 <= m["gap"] <= 10, m
+
+
 def open_platform(pg, sid="linkedin"):
     pg.keyboard.press("Control+3")
     pg.click(".hunt-tab[data-tab=platforms]")
     pg.click(f".dbv-view tr[data-id='{sid}'] .dbv-title")
-    pg.wait_for_selector(f"#fill-site-pick[data-value='{sid}']")
+    pg.wait_for_selector(f"#fill-sites[data-site='{sid}']")
 
 
 def pick_site(pg, sid):
-    """Another site, from the page head's site switcher (a dropdown since 2026-11-15)."""
-    pg.click("#fill-site-pick")
-    pg.click(f".lb-opt[data-value='{sid}']")
-    pg.wait_for_selector(f"#fill-site-pick[data-value='{sid}']")
+    """Another site, opened from the Job sites list (its page has no site switcher since 2026-12-17)."""
+    pg.evaluate("(id) => openHunt('platform', id)", sid)
+    pg.wait_for_selector(f"#fill-sites[data-site='{sid}']")
 
 
 def test_the_platforms_table_shows_each_platforms_logo(page_all, server):
@@ -3680,7 +3691,7 @@ def test_autofill_copy_edits_conflicts_and_push(page_all, server, fake_claude, m
     open_platform(pg)
     pg.wait_for_selector("#fillspace .fill-start")
     assert not pg.is_visible("#editor") and not pg.is_visible(".pane.right") and pg.is_visible("#chat")
-    assert pg.get_attribute("#fill-site-pick", "data-value") == "linkedin"
+    assert pg.get_attribute("#fill-sites", "data-site") == "linkedin"
     assert "读取 LinkedIn" in pg.inner_text("#fill-check") and "记录读取路线" in pg.inner_text("#fillspace")
     assert "false" not in pg.inner_text("#ws-tools") and "false" not in pg.inner_text("#fillspace")
     for scheme in ("light", "dark"):
@@ -3782,7 +3793,7 @@ def test_autofill_copy_edits_conflicts_and_push(page_all, server, fake_claude, m
     pg.keyboard.press("Control+1")
     pg.wait_for_selector("#editor", state="visible")
     pg.keyboard.press("Control+3")
-    pg.wait_for_selector("#fill-site-pick[data-value='boss']")
+    pg.wait_for_selector("#fill-sites[data-site='boss']")
     server.inst.browser.stop()
 
 
@@ -3863,7 +3874,7 @@ def test_autofill_sites_are_the_users_to_pick(page_all, server):
         pg.screenshot(path=str(ART / f"autofill-add-site-{scheme}.png"))
     pg.emulate_media(color_scheme="light")
     pg.click(".site-dialog .btn.primary")
-    pg.wait_for_selector("#fill-site-pick[data-value='seek']")
+    pg.wait_for_selector("#fill-sites[data-site='seek']")
     assert not pg.is_visible(".modal.site-dialog")
     assert "读取 SEEK" in pg.inner_text("#fill-check")
     sites = server.req("GET", "/api/autofill")[1]["sites"]
@@ -3876,18 +3887,15 @@ def test_autofill_sites_are_the_users_to_pick(page_all, server):
     pg.click(".menu-item >> text=网站设置…")
     pg.fill("#site-name", "SEEK AU")
     pg.click(".site-dialog .btn.primary")
-    pg.wait_for_selector("#fill-site-pick .sel-label:text('SEEK AU')")
+    pg.wait_for_selector(".hunt-backbar .crumb-now:text('SEEK AU')")
     for _ in range(2):
         pg.click("#fill-site-settings")
         pg.click(".menu-item >> text=上移")
     wait_until(lambda: [s["id"] for s in server.req("GET", "/api/autofill")[1]["sites"]] == ["seek", "linkedin", "boss"], msg="moved")
-    pg.click("#fill-site-pick")
-    assert [o.get_attribute("data-value") for o in pg.locator(".lb-opt").all()] == ["seek", "linkedin", "boss"]
-    pg.keyboard.press("Escape")
 
     # every site can go (asked first); the page then offers what to add
     for sid in ("seek", "linkedin", "boss"):
-        if pg.get_attribute("#fill-site-pick", "data-value") != sid:
+        if pg.get_attribute("#fill-sites", "data-site") != sid:
             pick_site(pg, sid)
         pg.click("#fill-site-settings")
         pg.click(".menu-item >> text=从列表中移除")
@@ -3904,7 +3912,7 @@ def test_autofill_sites_are_the_users_to_pick(page_all, server):
     pg.keyboard.press("Escape")
     pg.wait_for_selector(".modal.site-dialog", state="detached")
     pg.click("#fillspace .btn >> text=LinkedIn")
-    pg.wait_for_selector("#fill-site-pick[data-value='linkedin']")
+    pg.wait_for_selector("#fill-sites[data-site='linkedin']")
     pg.wait_for_selector("#fillspace .fill-start")
     no_native(pg)
 
@@ -4586,7 +4594,7 @@ def test_want_to_apply_asks_the_ai_to_assess_the_role(page, server, fake_claude)
     posts.settings(tracks=[{"name": "AI 产品", "keywords": "AI+产品", "subset": "RES-TECH-EN"}])
 
     class Pages:
-        def read_page(self, url, script, timeout=60.0):
+        def read_page(self, url, script, timeout=60.0, **kw):
             return {"jd": "岗位职责：负责 AI 产品规划。任职要求：熟悉用户研究、竞品分析、需求分析；熟练使用 Axure、Figma", "text": ""}
 
         def status(self):
@@ -4998,6 +5006,13 @@ def test_a_sites_fields_are_matched_to_applicant_information_on_its_page(page_al
     pg.click(".hunt-tab[data-tab=platforms]")
     pg.click("text=LinkedIn")
     pg.wait_for_selector("#fill-form .ffm-row")
+    assert pg.inner_text(".hunt-backbar").split() == ["招聘网站", "LinkedIn"] and not pg.query_selector("#fill-site-pick")
+    assert_crumbs_aligned(pg, ".hunt-backbar", ".fill-head h1")
+    for w in (2000, 1000):
+        pg.set_viewport_size({"width": w, "height": 900})
+        pg.wait_for_timeout(300)
+        pg.screenshot(path=str(ART / f"site-page-crumbs-{w}.png"))
+    pg.set_viewport_size({"width": 1440, "height": 900})
     rows = lambda: {r["label"]: r for r in pg.evaluate("""() => [...document.querySelectorAll('#fill-form .ffm-row')].map((r) => ({
         label: r.dataset.label, open: r.classList.contains('ffm-open'), to: r.querySelector('.ffm-pick').dataset.value,
         said: r.querySelector('.ffm-said').innerText.trim(), rule: (r.querySelector('.ffm-rule') || {}).innerText || '' }))""")}   # noqa: E731
@@ -5072,7 +5087,9 @@ def test_a_date_is_picked_from_a_calendar_and_a_fields_kind_can_change(page_all,
     pg.wait_for_timeout(200)
     top = pg.evaluate("() => { const b = document.querySelector('.page-back').getBoundingClientRect(), d = document.querySelector('.doc').getBoundingClientRect(); return b.top - d.top; }")
     assert abs(top) < 2, top
-    assert pg.inner_text(".page-back button").strip() == "返回简历"
+    # a breadcrumb, 简历 › 申请人信息, on the page's own left edge (the back pill sat 8px left of it and far above the title)
+    assert pg.inner_text(".page-back").split()[:2] == ["简历", "申请人信息"], pg.inner_text(".page-back")   # then the preview switch
+    assert_crumbs_aligned(pg, ".page-back", "#editor .ed-head h1")
     pg.screenshot(path=str(ART / "facts-date.png"))
     # a company's page: its back row stays at the top too, the cards' stuck heads under it, not over it
     co = server.inst.hunt.add_company({"name": "某某集团"})
@@ -5086,4 +5103,8 @@ def test_a_date_is_picked_from_a_calendar_and_a_fields_kind_can_change(page_all,
         const heads = [...document.querySelectorAll('.hunt-scroll .card-foldable:not(.folded) > .card-h')].map((e) => e.getBoundingClientRect().top - d.top);
         return { top: b.top - d.top, bottom: b.bottom - d.top, heads, scrolled: document.querySelector('.hunt-scroll').scrollTop }; }""")
     pg.screenshot(path=str(ART / "company-backbar.png"))
+    assert pg.inner_text(".hunt-backbar").split() == ["公司", "某某集团"]
+    pg.evaluate("() => { document.querySelector('.hunt-scroll').scrollTop = 0; }")
+    pg.wait_for_timeout(200)
+    assert_crumbs_aligned(pg, ".hunt-backbar", ".hunt-wrap .ed-head")
     assert abs(bar["top"]) < 2 and not any(-30 < h < bar["bottom"] - 1 for h in bar["heads"]) and bar["bottom"] in [round(h) for h in bar["heads"]], bar
