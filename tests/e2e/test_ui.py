@@ -4373,6 +4373,38 @@ def test_tracks_are_set_in_a_dialog_and_pick_roles_from_every_company(page, serv
     posts.settings(tracks=[])
 
 
+def test_matching_roles_follow_a_new_day_in_an_open_window(page, server, monkeypatch):
+    """2026-12-17: the window stayed open past midnight and Matching roles still counted 13 roles that had turned a
+    year old that day (21,761, not 21,748): nothing told the page the day had changed, and its own check of whether
+    to fetch the list again didn't look at the day. A new day reaches the open window as a change does."""
+    from jobhunt import postings as P
+    day = {"d": "2026-05-31"}
+    monkeypatch.setattr(P, "local_day", lambda: day["d"])
+    pg = page
+    hunt = server.inst.hunt
+    posts = hunt.scanner.postings
+    hunt.add_company({"name": "跨日科技", "site": "https://careers.day.example/campus"})
+    posts.merge("C1", [{"title": "AI 应用工程师", "url": "https://careers.day.example/job/1", "posted": "2025-06-01"},
+                       {"title": "AI 产品经理", "url": "https://careers.day.example/job/2", "posted": "2026-05-01"}], how="route")
+    posts.settings(tracks=[{"name": "AI", "keywords": "AI"}])
+    hunt.check_day()   # the window opened on 2026-05-31
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=picked]")
+    pg.wait_for_selector(".picked-row")
+    assert sorted(pg.locator(".picked-row .pr-title").all_inner_texts()) == ["AI 产品经理", "AI 应用工程师"]
+    calls = []
+    pg.on("request", lambda r: calls.append(r.url) if "/api/hunt/matches" in r.url else None)
+    assert hunt.check_day() is False   # the same day: nothing to tell
+    pg.wait_for_timeout(300)
+    assert calls == []
+    # past midnight twice over: the role posted 2025-06-01 is a year old, and leaves the list by itself
+    day["d"] = "2026-06-02"
+    assert hunt.check_day() is True
+    pg.wait_for_function("document.querySelectorAll('.picked-row').length === 1")
+    assert pg.locator(".picked-row .pr-title").all_inner_texts() == ["AI 产品经理"] and calls
+    posts.settings(tracks=[])
+
+
 def test_role_search_finds_every_word_a_row_shows(page, server):
     """User, 2026-11-30: typing "校招" in a company's role search found nothing (it read only title, place and kind)
     and then said "none of its roles is in your tracks". Every word a row shows is searched, on the company's page

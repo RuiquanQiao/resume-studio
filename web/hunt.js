@@ -1345,7 +1345,8 @@ function askTracks() {
 // fetched again once per change of the tracker: what a "hunt" event reloads into H.data, signed here
 const pickedSig = (d) => (d.scan.last_run || {}).at + "|" + JSON.stringify(huntTracks()) + "|" + d.companies.reduce((k, c) => k + ((c.postings || {}).matching || 0), 0)
   + "|" + JSON.stringify(d.scan.reading || null) + "|" + d.applications.filter((x) => x.jd).length   // a role added from here gets its fit once its description is read
-  + "|" + (H.resumeDigest || "");   // a change of the resume or a skill level scores the roles again (the server works it out)
+  + "|" + (H.resumeDigest || "")   // a change of the resume or a skill level scores the roles again (the server works it out)
+  + "|" + (d.day || "");   // a new day: a role past its closing date, or a year old, is no longer open (2026-12-17)
 
 // the resume file changed (the window's own save, Claude's, or an editor's): the matching roles' scores follow it
 function huntAfterResumeChange(digest) {

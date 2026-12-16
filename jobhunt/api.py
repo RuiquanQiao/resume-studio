@@ -29,6 +29,7 @@ from . import directory, ics, logos, natures, reader, visas, writing
 from .geo import Geo
 from .history import History, describe
 from .logos import fetch_logo, fetch_logo_in_browser
+from . import postings as _postings
 from .postings import held_back, tracks_of, Postings, same_link, stale
 from .rank import Descriptions, fit
 from . import skills as role_skills
@@ -121,6 +122,29 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         except Exception:  # noqa: BLE001 (a file being written: the first look reads it then)
             pass
     threading.Thread(target=warm, name="hunt-warm-postings", daemon=True).start()
+
+    # a new day changes which roles are open (a closing date passed, a role turned a year old): every open window is
+    # told, as after any change, and works its lists out again for the day (2026-12-17). The clock is looked at every
+    # half minute, so a computer waking from sleep on another day is caught too
+    seen_day = {"day": _postings.local_day()}
+
+    def check_day() -> bool:
+        d = _postings.local_day()
+        if d == seen_day["day"]:
+            return False
+        seen_day["day"] = d
+        app.bus.publish("hunt", {"day": d})
+        return True
+    hunt.check_day = check_day   # the app (and tests) reach it through the tracker
+
+    def watch_day() -> None:
+        while True:
+            time.sleep(30)
+            try:
+                check_day()
+            except Exception:  # noqa: BLE001 (a window closing meanwhile: the next look tells it)
+                pass
+    threading.Thread(target=watch_day, name="hunt-new-day", daemon=True).start()
     views = Views(hunt.dir)
     # the employer directory, shipped with the app; a newer copy from GitHub at most once a day, off the start
     employers = directory.Directory(studio.store.cache_dir)
@@ -180,7 +204,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
                                 .encode(), digest_size=12).hexdigest()
         return json.dumps([code_key(__name__, "jobhunt.postings", "jobhunt.rank", "jobhunt.natures", "resume.skills"), list(posts._sig()),
                            stat_key(hunt._file("jds.json")), stat_key(hunt._file("applications.json")),
-                           stat_key(studio.store.path), posts.tracks(), names, time.strftime("%Y-%m-%d")],
+                           stat_key(studio.store.path), posts.tracks(), names, _postings.local_day()],
                           ensure_ascii=False, sort_keys=True)
 
     def work_out_matches() -> dict:
@@ -675,7 +699,8 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
                          "running": dict(scanner.running), "progress": scanner.progress_all(), "providers": scanner.providers_ready(),
                          "last_run": scanner.last_run, "queued": list(scanner.queue) + list(scanner.taken), "reading": descs.status(), "read_last": descs.last,
                          "batch": dict(scanner.batch) if scanner.batch else None},
-                "changes": posts.changes(), "geo": located(places), "places": place_names(places), "natures": nature_catalog()}
+                "changes": posts.changes(), "geo": located(places), "places": place_names(places), "natures": nature_catalog(),
+                "day": _postings.local_day()}
 
     @app.route("GET", "/api/hunt/places")
     def find_places(req: Request):

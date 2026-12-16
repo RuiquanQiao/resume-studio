@@ -107,10 +107,17 @@ def _guess_batch(text: str) -> str:
     return ""
 
 
+def local_day() -> str:
+    """Today on this computer, as the open roles are judged by it: a closing date passed, a role posted over a year
+    ago. Every value worked out from the day is keyed by it, and the window is told when it changes (2026-12-17: open
+    past midnight, Matching roles still counted 13 roles that had turned a year old)."""
+    return time.strftime("%Y-%m-%d")
+
+
 def stale(p: dict, today: str = "") -> str:
     """Why a posting the site still lists is probably over: "deadline" (its closing date has passed) or "old" (no
     closing date, posted more than a year ago); "" while it looks open."""
-    today = today or time.strftime("%Y-%m-%d")
+    today = today or local_day()
     if p.get("deadline") and p["deadline"] < today:
         return "deadline"
     year_ago = f"{int(today[:4]) - 1}{today[4:10]}"
@@ -769,7 +776,7 @@ class Postings:
         each company's nature, and the day (a role whose closing date passes is no longer open)."""
         natures = hashlib.blake2b(json.dumps(sorted(self.natures().items()), ensure_ascii=False).encode(), digest_size=12).hexdigest()
         return json.dumps([code_key(__name__, "jobhunt.natures", "jobhunt.store"), list(self._sig()), stat_key(self.hunt._file("scans.json")),
-                           natures, time.strftime("%Y-%m-%d")])
+                           natures, local_day()])
 
     def natures(self) -> dict[str, str]:
         """Each company's nature ("" not known): what a track for some natures only goes by."""
@@ -778,7 +785,7 @@ class Postings:
     def _work_out_summary(self, d: dict, ps: list[dict], natures: dict[str, str]) -> dict:
         trs = d["tracks"]
         out: dict[str, dict] = {}
-        today = time.strftime("%Y-%m-%d")
+        today = local_day()
         for p in ps:
             s = out.setdefault(p["company"], {"open": 0, "matching": 0, "stale": 0, "tracks": {}})
             if p.get("closed"):
@@ -833,7 +840,7 @@ class Postings:
         """The open roles (not closed, not probably over) in the user's tracks, newest first, each with the tracks
         it is in; how many each track has in all. With no track set up, none: the window asks for tracks instead."""
         trs = [tr for tr in self.tracks() if tr["keywords"]]
-        today = time.strftime("%Y-%m-%d")
+        today = local_day()
         cs = self.hunt.companies()
         names = {c["id"]: c["name"] for c in cs}
         natures = {c["id"]: c.get("nature") or "" for c in cs}
