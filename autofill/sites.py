@@ -152,9 +152,9 @@ COMPANY_GUIDE = """\
 - Map the site's sections: 实习经历 / 工作经历 = experience, 项目经历 = projects, 教育经历 = education,
   获奖经历 / 荣誉奖励 = awards, 技能 / 专业技能 = skills, 自我评价 / 个人优势 = about.
 - Careers sites also ask for personal information a resume doesn't carry: 政治面貌, 民族, 证件号码, 家庭住址, 期望薪资,
-  紧急联系人, 是否有亲属在本公司 and the like. Resume Studio keeps one answer per field for every site, the user's
+  紧急联系人, 是否有亲属在本公司 and the like. Resume Studio keeps the user's own answers once for every site, the
   applicant details (`facts`): a read sends that part of the profile as `form` (each field by the site's own
-  label), a push fills it from the details, and a field nothing knew yet is taken in, for the user to answer once.
+  label), each site field is matched once to the fact that answers it (`map`), and a push fills it from there.
 - An attached resume file (附件简历 / 上传简历) is read as `attachment` (its file name); a push attaches the resume's
   PDF when the plan has an `attachment` change.
 - Never press anything that submits, sends or withdraws an application (投递, 提交申请, 确认投递, 申请职位,

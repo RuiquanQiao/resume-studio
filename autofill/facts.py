@@ -1,14 +1,16 @@
-"""The user's applicant details (个人信息): what careers sites ask for that a resume doesn't carry.
+"""The user's applicant details (申请人信息): facts about the user that careers sites ask and a resume doesn't carry.
 
-政治面貌, 民族, 婚姻状况, 证件号码, 紧急联系人… are asked by one company's 网申 after another. Resume Studio keeps
-one answer for each, so the user answers once and every later site is filled from here:
+One structured answer per fact, in the user's own terms, never in any site's: 政治面貌, 证件号码, 大学英语四级成绩,
+是否接受地域调配… Each field's name says what it holds and its `example` shows the format, so the user, the window and
+the AI all read it the same way.
 
-- PRESETS: the fields most sites ask, there from the start (empty until the user answers);
-- fields a site asked that nothing here knew are **taken in** as they are met (`absorb`): by a read of a site (its
-  personal-information part, autofill/route.py `form`), or by the AI when a push meets one. The user answers them
-  once in the window, or the AI asks and saves the answer. Nothing is fixed in advance: any site's new field fits;
-- the same question worded differently (婚姻状况 / 婚恋情况) is one field: its `aliases`;
-- name, phone and e-mail come from the resume's own profile (DERIVED): never kept twice;
+- PRESETS: the facts most sites ask, there from the start (empty until the user answers); the user (or the AI, for a
+  fact about the user in general) adds more under a clear name (`add`). A site's own wording never becomes a field:
+  which field answers a site's field is that site's business, kept with its route (autofill/service.py `form_map`);
+- a site's field is matched to a field here by the field's name or `aliases` when nothing else is said (婚恋情况 is
+  婚姻状况); the AI records the rest once per site, with a rule where the site asks it another way (四级是否≥425分
+  from 大学英语四级成绩), and Resume Studio fills from that record without the AI;
+- name, phone, e-mail, degree, school and graduation come from the resume itself (DERIVED): never kept twice;
 - "relatives at this company" (亲属回避) depends on the company: it is answered from the user's list of the
   companies where they have relatives (`relatives`), and only once the user said that list is complete;
 - sensitive values (证件号码, 家庭住址, 紧急联系人电话) are typed into the site by Resume Studio itself
@@ -66,8 +68,34 @@ PRESETS: dict[str, dict[str, Any]] = {
     "emergency_relation": {"group": "emergency", "name": _t("Emergency contact's relation"), "aliases": ["紧急联系人关系", "与紧急联系人关系", "与本人关系"], "kind": "text"},
     "emergency_phone": {"group": "emergency", "name": _t("Emergency contact's phone"), "aliases": ["紧急联系人电话", "紧急联系人手机", "紧急联系电话", "紧急联系人方式", "紧急联系方式", "紧急联系人联系方式"],
                         "kind": "text", "sensitive": True},
+    # languages and research
+    "cet4": {"group": "education", "name": _t("CET-4 score"), "example": _t("e.g. 560"), "kind": "text",
+             "aliases": ["大学英语四级成绩", "大学英语四级", "英语四级成绩", "英语四级", "四级成绩", "cet-4", "cet4", "cet-4 score"]},
+    "cet6": {"group": "education", "name": _t("CET-6 score"), "example": _t("e.g. 520"), "kind": "text",
+             "aliases": ["大学英语六级成绩", "大学英语六级", "英语六级成绩", "英语六级", "六级成绩", "cet-6", "cet6", "cet-6 score"]},
+    "ielts": {"group": "education", "name": _t("IELTS overall score"), "example": _t("e.g. 7.0"), "kind": "text",
+              "aliases": ["雅思总分", "雅思成绩", "雅思", "ielts", "ielts score"]},
+    "toefl": {"group": "education", "name": _t("TOEFL total score"), "example": _t("e.g. 100"), "kind": "text",
+              "aliases": ["托福总分", "托福成绩", "托福", "toefl", "toefl score"]},
+    "other_language": {"group": "education", "name": _t("Other language certificates and scores"), "kind": "text",
+                       "example": _t("e.g. JLPT N2; none: leave empty"), "aliases": ["其他外语证书及成绩", "其他外语证书", "其他语言证书", "第二外语"]},
+    "english_speaking": {"group": "education", "name": _t("English listening and speaking"), "kind": "choice", "options": ["一般", "良好", "熟练", "精通"],
+                         "aliases": ["英语听说能力", "外语听说能力", "听说能力", "英语口语水平", "英语口语"]},
+    "publications": {"group": "education", "name": _t("Papers and patents"), "kind": "text",
+                     "example": _t("e.g. none; or each: title, journal or patent number, year"),
+                     "aliases": ["论文与专利", "论文及专利", "专利论文", "发表论文", "科研成果", "论文", "专利"]},
+    # job preferences
+    "cities": {"group": "intent", "name": _t("Preferred work cities"), "example": _t("e.g. Shanghai, Suzhou, Nanjing"), "kind": "text",
+               "aliases": ["期望工作城市", "期望工作地", "期望工作地点", "意向城市", "意向工作地", "意向工作城市", "期望城市"]},
+    "relocate": {"group": "intent", "name": _t("Open to assignment to another city"), "kind": "choice", "options": ["是", "否"],
+                 "aliases": ["是否接受地域调配", "是否服从地域调配", "是否服从工作地点调配", "是否接受工作地点调剂", "是否接受异地工作"]},
+    "reassign": {"group": "intent", "name": _t("Open to assignment to another role"), "kind": "choice", "options": ["是", "否"],
+                 "aliases": ["是否接受岗位调配", "是否服从岗位调配", "是否接受岗位调剂", "是否服从岗位调剂", "是否接受调剂"]},
+    # other
+    "hobbies": {"group": "other", "name": _t("Interests and hobbies"), "example": _t("e.g. long-distance running, photography"), "kind": "text",
+                "aliases": ["特长爱好", "兴趣爱好", "爱好特长", "个人特长", "特长", "爱好"]},
 }
-RELATIVES = {"name": _t("Relatives at the company"), "aliases": ["是否有亲属在本公司", "是否有亲属在本公司任职", "是否有亲属在本单位",
+RELATIVES = {"name": _t("Relatives at the company"), "aliases": ["是否有亲属在本公司", "是否有亲属在本公司任职", "是否有亲属在本公司工作", "是否有亲属在本单位",
                                                           "亲属关系", "亲属回避", "是否有亲友在本公司", "relatives at the company"]}
 # what the resume's own profile already says: never kept here as well
 DERIVED: dict[str, list[str]] = {"name": ["姓名", "名字", "name", "full name"],
@@ -78,12 +106,14 @@ DERIVED: dict[str, list[str]] = {"name": ["姓名", "名字", "name", "full name
                                  "school": ["毕业院校", "毕业学校", "最高学历毕业院校", "school"],
                                  "graduation": ["毕业时间", "毕业日期", "预计毕业时间", "毕业年月", "graduation date"]}
 _FRESH = re.compile(r"是否(\d{4})届(应届)?毕业生")   # 是否2027届应届毕业生: from the latest education's end
-_NEVER = re.compile(r"照片|头像|附件|上传|证件照|photo", re.I)   # a file slot, never an answer kept here
-_PER_COMPANY = re.compile(r"期望工作地|意向城市|意向工作地|意向岗位|期望岗位|意向职位|应聘岗位|志愿")
+# what the resume answers, as the window names it where a site's field is matched to it
+DERIVED_NAMES = {"name": _t("Name (from the resume)"), "phone": _t("Phone (from the resume)"), "email": _t("E-mail (from the resume)"),
+                 "degree": _t("Highest degree (from the resume)"), "school": _t("School (from the resume)"),
+                 "graduation": _t("Graduation date (from the resume)")}
 KINDS = ("text", "choice", "date")
 # the groups the window shows, in order, by what the field is about (never by where it came from)
 GROUPS = {"basic": _t("Basic information"), "identity": _t("ID and residence"), "emergency": _t("Emergency contact"),
-          "intent": _t("Job preferences"), "education": _t("Education details"), "other": _t("Other")}
+          "intent": _t("Job preferences"), "education": _t("Languages and research"), "other": _t("Other")}
 _GUESS = [("emergency", r"紧急"), ("education", r"排名|绩点|gpa|挂科|英语|四级|六级|cet|雅思|托福|ielts|toefl|专业|学历|学位|奖学金|成绩|分数|听说|外语|导师|论文|专利|学制|实验室"),
           ("identity", r"证件|户口|户籍|籍贯|身份证|护照|住址|地址|居住|生源"),
           ("intent", r"意向|期望|到岗|入职|调剂|调配|实习时长|每周|薪|城市|工作地|渠道|来源|推荐人|内推"),
@@ -149,20 +179,15 @@ class Facts:
             out.append({"id": key, "preset": True, "group": f.get("group") if f.get("group") in GROUPS else p["group"],
                         "per_company": bool(f.get("per_company")), "name": p["name"], "aliases": list(p["aliases"]) + [a for a in f.get("aliases") or [] if a not in p["aliases"]],
                         "kind": p["kind"], "options": list(p.get("options") or []), "sensitive": bool(p.get("sensitive")),
-                        "value": str(f.get("value") or ""), "seen_on": list(f.get("seen_on") or []), "at": f.get("at")})
-        known = {norm(w) for p in PRESETS.values() for w in [p["name"], *p["aliases"]]}
+                        "example": p.get("example", ""), "value": str(f.get("value") or ""), "at": f.get("at")})
         for fid, f in kept.items():
-            if fid in PRESETS:
-                continue
-            label = str(f.get("name") or "")
-            # taken in before a preset or the resume knew its wording, and never answered: the other one is it
-            if not f.get("value") and (norm(label) in known or self.derived(label) or self.is_relatives(label) or _NEVER.search(label)):
+            if fid in PRESETS or f.get("seen_on"):   # seen_on: a site's own wording taken in by an older version; gone
                 continue
             out.append({"id": fid, "preset": False, "group": f.get("group") if f.get("group") in GROUPS else guess_group(str(f.get("name") or "")),
                         "per_company": bool(f.get("per_company")), "name": str(f.get("name") or ""), "aliases": list(f.get("aliases") or []),
                         "kind": f.get("kind") if f.get("kind") in KINDS else "text", "options": [str(o) for o in f.get("options") or []],
-                        "sensitive": bool(f.get("sensitive")), "value": str(f.get("value") or ""),
-                        "seen_on": list(f.get("seen_on") or []), "at": f.get("at")})
+                        "sensitive": bool(f.get("sensitive")), "example": str(f.get("example") or ""), "value": str(f.get("value") or ""),
+                        "at": f.get("at")})
         return out
 
     def relatives(self) -> dict:
@@ -175,9 +200,9 @@ class Facts:
     def _save_field(self, f: dict) -> None:
         raw = self._raw()
         rest = [x for x in raw.get("fields") or [] if isinstance(x, dict) and x.get("id") != f["id"]]
-        keep = {k: f[k] for k in ("id", "name", "aliases", "kind", "options", "sensitive", "value", "seen_on", "at", "group", "per_company") if k in f}
+        keep = {k: f[k] for k in ("id", "name", "aliases", "kind", "options", "sensitive", "example", "value", "at", "group", "per_company") if k in f}
         if f["id"] in PRESETS:   # the preset says the rest
-            keep = {"id": f["id"], "value": f.get("value", ""), "seen_on": f.get("seen_on") or [], "at": f.get("at"),
+            keep = {"id": f["id"], "value": f.get("value", ""), "at": f.get("at"),
                     "group": f.get("group") if f.get("group") != PRESETS[f["id"]]["group"] else None, "per_company": bool(f.get("per_company")),
                     "aliases": [a for a in f.get("aliases") or [] if a not in PRESETS[f["id"]]["aliases"]]}
         raw["fields"] = [*rest, keep]
@@ -209,30 +234,28 @@ class Facts:
         n = norm(label)
         return bool(n) and (n in {norm(a) for a in RELATIVES["aliases"]} or ("亲属" in n and ("本公司" in n or "本单位" in n or "任职" in n)))
 
-    # ---- taking in what a site asks ----------------------------------------------------------------
-    def absorb(self, label: str, site_id: str = "", *, kind: str = "", options: list[str] | None = None,
-               sensitive: bool | None = None, group: str = "") -> dict | None:
-        """A field a site asked: the one that knows it (noting the site), else a new one under the site's own wording.
-        None for what is never kept here (the resume's own name, phone, e-mail; relatives, answered per company)."""
-        label = re.sub(r"\s+", " ", re.sub(r"^\s*(请选择|请填写|请输入)", "", str(label or ""))).strip(" *＊:：")
-        if not norm(label) or self.derived(label) or self.is_relatives(label) or _NEVER.search(label):
-            return None
+    # ---- a field of the user's own ------------------------------------------------------------------
+    def add(self, name: str, *, kind: str = "", options: list[str] | None = None, sensitive: bool | None = None,
+            group: str = "", example: str = "", per_company: bool = False) -> dict:
+        """A new field, under a name that says what it holds (大学英语专业四级成绩, not a site's column 成绩). Its kind
+        is guessed from the name unless given; the user can change it."""
+        name = re.sub(r"\s+", " ", str(name or "")).strip(" *＊:：")
+        if not norm(name):
+            raise ValueError("a field needs a name")
+        if self.derived(name) or self.is_relatives(name):
+            raise ValueError(f"“{name}” comes from the resume or the relatives list already")
         with self.lock:
-            f = self.find(label)
-            if f is None:
-                fid = "c" + str(int(time.time() * 1000))
-                while any(x["id"] == fid for x in self.fields()):
-                    fid = "c" + str(int(fid[1:]) + 1)
-                f = {"id": fid, "preset": False, "group": group if group in GROUPS else guess_group(label),
-                     "per_company": bool(_PER_COMPANY.search(label)),
-                     "name": label, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else guess_kind(label)[0]),
-                     "options": [str(o) for o in options or []] or (guess_kind(label)[1] if kind not in KINDS else []), "sensitive": bool(sensitive), "value": "", "seen_on": [], "at": None}
-            elif options and not f["preset"]:
-                f["options"] = list(dict.fromkeys([*f["options"], *[str(o) for o in options]]))
-                if f["kind"] == "text":
-                    f["kind"] = "choice"
-            if site_id and site_id not in f["seen_on"]:
-                f["seen_on"].append(site_id)
+            other = self.find(name)
+            if other is not None:
+                raise ValueError(f"“{name}” is already the field {other['name']}")
+            fid = "c" + str(int(time.time() * 1000))
+            while any(x["id"] == fid for x in self.fields()):
+                fid = "c" + str(int(fid[1:]) + 1)
+            gk, go = guess_kind(name)
+            f = {"id": fid, "preset": False, "group": group if group in GROUPS else guess_group(name), "per_company": bool(per_company),
+                 "name": name, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else gk),
+                 "options": [str(o) for o in options or []] or (go if kind not in KINDS else []), "sensitive": bool(sensitive),
+                 "example": str(example or ""), "value": "", "at": None}
             self._save_field(f)
         self.on_change()
         return f
@@ -278,7 +301,8 @@ class Facts:
                 if sensitive is not None:
                     f["sensitive"] = bool(sensitive)
             self._save_field(f)
-            return f
+        self.on_change()
+        return f
 
     def remove(self, fid: str) -> None:
         """A field taken in goes (a preset only loses its answer)."""
@@ -349,22 +373,42 @@ class Facts:
     # ---- what a site's field should say -------------------------------------------------------------
     def answer(self, label: str, *, company_id: str = "", company_name: str = "", lang: str = "zh",
                profile: dict | None = None, doc: dict | None = None) -> tuple[str, dict | None]:
-        """(the value this site's field should hold, the field it is) — "" when nothing known answers it."""
-        if self.is_relatives(label):
+        """(the value a field worded `label` should hold, the field it is) — "" when nothing known answers it."""
+        target = self.match(label)
+        if not target:
+            return "", None
+        return self.value_of(target, company_id=company_id, company_name=company_name, lang=lang, doc=doc or {"profile": profile or {}})
+
+    def value_of(self, target: str, *, company_id: str = "", company_name: str = "", lang: str = "zh",
+                 doc: dict | None = None) -> tuple[str, dict | None]:
+        """(what `target` says, the field it is): a field's id, a DERIVED key, "fresh:<year>" or "relatives"."""
+        doc = doc or {}
+        if target == "relatives":
             rel = self.relatives_at(company_id, company_name)
             if rel is None:
-                return "", None
+                return "", {"id": "relatives", "name": RELATIVES["name"], "sensitive": False, "kind": "choice"}
             yes, no = ("是", "否") if lang.startswith(("zh", "ja")) else ("Yes", "No")
             return (yes if rel else no), {"id": "relatives", "name": RELATIVES["name"], "sensitive": False, "kind": "choice"}
+        if target in DERIVED or target.startswith("fresh:"):
+            got = _from_profile(doc.get("profile") or {}, target, lang) if target in ("name", "phone", "email") else _from_education(doc, target, lang)
+            return got, {"id": target, "name": DERIVED_NAMES.get(target, target), "sensitive": False, "kind": "text", "derived": True}
+        f = next((x for x in self.fields() if x["id"] == target), None)
+        if f is None:
+            return "", None
+        if f["per_company"]:
+            return self.company_answers(company_id).get(f["id"], ""), f
+        return f["value"], f
+
+    def match(self, label: str) -> str:
+        """The target that answers a site's field by its wording alone: "relatives", a DERIVED key, "fresh:<year>", a
+        field's id; "" for none."""
+        if self.is_relatives(label):
+            return "relatives"
         d = self.derived(label)
         if d:
-            doc = doc or {"profile": profile or {}}
-            got = _from_profile(doc.get("profile") or {}, d, lang) if d in ("name", "phone", "email") else _from_education(doc, d, lang)
-            return got, {"id": d, "name": d, "sensitive": False, "kind": "text", "derived": True}
+            return d
         f = self.find(label)
-        if f and f["per_company"]:
-            return self.company_answers(company_id).get(f["id"], ""), f
-        return (f["value"] if f else ""), f
+        return f["id"] if f else ""
 
     def same(self, a: str, b: str) -> bool:
         return norm(a) == norm(b)
@@ -406,7 +450,7 @@ class Facts:
             v = here.get(f["id"], "") if f["per_company"] else f["value"]
             if f["sensitive"] and v:
                 v = f"(saved, hidden: type it with `type <ref> --fact \"{f['name']}\"`)"
-            out.append({"name": f["name"], "aliases": f["aliases"], "kind": f["kind"],
+            out.append({"id": f["id"], "name": f["name"], "aliases": f["aliases"], "kind": f["kind"], **({"example": f["example"]} if f.get("example") else {}),
                         **({"options": f["options"]} if f["kind"] == "choice" and len(f["options"]) <= 12 else {}),
                         "value": v, **({"sensitive": True} if f["sensitive"] else {}), **({"per_company": True} if f["per_company"] else {})})
         return out
@@ -456,3 +500,38 @@ def _from_education(doc: dict, what: str, lang: str = "zh") -> str:
     if what == "school":
         return re.sub(r"[（(][^）)]*[）)]", "", model.tr(last.get("subtitle") or last.get("org"), lang)).strip()
     return ""
+
+
+# ---- a site asking a fact another way: a rule recorded with the site's field (autofill/service.py form_map) ----
+RULE_OPS = (">=", ">", "<=", "<", "=", "!=", "filled")
+_NONE = {"", "无", "没有", "暂无", "none", "no", "n/a", "na", "-"}
+
+
+def apply_rule(value: str, rule: dict | None) -> str:
+    """What a site's field says, worked out from the field it is matched to:
+    - {"op": ">=", "than": "425", "yes": "是", "no": "否"}: a yes/no by comparing the number in `value`
+      (大学英语四级成绩 560 → 四级是否≥425分: 是); "=" and "!=" compare text; "filled": anything but empty / 无;
+    - {"as": {"共青团员": "中国共产主义青年团团员"}}: the site's own wording of an answer.
+    "" while `value` is empty (nothing to work out from), except for "filled"."""
+    v = str(value or "").strip()
+    if not rule:
+        return v
+    if rule.get("as"):
+        return str(rule["as"].get(v, v))
+    op = rule.get("op")
+    if op not in RULE_OPS:
+        return v
+    yes, no = str(rule.get("yes") or "是"), str(rule.get("no") or "否")
+    if op == "filled":
+        return no if v.lower() in _NONE else yes
+    if not v:
+        return ""
+    than = str(rule.get("than") or "")
+    if op in ("=", "!="):
+        hit = norm(v) == norm(than)
+        return yes if hit == (op == "=") else no
+    m, n = re.search(r"-?\d+(?:\.\d+)?", v), re.search(r"-?\d+(?:\.\d+)?", than)
+    if not m or not n:
+        return ""
+    a, b = float(m.group()), float(n.group())
+    return yes if {">=": a >= b, ">": a > b, "<=": a <= b, "<": a < b}[op] else no

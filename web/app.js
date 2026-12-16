@@ -553,7 +553,6 @@ function outlineRows({ pop = false } = {}) {
   if (pop) out.push(h("div", { class: "rail-head" }, h("span", { class: "t" }, t("Outline")),
     h("button", { class: "btn sm ghost", title: t("Keep the outline as a rail beside the resume"), onclick: () => setOutline(true) }, icon("chevRight"), t("Pin"))));
   const info = nav("details", t("Applicant information"), "clipboard");
-  if (typeof factsWaiting === "function" && factsWaiting()) info.append(h("span", { class: "nav-count warn" }, String(factsWaiting())));
   out.push(nav("profile", t("Profile"), "user"), info, nav("sections", t("Sections & resume settings"), "grid"));
   if (job) {
     const st = versionStatus(v.id) || {};

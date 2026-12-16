@@ -29,7 +29,11 @@ class Autofill:
         self.studio = studio
         self.root = studio.store.state_dir / "autofill"
         self.lock = threading.RLock()
-        self.facts = facts_mod.Facts(self.root)   # the user's applicant details (个人信息), shared by every site
+        self.facts = facts_mod.Facts(self.root)   # the user's applicant details (申请人信息), shared by every site
+        try:
+            self.migrate_taken_in()
+        except (OSError, ValueError):
+            pass
         # the tracker's companies (jobhunt), id -> company: a company's 网申 profile takes its name, address, system
         # and subset from there. Set by the app once the tracker exists; none until then.
         self.companies: Callable[[], dict[str, dict]] = lambda: {}
@@ -327,11 +331,107 @@ class Autofill:
     def _company_name(self, site: Site) -> str:
         return str((self._companies().get(site.company) or {}).get("name") or site.name) if site.kind == "company" else site.name
 
-    def form_answer(self, site: Site, label: str, st: dict | None = None) -> tuple[str, dict | None]:
-        doc, _ = self.studio.store.load()
+    def form_target(self, site: Site, label: str, st: dict | None = None, doc: dict | None = None) -> dict:
+        """Which of the user's facts answers this site's field, and what it says here:
+        {"to" (a field's id, a resume key, "relatives", "" for none), "how" ("set": recorded for this site, by the AI
+        or the user; "auto": by the field's wording; "site": an answer for this site only; "none"), "rule",
+        "value", "field" (the field it is, or None)}. A recorded match wins over the wording."""
+        st = self.load(site.id) if st is None else st
+        if doc is None:
+            doc, _ = self.studio.store.load()
         _, lang = self.target(site, st)
-        return self.facts.answer(label, company_id=site.company, company_name=self._company_name(site), lang=lang,
-                                 profile=doc.get("profile") or {}, doc=doc)
+        m = (st.get("form_map") or {}).get(label) or {}
+        if "value" in m:
+            return {"to": "", "how": "site", "rule": None, "value": str(m["value"]), "field": None}
+        to, how = (str(m.get("to") or ""), "set") if m.get("to") else (self.facts.match(label), "auto")
+        if not to:
+            return {"to": "", "how": "none", "rule": None, "value": "", "field": None}
+        raw, f = self.facts.value_of(to, company_id=site.company, company_name=self._company_name(site), lang=lang, doc=doc)
+        rule = m.get("rule") if how == "set" else None
+        return {"to": to, "how": how, "rule": rule, "value": facts_mod.apply_rule(raw, rule), "field": f}
+
+    def form_answer(self, site: Site, label: str, st: dict | None = None) -> tuple[str, dict | None]:
+        """(what this site's field should say, the field it comes from). `label` may also name a field of the user's
+        own (`type --fact "<field>"`)."""
+        t = self.form_target(site, label, st)
+        if t["how"] == "none":
+            f = next((x for x in self.facts.fields() if x["id"] == label), None) or self.facts.find(label)
+            if f is not None:
+                return self.form_answer(site, label, {**(st or self.load(site.id)), "form_map": {label: {"to": f["id"]}}})
+        return t["value"], t["field"]
+
+    def form_fields(self, site: Site, st: dict | None = None) -> list[dict]:
+        """Every field of the site's personal part, in the site's order: what it shows, which fact answers it and
+        what that says here (a sensitive one masked); `state` "ok", "unmatched" (no fact answers it yet) or
+        "unanswered" (its fact has no answer yet)."""
+        st = self.load(site.id) if st is None else st
+        base, _ = self.copies(site.id, st)
+        form = (base or {}).get("form")
+        if not isinstance(form, dict):
+            return []
+        doc, _ = self.studio.store.load()
+        out = []
+        for label, now in form.items():
+            t = self.form_target(site, label, st, doc)
+            f = t["field"] or {}
+            secret = bool(f.get("sensitive"))
+            hide = lambda s: ("•" * min(len(s), 8)) if secret and s else s   # noqa: E731
+            out.append({"label": label, "now": hide(str(now or "")), "to": t["to"], "how": t["how"], "rule": t["rule"],
+                        "field_name": f.get("name", ""), "derived": bool(f.get("derived")), "sensitive": secret, "value": hide(t["value"]),
+                        "state": "unmatched" if t["how"] == "none" else "ok" if t["value"] else "unanswered"})
+        return out
+
+    def set_form_map(self, site_id: str, label: str, entry: dict | None) -> dict:
+        """Record which fact answers a site's field (`{"to": id, "rule"?}`), an answer for this site only
+        (`{"value"}`), or forget it (None: back to matching by wording)."""
+        label = str(label or "").strip()
+        if not label:
+            raise ValueError("no field")
+        clean: dict | None = None
+        if entry is not None:
+            if "value" in entry:
+                clean = {"value": str(entry["value"] or "").strip()}
+            else:
+                to = str(entry.get("to") or "").strip()
+                known = {f["id"] for f in self.facts.fields()} | set(facts_mod.DERIVED) | {"relatives"}
+                if to not in known and not to.startswith("fresh:"):
+                    raise ValueError(f"no field “{to}”")
+                clean = {"to": to}
+                rule = entry.get("rule")
+                if rule:
+                    if rule.get("as"):
+                        clean["rule"] = {"as": {str(k): str(v) for k, v in dict(rule["as"]).items()}}
+                    elif rule.get("op") in facts_mod.RULE_OPS:
+                        clean["rule"] = {k: str(rule[k]) for k in ("op", "than", "yes", "no") if rule.get(k) is not None}
+                    else:
+                        raise ValueError(f"a rule's op is one of {', '.join(facts_mod.RULE_OPS)}")
+        with self.lock:
+            st = self.load(site_id)
+            fm = dict(st.get("form_map") or {})
+            if clean is None:
+                fm.pop(label, None)
+            else:
+                fm[label] = clean
+            return self.save(site_id, form_map=fm)
+
+    def migrate_taken_in(self) -> None:
+        """An older version took a site's own wordings in as fields of the user's (成绩, 分数, 英语考试…). Their
+        answers move to the site they came from as that site's own answer; the fields go (`Facts.fields` skips them)."""
+        raw = self.facts._raw()
+        done = raw.get("migrated") or []
+        if "site-wordings" in done:
+            return
+        for f in raw.get("fields") or []:
+            if not isinstance(f, dict) or str(f.get("id")) in facts_mod.PRESETS or not f.get("seen_on") or not f.get("value"):
+                continue
+            for sid in f["seen_on"]:
+                st = self.load(sid)
+                if st and str(f.get("name")) not in (st.get("form_map") or {}):
+                    self.set_form_map(sid, str(f["name"]), {"value": f["value"]})
+        raw = self.facts._raw()
+        raw["fields"] = [f for f in raw.get("fields") or [] if isinstance(f, dict) and (str(f.get("id")) in facts_mod.PRESETS or not f.get("seen_on"))]
+        raw["migrated"] = [*done, "site-wordings"]
+        self.facts._write(raw)
 
     def _form_pending(self, site: Site, st: dict, base: dict | None) -> list[dict]:
         """A change per field of the site's personal part whose answer the user gave and the site doesn't hold (only
@@ -341,9 +441,11 @@ class Autofill:
         if not isinstance(form, dict):
             return []
         pushed = st.get("form_pushed") or {}
+        doc, _ = self.studio.store.load()
         out = []
         for label, now in form.items():
-            want, f = self.form_answer(site, label, st)
+            t = self.form_target(site, label, st, doc)
+            want, f = t["value"], t["field"]
             if not want or self.facts.same(want, now):
                 continue
             p = pushed.get(label) or {}
@@ -459,7 +561,7 @@ class Autofill:
                 "route": {"recorded": bool(r), "pages": len((r or {}).get("pages") or []), "covers": route.covers(r),
                           "at": st.get("route_at"), "broken": broken},
                 "recipes": sorted((st.get("recipes") or {}).keys()), "recipe_broken": st.get("recipe_broken") or {},
-                "pending": self.pending(site, st), "reference": self.reference(site, local, st),
+                "pending": self.pending(site, st), "reference": self.reference(site, local, st), "form_fields": self.form_fields(site, st),
                 "signed_out": bool(st.get("signed_out")), "read_chat": st.get("read_chat"),
                 "apply_chat": st.get("apply_chat"), "applying": st.get("applying") or [], "applied": st.get("applied") or {}}
 
@@ -477,8 +579,6 @@ class Autofill:
     # ---- a fresh read of the site comes in (by the route, or from Claude) ---------------
     def take_reading(self, site: Site, reading: dict, scope: list[str] | None, mode: str) -> dict:
         reading = {**reading, "items": [{**i, "fields": _dates(i.get("fields") or {})} for i in reading.get("items") or []]}
-        for label in (reading.get("form") or {}):   # a field nothing here knew: taken in, for the user to answer once
-            self.facts.absorb(label, site.id)
         with self.lock:
             st = self.load(site.id)
             base, local = self.copies(site.id, st)

@@ -2264,14 +2264,14 @@ def test_an_open_cards_head_stays_at_the_top_and_folds_from_there(page, server):
         const card = document.querySelector('.hunt-wrap.is-page .postings-card');
         sc.scrollTop += card.getBoundingClientRect().top - sc.getBoundingClientRect().top + 900; }""")
     at = pg.evaluate(pos)
-    assert at["card"] < -800 and abs(at["head"]) < 1, at                       # the card's top is far above; its head is at the top
+    assert at["card"] < -800 and abs(at["head"] - 44) < 1, at                  # the card's top is far above; its head sits under the page's back bar
     for scheme in ("light", "dark"):
         pg.emulate_media(color_scheme=scheme)
         pg.screenshot(path=str(ART / f"hunt-sticky-head-{scheme}.png"))
     pg.emulate_media(color_scheme="light")
     pg.click(card + " > .card-h .card-fold")
     at = pg.evaluate(pos)
-    assert at["folded"] and abs(at["card"]) < 1, at                           # folded where its head was, not off above
+    assert at["folded"] and abs(at["card"] - 44) < 1, at                      # folded where its head was (under the back bar), not off above
     pg.click(card + " > .card-h .card-fold")                                   # open again for the tests after it
     pg.click(".hunt-tab[data-tab=companies]")
     pg.wait_for_selector(".hunt-wrap:not(.is-page)")
@@ -4861,11 +4861,11 @@ def test_personal_information_is_answered_once_for_every_site(page_all, server):
     pg.press("#fact-salary", "Tab")
     wait_until(lambda: next(f for f in facts()["fields"] if f["id"] == "salary")["value"] == "15k-20k", msg="typed answer saved")
     # a field added to a group by that group's own +
-    pg.click(".fx-add[data-group=education]")
-    pg.fill("#fx-new", "英语等级")
+    pg.click(".fx-add[data-group=intent]")
+    pg.fill("#fx-new", "意向岗位")
     pg.press("#fx-new", "Enter")
-    wait_until(lambda: any(f["name"] == "英语等级" and f["group"] == "education" for f in facts()["fields"]), msg="added to its group")
-    fid = next(f["id"] for f in facts()["fields"] if f["name"] == "英语等级")
+    wait_until(lambda: any(f["name"] == "意向岗位" and f["group"] == "intent" for f in facts()["fields"]), msg="added to its group")
+    fid = next(f["id"] for f in facts()["fields"] if f["name"] == "意向岗位")
     pg.wait_for_selector(f".fx-card [data-fact={fid}]")
     # a field whose answer differs by company: answered on the company's page
     pg.click(f"[data-fact={fid}] .fx-more")
@@ -4875,9 +4875,9 @@ def test_personal_information_is_answered_once_for_every_site(page_all, server):
     pg.keyboard.press("Control+3")
     pg.evaluate(f"() => openHunt('company', '{c['id']}')")
     pg.wait_for_selector(f"#fact-{fid}-co")
-    pg.fill(f"#fact-{fid}-co", "CET-6")
+    pg.fill(f"#fact-{fid}-co", "算法工程师")
     pg.press(f"#fact-{fid}-co", "Tab")
-    wait_until(lambda: facts()["by_company"].get(c["id"], {}).get(fid) == "CET-6", msg="the company's own answer")
+    wait_until(lambda: facts()["by_company"].get(c["id"], {}).get(fid) == "算法工程师", msg="the company's own answer")
     pg.click(".hunt-tab[data-tab=companies]")
     pg.evaluate("() => openPersonalInfo()")
     pg.wait_for_selector(f"[data-fact={fid}] .fx-percompany")
@@ -4939,27 +4939,62 @@ def test_applicant_details_rows_are_level(page_all, server):
     assert abs(tops[0] - tops[1]) < 1 and abs(tops[2] - tops[3]) < 1, tops
 
 
-def test_a_sites_unanswered_fields_are_one_reminder_that_leads_to_them(page_all, server):
-    """申请人信息 never lists which companies asked a field (the user, 2026-12-17: "记得这些有什么用"); a site whose push
-    waits for answers is one line at the top, "LinkedIn 推送前还需填写 2 项", that goes to the first of them, and
-    those fields carry a quiet ring."""
+def test_a_sites_fields_are_matched_to_applicant_information_on_its_page(page_all, server):
+    """A site's personal-information fields are listed on its page under 网申 (the copy): which applicant item answers
+    each and what goes in. 申请人信息 lists the user's own facts only, never a site's columns (成绩, 分数: user,
+    2026-12-17). A field no item answers is marked; it is matched from a list, or answered for this site only; a
+    rule shows how a site's question is worked out; an item not answered yet leads to its box."""
     pg = page_all
-    now = {"url": "https://www.linkedin.com/in/alex/", "basics": {"headline": "", "about": ""}, "items": [], "skills": [],
-           "form": {"籍贯": "", "特长爱好": "", "姓名": "Alex"}}
-    assert server.req("POST", "/api/autofill/linkedin/current", now)[0] == 200
+    form = {"政治面貌": "", "外语考试（第1行）· 成绩": "", "大学生英语四级是否≥425分？": "", "备注": "", "姓名": "Alex"}
+    assert server.req("POST", "/api/autofill/linkedin/current", {"url": "https://www.linkedin.com/in/alex/", "basics": {"headline": "", "about": ""},
+                                                                 "items": [], "skills": [], "form": form})[0] == 200
+    server.req("PUT", "/api/autofill/linkedin/form-map", {"label": "大学生英语四级是否≥425分？", "to": "cet4",
+                                                          "rule": {"op": ">=", "than": "425", "yes": "是", "no": "否"}})
     pg.evaluate("() => openPersonalInfo()")
-    pg.wait_for_selector(".fx-need[data-site=linkedin]")
-    assert pg.inner_text(".fx-need[data-site=linkedin]") == "LinkedIn 推送前还需填写 2 项"
-    assert "曾要求" not in pg.inner_text("#editor")
-    ringed = pg.evaluate("() => [...document.querySelectorAll('.fx-needed')].map((e) => e.dataset.fact)")
-    assert ringed[0] == "native_place" and len(ringed) == 2, ringed
-    pg.click(".fx-need[data-site=linkedin]")
-    wait_until(lambda: pg.evaluate("() => document.activeElement.id") == "fact-native_place", msg="the first one ready to type in")
-    pg.fill("#fact-native_place", "江苏南京")
-    pg.press("#fact-native_place", "Tab")
-    pg.wait_for_selector(".fx-need[data-site=linkedin]:has-text('1 项')")
-    pg.screenshot(path=str(ART / "facts-needed.png"))
-
+    pg.wait_for_selector("[data-fact=cet4]")
+    assert "成绩" not in pg.locator(".fx-name").all_inner_texts() and "备注" not in pg.locator(".fx-name").all_inner_texts()
+    assert "例如：560" == pg.get_attribute("#fact-cet4", "placeholder")
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=platforms]")
+    pg.click("text=LinkedIn")
+    pg.wait_for_selector("#fill-form .ffm-row")
+    rows = lambda: {r["label"]: r for r in pg.evaluate("""() => [...document.querySelectorAll('#fill-form .ffm-row')].map((r) => ({
+        label: r.dataset.label, open: r.classList.contains('ffm-open'), to: r.querySelector('.ffm-pick').dataset.value,
+        said: r.querySelector('.ffm-said').innerText.trim(), rule: (r.querySelector('.ffm-rule') || {}).innerText || '' }))""")}   # noqa: E731
+    r = rows()
+    assert r["政治面貌"]["to"] == "political" and r["姓名"]["said"] == "Alex Chen" and not r["姓名"]["open"]
+    assert r["备注"]["open"] and r["备注"]["to"] == "" and r["外语考试（第1行）· 成绩"]["open"]
+    assert "大学英语四级成绩" in r["大学生英语四级是否≥425分？"]["rule"] and "≥ 425" in r["大学生英语四级是否≥425分？"]["rule"]
+    assert "4" in pg.inner_text("#fill-form .fg-title")      # 政治面貌, 外语考试…成绩, 备注, and 四级 (its score not given yet)
+    # matched from the list: the score is the user's CET-4 score
+    choose(pg, "[data-label='外语考试（第1行）· 成绩'] .ffm-pick", "cet4")
+    wait_until(lambda: rows()["外语考试（第1行）· 成绩"]["to"] == "cet4", msg="matched")
+    # an answer for this site only
+    choose(pg, "[data-label='备注'] .ffm-pick", "__site")
+    pg.wait_for_selector("[data-label='备注'] .ffm-own")
+    pg.fill("[data-label='备注'] .ffm-own", "无")
+    pg.press("[data-label='备注'] .ffm-own", "Tab")
+    wait_until(lambda: not rows()["备注"]["open"], msg="answered for this site")
+    pg.screenshot(path=str(ART / "site-form-fields.png"))
+    # an item with no answer yet leads to its box
+    pg.click("[data-label='外语考试（第1行）· 成绩'] .ffm-fill")
+    wait_until(lambda: pg.evaluate("() => document.activeElement.id") == "fact-cet4", msg="the item's box ready to type in")
+    pg.fill("#fact-cet4", "560")
+    pg.press("#fact-cet4", "Tab")
+    wait_until(lambda: {x["label"]: x["value"] for x in server.req("GET", "/api/autofill/linkedin")[1]["form_fields"]}["大学生英语四级是否≥425分？"] == "是",
+               msg="the site's question worked out from the score")
+    for w in (760, 2000):
+        pg.keyboard.press("Control+3")
+        pg.set_viewport_size({"width": w, "height": 1200})
+        pg.click(".hunt-tab[data-tab=platforms]")
+        pg.click("text=LinkedIn")
+        pg.wait_for_selector("#fill-form .ffm-row")
+        pg.wait_for_timeout(300)
+        over = pg.evaluate("""() => [...document.querySelectorAll('#fill-form *')].filter((e) => {
+            const r = e.getBoundingClientRect(), c = document.querySelector('#fill-form').getBoundingClientRect();
+            return r.width && r.right > c.right + 1; }).map((e) => e.className || e.tagName)""")
+        pg.screenshot(path=str(ART / f"site-form-fields-{w}.png"))
+        assert not over, (w, over)
 
 def test_a_date_is_picked_from_a_calendar_and_a_fields_kind_can_change(page_all, server):
     """出生日期 was a text box (user, 2026-12-17): a date is picked like the resume's months, years a page at a

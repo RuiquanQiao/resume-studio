@@ -735,10 +735,12 @@ def test_a_hidden_file_field_is_listed_and_a_sensitive_answer_is_typed_unseen(li
     assert secret not in later and "[hidden: ID number]" in later, later
     facts = out(cli(data_file, "facts"))
     assert secret not in facts and "ID number" in facts
-    # a field nothing knew, taken in by the AI with the user's answer, and found again under another wording
-    r = cli(data_file, "fact", "班级排名", "--value", "前10%")
+    # a site's bare wording is never a field: a fact about the user gets a clear name of its own, then its answer
+    assert "no field" in out(cli(data_file, "fact", "班级排名", "--value", "前10%"))
+    assert "added" in out(cli(data_file, "fact", "本科班级排名", "--new", "--group", "education"))
+    r = cli(data_file, "fact", "本科班级排名", "--value", "前10%")
     assert r.returncode == 0 and "前10%" in out(r), out(r)
-    assert "班级排名" in out(cli(data_file, "facts"))
+    assert "本科班级排名" in out(cli(data_file, "facts"))
     assert "sensitive" in out(cli(data_file, "fact", "家庭住址", "--value", "某路 1 号"))   # never through the AI
 
 

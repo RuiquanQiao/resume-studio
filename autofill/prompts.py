@@ -43,12 +43,19 @@ these sites). You work in it only through this command (Bash); every call prints
 - `{b} upload <ref> "<file>"` puts a file in a file field (`file "..."` in the snapshot; the hidden one behind an
   upload button is listed too, marked hidden). Only files in the data folder; the file to attach comes in your
   instructions. Then check the page shows the file's name.
-- The user's applicant details (个人信息: 政治面貌, 民族, 证件号码, 紧急联系人…, one answer per field for every site):
-  `{b} facts` lists them. `type <ref> --fact "<field>"` types a saved answer (a sensitive one, like 证件号码, only
-  this way: you never see it, and pages show it to you as `[hidden: …]`). `{b} fact "<the site's label>"` takes in a
-  field nothing knew (`--options "a|b"` with the site's choices; `--value "..."` with the answer the user gave you),
-  and `fact "<label>" --alias-of "<field>"` notes that a label is another wording of a known field (婚恋情况 =
-  婚姻状况). Name, phone and e-mail come from the resume's profile.
+- The user's applicant details (申请人信息: 政治面貌, 证件号码, 大学英语四级成绩, 是否接受地域调配…): structured facts
+  about the user in their own terms, one answer each for every site. `{b} facts` lists them, and in a site's chat
+  which fact answers each of that site's personal-information fields. `type <ref> --fact "<the site's field or a
+  field's id>"` types the answer (a sensitive one, like 证件号码, only this way: you never see it, and pages show it
+  to you as `[hidden: …]`). `{b} map "<the site's field>" --to <field>` records which fact answers a site's field,
+  once: Resume Studio fills it from then on without you. When the site asks it another way, add how:
+  `--if ">=425" --yes 是 --no 否` (四级是否≥425分 from cet4), `--if filled` (有无论文 from publications),
+  `--as "共青团员=中国共产主义青年团团员"` (the site's wording of an answer). `map "<field>" --value "..."` is an answer
+  that holds for this site only (备注). `{b} fact "<field>" --value "..."` saves the answer the user gave you to a
+  field of theirs; `fact "<a clear name>" --new --group <g>` adds a field for a fact about the user in general that
+  none covers. A field's name says what it holds and in which unit (大学英语专业四级成绩, 驾驶证类型): never a site's
+  bare column (成绩, 分数, 类型), never one company's question. Name, phone, e-mail, degree, school and graduation
+  come from the resume (`--to name|phone|email|degree|school|graduation`).
 - `{b} screenshot` saves a PNG and prints its path: open it with Read when the lines aren't enough.
 - `{b} text` — the page's plain text (long lists, when snapshots are cut off).
 - A page that shows nothing (a snapshot with no lines, or a note saying so) is still loading or drawing itself,
@@ -166,8 +173,8 @@ Resume Studio then runs by itself every time, without you. {why} Change nothing 
    The fields each section has here: {json.dumps(site.public()["fields"], ensure_ascii=False)}. Items need only
    `section` and `fields` (no `key`). `form`: every field of the personal part by the label the page shows (without
    the * of a required one), its value as shown ("" when empty; a picker's chosen text), including the ones empty
-   now: a field Resume Studio doesn't know yet is taken into the user's applicant details from this. Never a field
-   inside an experience / education / project / award item. `attachment`: the attached file's name, "" for none.
+   now. A field in a table or a repeated group is named with it, so the label alone says what it is: 外语考试（第1行）·
+   成绩, never a bare 成绩. Never a field inside an experience / education / project / award item. `attachment`: the attached file's name, "" for none.
    `h` has: `h.text(el)` (an element's visible text), `h.all(sel, root)`, `h.one(sel, root)`,
    `h.section(heading)` (the part of the page under a heading: a string or a RegExp), `h.waitFor(sel)`,
    `h.scrollToEnd()` (lazy lists), `h.sleep(ms)`.
@@ -190,10 +197,14 @@ Resume Studio then runs by itself every time, without you. {why} Change nothing 
    the user out every so often, and only the site's own answer tells that apart from a broken route).{_shape_step(site)}
 5. Then `{b} sync {site.id}`: Resume Studio reads the site by the route and updates the local copy
    {"(changes from the site come in; the user's own local edits stay)" if synced else "(the first copy of the profile)"}.
+   Then `{b} facts`: for each of the site's personal-information fields marked NOT MATCHED, `map` it to the fact
+   that answers it (with a rule when the site asks it another way). A fact about the user in general that no field
+   covers gets one (`fact "<a clear name>" --new`), then the map. Ask nothing now: a field no fact can answer stays
+   unmatched, and the window lists it on the site's page for the user.
 6. If a part really can't be read by a script, record the route for the rest and send that part's
    content once with `{b} profile {site.id} --stdin` (the whole profile, in the shape above), and say so.
-7. Reply in two or three sentences: what the route reads, and what the sync brought in. The window shows
-   the copy; don't list it.{old}"""
+7. Reply in two or three sentences: what the route reads, what the sync brought in, and how many of the site's
+   personal-information fields have no answer yet (the window lists them). The window shows the copy; don't list it.{old}"""
 
 
 def learn_message(site: Site, recorded: bool, broken: str) -> str:
@@ -235,17 +246,14 @@ you could work out, look up or ask about:
    otherwise; 是否应届 from the graduation date; a school or company is the site's own entry for it, without the
    resume's notes in brackets (南京信息工程大学（双一流） is 南京信息工程大学). Say each value you worked out, and from
    what, in that change's `done` note.
-2. **Look it up** in the user's applicant details (`facts`): a field there by its name or one of its aliases (a site's
-   label that is another wording of one: `fact "<label>" --alias-of "<field>"`, then use it). Type it with
-   `type <ref> --fact "<field>"`.
-3. **Take it in and ask**: a field neither knows is taken in under the site's own label (`fact "<label>"`, with
-   `--options` when the site offers choices). A field that belongs to one item is named with it: 班级排名（南京信息
-   工程大学）. Then ask the user (AskUserQuestion, with the site's own choices when it has them) in the same reply,
-   save the answer (`fact "<label>" --value "..."`) and go on: every later site gets it from there. A sensitive one
-   (证件号码, 家庭住址, a phone number of someone else) is never asked through you: take it in, and tell the user in one
-   line to fill it under 简历 → 申请人信息 in the window; that change waits (report it `skipped` with that reason).
-   A field whose answer depends on the company (意向城市, 意向岗位, 是否接受调剂) is taken in with `--per-company`:
-   its answer is kept on this company only, and `facts` shows this company's.
+2. **Look it up** in the user's applicant details (`facts`): the fact that answers it, recorded with `map` (with a
+   rule when the site asks it another way), then typed with `type <ref> --fact "<the site's field>"`.
+3. **Ask**: when no fact answers it, ask the user (AskUserQuestion, with the site's own choices when it has them)
+   in the same reply, then keep the answer where it belongs and go on: a fact about the user in general goes to
+   the field that holds it (`fact "<field>" --value`; `fact "<a clear name>" --new` when none does) and the site's
+   field is mapped to it; an answer for this site only (备注, this company's 意向城市) is `map "<field>" --value`.
+   A sensitive one (证件号码, 家庭住址, a phone number of someone else) is never asked through you: tell the user in
+   one line to fill it under 简历 → 申请人信息 in the window; that change waits (report it `skipped` with that reason).
    Relatives at the company (是否有亲属在本公司任职): `facts` says what the user's own list gives; when it says
    unknown, ask the user, and say that they can list such companies once under 简历 → 申请人信息 → 亲属任职公司.
 

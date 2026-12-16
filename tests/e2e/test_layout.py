@@ -707,18 +707,21 @@ def iv_open(pick=None, sel=None, hidden=False, tab="bank", rec=None, going=False
     return run
 
 
-def site_wants_answers(c):
-    """A careers site whose personal part asks fields with no answer yet, one with a long wording."""
-    form = {"籍贯": "", "是否服从岗位调配": "", "最早可到岗日期": "", "姓名": "Alex",
+def site_with_fields(c):
+    """A careers site's personal part: a field answered by wording, one by a rule, one for the site only, one with
+    no answer, one with a long wording."""
+    form = {"籍贯": "", "大学生英语四级是否≥425分？": "", "备注": "无", "外语考试（第1行）· 听说能力": "", "姓名": "Alex",
             "请说明您在校期间参与过的与所申请岗位相关的科研项目、竞赛经历或社会实践（不少于两百字）": ""}
     c.server.req("POST", "/api/autofill/linkedin/current", {"url": "https://www.linkedin.com/in/alex/", "basics": {"headline": "", "about": ""},
                                                             "items": [], "skills": [], "form": form})
+    c.server.req("PUT", "/api/autofill/linkedin/form-map", {"label": "大学生英语四级是否≥425分？", "to": "cet4",
+                                                            "rule": {"op": ">=", "than": "425", "yes": "是", "no": "否"}})
+    c.server.req("PUT", "/api/autofill/linkedin/form-map", {"label": "备注", "value": "无"})
 
 
 STATES = [
     # ---- Resume: applicant information (the fields careers sites ask beyond the resume)
-    State("resume, applicant information with a site waiting for answers", then(js("() => openPersonalInfo()"), wait(".fx-need")),
-          ["#editor .banner.fx-needs.fx-needs-slot", "#library .nav-count.warn", "#editor .fx-needed", "#editor .fx-date"], prepare=site_wants_answers),
+    State("resume, applicant information", then(js("() => openPersonalInfo()"), wait("[data-fact=cet4]")), ["#editor .fx-date", "#editor .fx-card"]),
     State("resume, applicant information, a date being picked",
           then(js("() => openPersonalInfo()"), wait("#fact-birth_date"), click("#fact-birth_date")), [".date-pop .dp-d"]),
     # ---- Resume: the document, its rail and the panes around it
@@ -1000,6 +1003,10 @@ STATES = [
                            {key: 'signin', width: 72, hidden: false, wrap: true}, {key: 'apps', width: 198, hidden: false, wrap: true}];
               F.sites.forEach((s) => { s.signed_out = true; }); paintHunt(); }""")),
           [".htable .dbv-td.wrap .state-chip.s-warn"]),
+    State("applying, a platform's personal-information fields", then(open_platform, wait("#fill-form .ffm-row"),
+          js("() => document.querySelector('#fill-form').scrollIntoView()")),
+          ["#fill-form .ffm-row.ffm-open", "#fill-form .ffm-rule", "#fill-form .ffm-own", "#fill-form .ffm-fill", "#fill-form .ffm-lead"],
+          prepare=site_with_fields),
     State("applying, a platform not read yet", then(open_platform, wait("#fillspace .fill-start")), ["#fillspace .fill-start"]),
     State("applying, a platform's copy in conflict", then(open_platform, wait("#fill-tabs .fv-tab.on"), linkedin_conflict,
                                                           wait(".ff.conflict .ff-conflict")),

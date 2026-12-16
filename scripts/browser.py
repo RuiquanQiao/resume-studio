@@ -8,9 +8,12 @@
     python scripts/browser.py type 14 --stdin <<'EOF'  # long or multi-line text
     python scripts/browser.py type 16 --fact "政治面貌"   # the user's saved answer (个人信息), typed by Resume Studio
     python scripts/browser.py upload 17 "E:/.../exports/attachments/co-x/张三_简历.pdf"   # a file field
-    python scripts/browser.py facts                      # the user's applicant details (个人信息)
-    python scripts/browser.py fact "婚恋情况" --alias-of "婚姻状况"   # a site's label that is another wording
-    python scripts/browser.py fact "班级排名（本科）" [--value "前 10%"] [--options "前5%|前10%"]   # take a field in
+    python scripts/browser.py facts                      # the user's applicant details (申请人信息) and this site's fields
+    python scripts/browser.py fact "大学英语四级成绩" --value "560"     # save the user's answer to a field of theirs
+    python scripts/browser.py fact "大学英语专业四级成绩" --new --group education   # a fact about the user in general
+    python scripts/browser.py map "婚恋情况" --to marital               # which fact answers one of the site's fields
+    python scripts/browser.py map "大学生英语四级是否≥425分" --to cet4 --if ">=425" --yes 是 --no 否
+    python scripts/browser.py map "备注" --value "无"                    # an answer for this site only
     python scripts/browser.py select 15 "March"
     python scripts/browser.py press Enter
     python scripts/browser.py screenshot               # prints the PNG's path (open it with Read)
@@ -165,11 +168,20 @@ def main() -> int:
     p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
     p = sub.add_parser("sign-in-recipe", help="record the clicks that sign in with the password the browser saved; run at once")
     p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
-    sub.add_parser("facts", help="the user's applicant details (个人信息): every field and its saved answer")
-    p = sub.add_parser("fact", help="take in a field a site asks, save the user's answer, or note another wording")
-    p.add_argument("label"); p.add_argument("--value"); p.add_argument("--alias-of", dest="alias_of")
-    p.add_argument("--options", help="the site's choices, separated by |"); p.add_argument("--sensitive", action="store_true")
-    p.add_argument("--per-company", dest="per_company", action="store_true", help="its answer differs by company (意向城市, 是否接受调剂)")
+    sub.add_parser("facts", help="the user's applicant details (申请人信息), and which of them answers each of this site's fields")
+    p = sub.add_parser("fact", help="save the user's answer to a field of theirs, or add a field (--new) for a fact about them in general")
+    p.add_argument("label", help="the field's id or name (with --new: a name that says what it holds, never a site's column)")
+    p.add_argument("--value"); p.add_argument("--new", action="store_true")
+    p.add_argument("--group", choices=["basic", "identity", "emergency", "intent", "education", "other"])
+    p.add_argument("--kind", choices=["text", "choice", "date"]); p.add_argument("--example", help="the format, e.g. \"e.g. 560\"")
+    p.add_argument("--options", help="the choices, separated by |"); p.add_argument("--sensitive", action="store_true")
+    p.add_argument("--per-company", dest="per_company", action="store_true", help="its answer differs by company")
+    p = sub.add_parser("map", help="record which of the user's facts answers one of this site's personal-information fields")
+    p.add_argument("label", help="the site's field, as `facts` lists it"); p.add_argument("--to", help="a field's id or name, or name/phone/email/degree/school/graduation/relatives")
+    p.add_argument("--if", dest="cond", help="a yes/no worked out from it: \">=425\", \"=是\", \"filled\"")
+    p.add_argument("--yes"); p.add_argument("--no")
+    p.add_argument("--as", dest="as_", help="the site's wording of answers: \"共青团员=中国共产主义青年团团员|群众=普通群众\"")
+    p.add_argument("--value", help="an answer that holds for this site only")
     p = sub.add_parser("recipe", help="save a write recipe for one kind of change (experience.update, basics.about…)")
     p.add_argument("site"); p.add_argument("key"); p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
     p = sub.add_parser("push", help="make one approved change by its recipe, read it back and report it")
@@ -204,8 +216,15 @@ def main() -> int:
         show(call(url, "POST", "/api/browser/facts", {}))
         return 0
     if c == "fact":
-        show(call(url, "POST", "/api/browser/fact", {"label": args.label, "value": args.value, "alias_of": args.alias_of,
-                                                    "options": args.options, "sensitive": args.sensitive, "per_company": args.per_company}))
+        show(call(url, "POST", "/api/browser/fact", {"label": args.label, "value": args.value, "new": args.new, "group": args.group,
+                                                    "kind": args.kind, "example": args.example, "options": args.options,
+                                                    "sensitive": args.sensitive, "per_company": args.per_company}))
+        return 0
+    if c == "map":
+        if not args.to and args.value is None:
+            sys.exit("error: give --to <field> or --value \"...\"")
+        show(call(url, "POST", "/api/browser/map", {"label": args.label, "to": args.to, "if": args.cond, "yes": args.yes, "no": args.no,
+                                                   "as": args.as_, "value": args.value}))
         return 0
     if c == "extract":
         r = call(url, "POST", "/api/browser/do", {"cmd": "extract", "script": read_text(args)})

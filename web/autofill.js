@@ -512,8 +512,80 @@ function copyArea(v) {
         h("button", { class: "btn sm", onclick: () => addItem(sec, m.fields) }, icon("plus"), t("Add to the copy"))))),
       ADD_ONE[sec] && h("button", { type: "button", class: "btn sm ghost fill-add", onclick: () => addItem(sec, {}) }, icon("plus"), t(ADD_ONE[sec]))));
   }
+  out.push(formGroup(v));
   out.push(skippedGroup(v, ref.skipped || []));
   return h("div", { class: "fill-copy" }, out);
+}
+
+// ---- the site's personal-information fields: which of the user's applicant details answers each (recorded once
+// per site, by the AI on a read or by the user here; matched by wording until then), and what goes in
+function formMatch(label, body) {
+  const site = F.site;
+  return takeView(site, () => api("PUT", `/api/autofill/${encodeURIComponent(site)}/form-map`, { label, ...body }))
+    .then((v) => { if (v && site === F.site && W.ws === "fill") paintFill(); }, (e) => toast(e.message));
+}
+
+// the applicant item a site's field is matched to, by the name the window gives it
+function formTargetName(x) {
+  const f = FX.data && FX.data.fields.find((y) => y.id === x.to);
+  if (f) return factName(f);
+  const d = FX.data && FX.data.derived.find((y) => y.id === x.to);
+  return d ? t(d.name) : x.field_name;
+}
+
+function formRuleText(x) {
+  const r = x.rule;
+  if (!r) return "";
+  x = { ...x, field_name: formTargetName(x) };
+  if (r.as) return t("In the site's own wording");
+  if (r.op === "filled") return t("Worked out: {yes} when {field} is filled in, otherwise {no}", { field: x.field_name, yes: r.yes, no: r.no });
+  return t("Worked out: {yes} when {field} {op} {than}, otherwise {no}", { field: x.field_name, op: { ">=": "≥", "<=": "≤", "!=": "≠" }[r.op] || r.op, than: r.than, yes: r.yes, no: r.no });
+}
+
+function formGroup(v) {
+  const rows = v.form_fields || [];
+  if (!rows.length) return null;
+  if (!FX.data) { loadFacts(); return null; }   // drawn again once the applicant details are in
+  const site = fillSite();
+  const options = [
+    { value: "", label: t("Match by the field's wording") },
+    ...FX.data.derived.map((d) => ({ value: d.id, label: t(d.name), group: t("From the resume") })),
+    ...FX.data.groups.flatMap((g) => FX.data.fields.filter((f) => f.group === g.id).map((f) => ({ value: f.id, label: factName(f), group: t(g.name) }))),
+    ...(site.kind === "company" ? [{ value: "relatives", label: t("Relatives at the company"), group: t("Other") }] : []),
+    { value: "__site", label: t("An answer for this site only"), group: t("Other") },
+  ];
+  const open = rows.filter((x) => x.state !== "ok").length;
+  const row = (x, i) => {
+    const pick = uiSelect({ id: "ffm-" + i, label: x.label, value: x.how === "site" ? "__site" : x.how === "set" ? x.to : x.how === "auto" ? x.to : "",
+      menuWidth: 300, search: true, searchPlaceholder: t("Search"), placeholder: t("Not matched"), cls: "ffm-pick",
+      options: x.how === "none" ? [{ value: "", label: t("Not matched") }, ...options.slice(1)] : options,
+      onChange: (val) => (val === "__site" ? formMatch(x.label, { value: "" }) : val ? formMatch(x.label, { to: val }) : formMatch(x.label, { auto: true })) }).el;
+    let said;
+    if (x.how === "site") {
+      said = h("input", { type: "text", class: "ffm-own", value: x.value, placeholder: t("Not answered"), spellcheck: "false", "aria-label": x.label,
+        onchange: (e) => formMatch(x.label, { value: e.target.value.trim() }) });
+    } else if (x.state === "unanswered") {
+      said = h("button", { type: "button", class: "linkish ffm-fill", onclick: () => (x.derived ? select("profile") : openPersonalInfo(x.to)) },
+        x.derived ? t("Not in the resume yet") : t("Not answered yet: fill it in"));
+    } else if (x.state === "unmatched") {
+      said = h("span", { class: "muted" }, t("No answer yet"));
+    } else {
+      said = h("span", { class: "ffm-val" }, x.sensitive && icon("shield"), x.value);
+    }
+    const rule = formRuleText(x);
+    return h("div", { class: "ffm-row" + (x.state !== "ok" ? " ffm-open" : ""), "data-label": x.label },
+      h("div", { class: "ffm-label" }, x.label),
+      h("div", { class: "ffm-to" }, pick, rule && h("div", { class: "muted ffm-rule" }, rule)),
+      h("div", { class: "ffm-said" }, said));
+  };
+  return h("div", { class: "fill-group ffm", id: "fill-form" },
+    h("div", { class: "fg-title" }, t(SECTION_NAMES.form), open ? h("span", { class: "fs-n warn" }, open) : null),
+    h("p", { class: "muted ffm-lead" }, open
+      ? t("{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.",
+        { n: open, site: site.name }, "{n} fields of {site} have no answer yet. Match each to an item of your applicant information, or answer it for this site only.")
+      : t("Every field is answered from your applicant information, the same way on every push.")),
+    h("div", { class: "ffm-head muted" }, h("span", null, t("Field on {site}", { site: site.name })), h("span", null, t("Answered by")), h("span", null, t("Fills in"))),
+    rows.map(row));
 }
 
 // the resume's entries the site has no section for (拼多多: projects and internships): one quiet row per resume

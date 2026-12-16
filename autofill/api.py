@@ -405,7 +405,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         cs = fill._companies()
         return {"fields": facts.fields(), "relatives": facts.relatives(), "by_company": facts.by_company(),
                 "groups": [{"id": k, "name": v} for k, v in facts_mod.GROUPS.items()],
-                "sites": {s.id: s.name for s in fill.sites()},
+                "derived": [{"id": k, "name": v} for k, v in facts_mod.DERIVED_NAMES.items()],
                 "companies": sorted(({"id": k, "name": str(c.get("name") or k)} for k, c in cs.items()), key=lambda c: c["name"])}
 
     def facts_changed() -> None:
@@ -433,8 +433,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             raise HttpError(400, t("A field needs a name"))
         if facts.find(name) is not None or facts.derived(name) or facts.is_relatives(name):
             raise HttpError(409, t("“{name}” is already a field", name=name))
-        f = facts_call(lambda: facts.absorb(name, kind=str(b.get("kind") or ""), options=b.get("options") or None,
-                                            sensitive=bool(b.get("sensitive")), group=str(b.get("group") or "")))
+        f = facts_call(lambda: facts.add(name, kind=str(b.get("kind") or ""), options=b.get("options") or None,
+                                         sensitive=bool(b.get("sensitive")), group=str(b.get("group") or "")))
         facts_changed()
         return {**facts_view(), "id": (f or {}).get("id")}
 
@@ -455,6 +455,17 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         facts_changed()
         return facts_view()
 
+    @app.route("PUT", "/api/autofill/{site}/form-map")
+    def form_map_set(req: Request):
+        """Which of the user's facts answers one of the site's personal-information fields: `{"label", "to"}`, an
+        answer for this site only `{"label", "value"}`, or `{"label", "auto": true}` to match it by wording again."""
+        site, b = site_of(req), body(req)
+        label = str(b.get("label") or "")
+        entry = None if b.get("auto") else {"value": b["value"]} if "value" in b else {"to": b.get("to"), "rule": b.get("rule")}
+        facts_call(lambda: fill.set_form_map(site.id, label, entry))
+        publish(site.id)
+        return full(site)
+
     @app.route("PUT", "/api/facts-company/{cid}")
     def facts_company(req: Request):
         """A company's own answer to a field answered per company (its page's 网申资料)."""
@@ -473,72 +484,112 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         facts_changed()
         return facts_view()
 
-    # what the AI reads and saves (`browser.py facts` / `fact`)
+    # what the AI reads and saves (`browser.py facts` / `fact` / `map`)
+    def chat_site(req: Request) -> Site | None:
+        return fill.site(str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""))
+
+    def field_of(name: str) -> dict:
+        n = str(name or "").strip()
+        f = next((x for x in facts.fields() if x["id"] == n), None) or facts.find(n)
+        if f is None:
+            raise HttpError(404, f"no field “{n}”: see `facts` (`fact \"<a clear name>\" --new` adds one)")
+        return f
+
     @app.route("POST", "/api/browser/facts")
     def facts_for_ai(req: Request):
-        site = fill.site(str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""))
-        rel = None
-        if site is not None and site.kind == "company":
-            r = facts.relatives_at(site.company, fill._company_name(site))
-            rel = ("the user said: no relatives at this company" if r == [] else
-                   "unknown: the user hasn't said whether they have relatives here; ask them" if r is None else
-                   "the user has relatives here: " + "; ".join(f"{e['relation']} {e['name']} {e['position']}".strip() for e in r))
-        lines = ["The user's applicant details (个人信息), one answer per field for every site. A site's label matches "
-                 "a field by its name or one of its aliases. \"\" = not answered yet."]
-        for f in facts.for_ai(site.company if site is not None and site.kind == "company" else ""):
-            extra = f"  aliases: {', '.join(f['aliases'])}" if f["aliases"] else ""
+        site = chat_site(req)
+        here = site.company if site is not None and site.kind == "company" else ""
+        lines = ["The user's applicant details (申请人信息): one structured answer per fact about the user, in the user's terms, "
+                 "for every site. \"\" = not answered yet. Refer to a field by its id or name."]
+        for f in facts.for_ai(here):
+            extra = f"  aliases: {', '.join(f['aliases'][:6])}" if f["aliases"] else ""
             if f.get("per_company"):
                 extra += f"  (answered per company: this is {site.name if site else 'this company'}'s answer)"
             opts = f"  options: {' | '.join(f['options'])}" if f.get("options") else ""
-            lines.append(f"- {f['name']} ({f['kind']}{', sensitive' if f.get('sensitive') else ''}) = {json.dumps(f['value'], ensure_ascii=False)}{extra}{opts}")
-        lines.append("- name, phone, e-mail: from the resume's profile (never kept here)")
-        if rel is not None:
-            lines.append(f"- relatives at {site.name} (亲属回避): {rel}")
-        return {"text": "\n".join(lines)}
+            lines.append(f"- [{f['id']}] {f['name']} ({f['kind']}{', sensitive' if f.get('sensitive') else ''}) = "
+                         f"{json.dumps(f['value'], ensure_ascii=False)}{extra}{opts}")
+        lines.append("- from the resume itself (never kept here): " + ", ".join(f"[{k}] {v}" for k, v in facts_mod.DERIVED_NAMES.items())
+                     + "; [fresh:<year>] 是否<year>届毕业生")
+        if site is not None and site.kind == "company":
+            r = facts.relatives_at(site.company, fill._company_name(site))
+            rel = ("the user said: no relatives at this company" if r == [] else
+                   "unknown: the user hasn't said; ask them" if r is None else
+                   "the user has relatives here: " + "; ".join(f"{e['relation']} {e['name']} {e['position']}".strip() for e in r))
+            lines.append(f"- [relatives] relatives at {site.name} (亲属回避): {rel}")
+        if site is not None:
+            ff = fill.form_fields(site)
+            if ff:
+                lines += ["", f"{site.name}'s personal-information fields (as last read), and which fact answers each:"]
+                for x in ff:
+                    how = {"none": "NOT MATCHED", "site": "this site's own answer", "auto": f"→ [{x['to']}] by wording",
+                           "set": f"→ [{x['to']}]" + (f" rule {json.dumps(x['rule'], ensure_ascii=False)}" if x["rule"] else "")}[x["how"]]
+                    lines.append(f"- “{x['label']}”: {how} = {json.dumps(x['value'], ensure_ascii=False)}"
+                                 + ("  (the fact has no answer yet)" if x["state"] == "unanswered" else ""))
+        return {"text": facts.redact("\n".join(lines))}
 
     @app.route("POST", "/api/browser/fact")
     def fact_for_ai(req: Request):
-        """`browser.py fact "<label>" [--value v] [--alias of] [--options a|b] [--sensitive]`: take in a field a site
-        asks (under its own label), save the answer the user gave, or say that a label is another wording of a field."""
+        """`browser.py fact "<field>" --value v` saves the user's answer to a field of theirs; `fact "<a clear name>"
+        --new [--group g] [--kind k] [--options a|b] [--example e] [--sensitive] [--per-company]` adds a field for a
+        fact about the user in general."""
         b = body(req)
-        label = str(b.get("label") or "").strip()
-        if not label:
-            raise HttpError(400, "give the field's label")
-        if facts.derived(label):
-            return {"text": f"“{label}” is the resume profile's own (name, phone or e-mail): fill it from there, nothing kept."}
-        if facts.is_relatives(label):
-            return {"text": "relatives at a company come from the user's own list in the window (简历 → 申请人信息 → 亲属任职公司): ask the "
-                            "user, and tell them they can list such companies there once for every site."}
-        alias_of = str(b.get("alias_of") or "").strip()
-        if alias_of:
-            f = facts.find(alias_of)
-            if f is None:
-                raise HttpError(404, f"no field “{alias_of}”: see `facts`")
-            facts_call(lambda: facts.set(f["id"], alias=label))
+        name = str(b.get("label") or "").strip()
+        if not name:
+            raise HttpError(400, "give the field's name")
+        here = chat_site(req)
+        if b.get("new"):
+            opts = [o.strip() for o in str(b.get("options") or "").split("|") if o.strip()]
+            f = facts_call(lambda: facts.add(name, kind=str(b.get("kind") or ""), options=opts or None, sensitive=bool(b.get("sensitive")),
+                                             group=str(b.get("group") or ""), example=str(b.get("example") or ""),
+                                             per_company=bool(b.get("per_company"))))
             facts_changed()
-            return {"text": f"saved: “{label}” is another wording of {f['name']} from now on."}
-        opts = [o.strip() for o in str(b.get("options") or "").split("|") if o.strip()]
-        here = fill.site(str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""))
-        f = facts.absorb(label, here.id if here else "", options=opts or None, sensitive=True if b.get("sensitive") else None)
-        if f is None:
-            raise HttpError(400, f"“{label}” isn't a field to keep")
-        if b.get("per_company") and not f["per_company"]:
-            f = facts_call(lambda: facts.set(f["id"], per_company=True))
+            if b.get("value") is None:
+                return {"text": f"added [{f['id']}] {f['name']} ({f['kind']}, group {f['group']}). Match a site's field to it with `map`."}
+        else:
+            f = field_of(name)
         if b.get("value") is not None:
             if f["sensitive"]:
-                facts_changed()
-                return {"text": f"“{f['name']}” is sensitive: the user enters it in the window (简历 → 申请人信息), never through you. "
-                                "It is taken in; ask them to fill it there."}
+                return {"text": f"“{f['name']}” is sensitive: the user enters it in the window (简历 → 申请人信息), never through you."}
             if f["per_company"]:
                 if here is None or here.kind != "company":
                     raise HttpError(409, f"“{f['name']}” is answered per company: save it from a company's careers-site chat")
                 facts_call(lambda: facts.set_company(here.company, f["id"], str(b["value"])))
             else:
                 facts_call(lambda: facts.set(f["id"], value=str(b["value"])))
-        facts_changed()
-        g = next(x for x in facts.for_ai(here.company if here is not None and here.kind == "company" else "") if x["name"] == f["name"])
-        return {"text": f"saved: {g['name']} = {json.dumps(g['value'], ensure_ascii=False)}"
-                        + ("" if g["value"] else " (not answered yet: the window shows it to the user under 简历 → 申请人信息)")}
+            facts_changed()
+        g = next(x for x in facts.for_ai(here.company if here is not None and here.kind == "company" else "") if x["id"] == f["id"])
+        return {"text": f"saved: [{g['id']}] {g['name']} = {json.dumps(g['value'], ensure_ascii=False)}"}
+
+    @app.route("POST", "/api/browser/map")
+    def map_for_ai(req: Request):
+        """`browser.py map "<the site's field>" --to <field>` (with `--if ">=425" --yes 是 --no 否`, `--if filled`, or
+        `--as "共青团员=中国共产主义青年团团员"`), or `--value "..."` for an answer that holds for this site only."""
+        b = body(req)
+        site = chat_site(req)
+        if site is None:
+            raise HttpError(409, "match a site's fields from that site's chat")
+        label = str(b.get("label") or "").strip()
+        if b.get("value") is not None:
+            entry: dict = {"value": str(b["value"])}
+        else:
+            target = str(b.get("to") or "").strip()
+            to = target if target in facts_mod.DERIVED or target == "relatives" or target.startswith("fresh:") else field_of(target)["id"]
+            entry = {"to": to}
+            cond = str(b.get("if") or "").strip()
+            if cond:
+                m = re.fullmatch(r"(>=|<=|!=|>|<|=)\s*(.+)|(filled)", cond)
+                if not m:
+                    raise HttpError(400, "--if is like \">=425\", \"=是\" or \"filled\"")
+                entry["rule"] = {"op": m.group(3) or m.group(1), **({"than": m.group(2).strip()} if m.group(2) else {}),
+                                 "yes": str(b.get("yes") or "是"), "no": str(b.get("no") or "否")}
+            elif b.get("as"):
+                pairs = [x.split("=", 1) for x in str(b["as"]).split("|") if "=" in x]
+                entry["rule"] = {"as": {k.strip(): v.strip() for k, v in pairs}}
+        facts_call(lambda: fill.set_form_map(site.id, label, entry))
+        publish(site.id)
+        x = next((y for y in fill.form_fields(site) if y["label"] == label), None)
+        said = f" = {json.dumps(x['value'], ensure_ascii=False)}" if x else " (not on the site's last read: it counts once a read sees it)"
+        return {"text": facts.redact(f"saved: {site.name}'s “{label}” is answered by {entry.get('to') or 'its own answer'}{said}")}
 
     # ---- push the ticked changes: by recorded recipes (no AI), else the AI records them as it goes ----------
     pushing: dict[str, bool] = {}

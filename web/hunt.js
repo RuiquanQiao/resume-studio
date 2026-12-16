@@ -3210,56 +3210,22 @@ async function loadFacts() {
 function repaintFacts() {
   if (W.ws === "resume" && ui.sel.kind === "details") paintEditor({ keepScroll: true });
   else if (W.ws === "fill" && H.page && H.page.kind === "company") paintHunt();
+  else if (W.ws === "fill" && H.page && H.page.kind === "platform" && fillView()) paintFill();
   if (W.ws === "resume") renderLibrary();
 }
 
-// a field a site's form has that has no answer yet: the site's push waits for it (where it came from is kept for this
-// only, never shown: the user fills a field, not its history)
-const factNeeded = (f) => !f.per_company && !f.value && f.seen_on.length > 0;
-function factsWaiting() {
-  return FX.data ? FX.data.fields.filter(factNeeded).length : 0;
-}
-// per site, what is still to fill before it can be pushed to: [{site, name, fields}]
-function factsNeededBySite() {
-  const out = new Map();
-  for (const f of FX.data.fields.filter(factNeeded)) {
-    for (const s of f.seen_on) {
-      if (!out.has(s)) out.set(s, { site: s, name: FX.data.sites[s] || s, fields: [] });
-      out.get(s).fields.push(f);
-    }
-  }
-  return [...out.values()];
-}
-function needsBanner() {
-  if (!factsWaiting()) return h("div", { class: "fx-needs-slot" });
-  return h("div", { class: "banner fx-needs fx-needs-slot" }, icon("alert"), h("div", { class: "fx-needs-list" },
-    factsNeededBySite().map((n) => h("button", { type: "button", class: "linkish fx-need", "data-site": n.site, onclick: () => goToNeeded(n.fields) },
-      t("{site}: {n} field to fill before pushing", { site: n.name, n: n.fields.length }, "{site}: {n} fields to fill before pushing")))));
-}
-// after an answer typed in: the reminder and the rings follow, the page is not drawn anew (the typing stays)
-function refreshNeeds() {
-  const slot = document.querySelector("#editor .fx-needs-slot");
-  if (slot) slot.replaceWith(needsBanner());
+// after an answer typed in: the field's look follows, the page is not drawn anew (the typing stays)
+function refreshFactLooks() {
   for (const f of FX.data.fields) {
     const el = document.querySelector(`#editor [data-fact="${CSS.escape(f.id)}"]`);
-    if (el) { el.classList.toggle("fx-needed", factNeeded(f)); el.classList.toggle("fx-empty", !(f.value || f.per_company)); }
+    if (el) el.classList.toggle("fx-empty", !(f.value || f.per_company));
   }
-}
-// to the first of a site's fields still to fill, its box ready to type in
-function goToNeeded(fields) {
-  const el = document.querySelector(`[data-fact="${CSS.escape(fields[0].id)}"]`);
-  if (!el) return;
-  el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  const box = el.querySelector("input, .select");
-  if (box) box.focus({ preventScroll: true });
-  el.classList.remove("fx-flash"); void el.offsetWidth; el.classList.add("fx-flash");
-  el.addEventListener("animationend", () => el.classList.remove("fx-flash"), { once: true });
 }
 
 async function factsCall(method, url, body, { repaint = true } = {}) {
   try {
     FX.data = await api(method, url, body);
-    if (repaint) repaintFacts(); else if (W.ws === "resume") { renderLibrary(); refreshNeeds(); }
+    if (repaint) repaintFacts(); else if (W.ws === "resume") refreshFactLooks();
     return FX.data;
   } catch (e) { toast(e.message, { warn: true }); repaintFacts(); return null; }
 }
@@ -3290,7 +3256,7 @@ function factControl(f, value, onSave) {
       : openDatePicker(btn, factName(f), value || "", (v) => { if (v !== (value || "")) { value = v; paint(); save(v, true); } }));
     return btn;
   }
-  return h("input", { id, type: "text", value: value || "", spellcheck: "false", autocomplete: "off", placeholder: t("Not answered"),
+  return h("input", { id, type: "text", value: value || "", spellcheck: "false", autocomplete: "off", placeholder: f.example ? t(f.example) : t("Not answered"),
     onchange: (e) => { const v = e.target.value.trim(); if (v !== (value || "")) { value = v; save(v, true); } } });
 }
 
@@ -3320,7 +3286,7 @@ function factField(f) {
   const hint = f.sensitive ? t("Not shown to the AI") : "";
   const more = h("button", { type: "button", class: "btn icon sm ghost fx-more", "aria-label": t("Options for “{name}”", { name: factName(f) }),
     onclick: (e) => factMenu(f, e.currentTarget) }, icon("more"));
-  return h("div", { class: "field fx-field" + (f.value || f.per_company ? "" : " fx-empty") + (factNeeded(f) ? " fx-needed" : ""), "data-fact": f.id },
+  return h("div", { class: "field fx-field" + (f.value || f.per_company ? "" : " fx-empty"), "data-fact": f.id },
     h("label", { for: "fact-" + f.id, title: f.sensitive ? t("Typed into sites by Resume Studio itself; never shown to the AI") : null },
       f.sensitive && icon("shield"), h("span", { class: "fx-name" }, factName(f)), hint && h("span", { class: "hint" }, hint), more),
     f.per_company
@@ -3397,8 +3363,7 @@ function detailsForm() {
   });
   return [
     h("div", { class: "ed-head" }, h("h1", null, t("Applicant information"))),
-    h("p", { class: "muted fx-lead" }, t("What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added to its group by itself, for you to answer once.")),
-    needsBanner(),
+    h("p", { class: "muted fx-lead" }, t("Information about you that careers sites ask beyond the resume. Each item is answered once and filled in on every site; which item answers each field of a site is shown on that site's page under Applying.")),
     cards, relativesCard(),
   ];
 }
@@ -3417,7 +3382,13 @@ function companyFactsCard(c) {
 }
 
 // where the personal information is, from anywhere
-async function openPersonalInfo() {
+// the applicant information page; `fid`: with that item's box ready to type in
+async function openPersonalInfo(fid) {
   setWorkspace("resume");
   await select("details");
+  const el = typeof fid === "string" && document.querySelector(`#editor [data-fact="${CSS.escape(fid)}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: "center" });
+  const box = el.querySelector("input, .select");
+  if (box) box.focus({ preventScroll: true });
 }
