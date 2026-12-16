@@ -4668,3 +4668,54 @@ def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all
     assert "暂无匹配的公司" in pg.inner_text("#dir-none")
     pg.click(".hunt-back")
     pg.wait_for_selector(".dbv-view[data-table=companies] tbody tr:has-text('Commonwealth Bank')")
+
+
+def test_the_directory_counts_hides_and_is_told_which_company_a_close_name_is(page_all, server):
+    """2026-12-16: companies added by hand before the directory was found show as on the list (by a name, or a
+    registered name), the toolbar says how many of what is shown are on the list and hides them on demand, and a
+    row whose name is only close to companies on the list asks which one it is: picked, the row is on the list."""
+    pg = page_all
+    server.req("POST", "/api/hunt/companies", {"name": "CATL宁德", "aliases": ["福建宁德时代新能源科技有限公司"]})
+    st, mine = server.req("POST", "/api/hunt/companies", {"name": "Commonwealth"})
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=companies]")
+    pg.click("#hunt-directory")
+    pg.wait_for_selector("#dir-list [role=list] .dir-row")
+    pg.fill("#dir-search", "宁德时代")
+    pg.wait_for_function("() => DIR.q === '宁德时代' && DIR.rows.some((r) => r.name === '宁德时代')")
+    row = pg.locator("#dir-list .dir-row:has(.dir-n:text-is('宁德时代'))")
+    assert row.locator(".dir-added").inner_text() == "已添加"             # the registered name, another province
+    assert "其中" in pg.inner_text("#dir-count") and "已在公司列表中" in pg.inner_text("#dir-count")
+    pg.click("#dir-unadded")
+    pg.wait_for_function("() => DIR.unadded && DIR.data && !DIR.rows.some((r) => r.name === '宁德时代')")
+    assert pg.get_attribute("#dir-unadded", "aria-pressed") == "true" and "尚未添加" in pg.inner_text("#dir-count")
+    pg.click("#dir-unadded")
+    pg.fill("#dir-search", "Commonwealth Bank")
+    pg.wait_for_function("() => !DIR.unadded && DIR.rows.length && DIR.rows[0].name === 'Commonwealth Bank'")
+    first = pg.locator("#dir-list [role=list] .dir-row").first
+    first.locator(".dir-add").click()
+    pg.wait_for_selector(".same-modal .same-pick")
+    assert "是否已在公司列表中" in pg.inner_text(".same-modal h3")
+    assert pg.evaluate("() => document.activeElement.classList.contains('same-pick')")   # the keyboard starts on a choice
+    pg.click(f".same-modal .same-pick[data-company={mine['company']['id']}]")
+    first.locator(".dir-added").wait_for()
+    assert not pg.locator(".same-modal").count()
+    st, d = server.req("GET", "/api/hunt")
+    assert len(d["companies"]) == 2                                            # nothing added: it was one of them
+    c = next(x for x in d["companies"] if x["id"] == mine["company"]["id"])
+    assert "Commonwealth Bank" in c["aliases"] and "CBA" in c["aliases"]
+    # Escape closes the dialog and adds nothing; 作为另一家公司添加 adds it as a company of its own
+    pg.fill("#dir-search", "Westpac")
+    pg.wait_for_function("() => DIR.rows.length && DIR.rows[0].name === 'Westpac'")
+    server.req("POST", "/api/hunt/companies", {"name": "Westpac Institutional"})
+    first = pg.locator("#dir-list [role=list] .dir-row").first
+    first.locator(".dir-add").click()
+    pg.wait_for_selector(".same-modal")
+    pg.keyboard.press("Escape")
+    pg.wait_for_selector(".same-modal", state="detached")
+    assert first.locator(".dir-add").count() == 1 and len(server.req("GET", "/api/hunt")[1]["companies"]) == 3
+    first.locator(".dir-add").click()
+    pg.click(".same-modal .acts .btn.primary")
+    first.locator(".dir-added").wait_for()
+    names = [x["name"] for x in server.req("GET", "/api/hunt")[1]["companies"]]
+    assert "Westpac" in names and "Westpac Institutional" in names

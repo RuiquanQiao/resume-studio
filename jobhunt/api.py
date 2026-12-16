@@ -935,18 +935,13 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         return company_view(c["id"])
 
     # ---- the employer directory (公司库, jobhunt/directory.py): read-only, apart from the user's list ----
-    def directory_rows(rows: list[dict]) -> list[dict]:
-        """Rows for the window, each saying whether the user's list has it already: by its name or one of its
-        other names, as Hunt.look_alike tells a company on the list (a whole name, any case and spacing)."""
-        mine: dict[str, dict] = {}
-        for c in hunt.companies():
-            for n in [c["name"], *(c.get("aliases") or [])]:
-                k = directory._key(n)
-                if k:
-                    mine.setdefault(k, c)
+    def directory_rows(rows: list[dict], mine: directory.Matcher | None = None) -> list[dict]:
+        """Rows for the window, each saying whether the user's list has it already: by one of its names, as
+        written or as a registered name (directory.Matcher)."""
+        mine = mine or directory.Matcher(hunt.companies())
         out = []
         for r in rows:
-            hit = next((mine[k] for k in r["_keys"] if k in mine), None)
+            hit = mine.find(r)
             out.append({**directory.public(r), "nature": directory.nature_of(r.get("nature") or "", r.get("parent") or ""),
                         "added": {"id": hit["id"], "name": hit["name"]} if hit else None})
         return out
@@ -958,13 +953,15 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
             offset, limit = int(q("offset") or 0), int(q("limit") or directory.PAGE)
         except ValueError:
             offset, limit = 0, directory.PAGE
+        mine = directory.Matcher(hunt.companies())
         found = employers.search(q("q"), country=q("country"), industry=q("industry"), nature=q("nature"),
-                                 careers=q("careers") in ("1", "true"), offset=offset, limit=limit)
+                                 careers=q("careers") in ("1", "true"), offset=offset, limit=limit,
+                                 mine=mine, unadded=q("unadded") in ("1", "true"))
         idx = employers.index()
         return {"updated": idx.get("updated") or "", "checking": employers.checking,
                 "countries": [{"code": c["code"], "name": place_list.name("t:" + c["code"].upper()) or c["code"].upper(),
                                "employers": len(employers.rows(c["code"]))} for c in idx["countries"]],
-                **found, "rows": directory_rows(found["rows"])}
+                **found, "rows": directory_rows(found["rows"], mine)}
 
     def directory_add(rid: str, different: bool) -> dict:
         rec = guard(lambda: employers.get(rid))
@@ -1003,6 +1000,14 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
     def directory_add_route(req: Request):
         b = body(req)
         c = directory_add(str(b.get("id") or ""), bool(b.get("different")))
+        return {"company": {"id": c["id"], "name": c["name"]}}
+
+    @app.route("POST", "/api/hunt/directory/same")
+    def directory_same_route(req: Request):
+        """A directory row is a company already on the list: it gets the row's names (directory.same)."""
+        b = body(req)
+        rec = guard(lambda: employers.get(str(b.get("id") or "")))
+        c = guard(lambda: directory.same(hunt, rec, str(b.get("company") or "")))
         return {"company": {"id": c["id"], "name": c["name"]}}
 
     # ---- what the AI changed, each undoable (jobhunt/history.py) ------------------------

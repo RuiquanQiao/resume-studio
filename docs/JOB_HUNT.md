@@ -831,6 +831,14 @@ time. Now each kind of change is pushed by a **write recipe** (`autofill/recipe.
   the homepage as its own field (`homepage`, never a careers site the scan reads), and the notes (citizenship,
   work rights). A row whose name or alias is on the list shows 已添加; a close name asks first, as any new company does.
 - The in-app agent: `hunt.py directory <words>` and `directory --add <id|whole name>` (recorded, undoable).
+- 2026-12-16, companies added by hand before the directory was found: a row is on the list when one of its names
+  is a company's, as written or as a registered name without the place in front and the legal form behind
+  (`directory.Matcher`, `core_name`: 福建宁德时代新能源科技有限公司 = 宁德时代新能源科技股份有限公司; 北京银行
+  and 南京银行 stay apart). Nothing looser marks a row: on a real list, close names and a shared official or careers
+  site marked rows that were nearly all another employer of the same group, or a job board. The toolbar
+  counts the rows on the list among those shown and hides them on demand (仅显示未添加). Adding a row whose name is
+  close to companies on the list asks which one it is: picked, the company takes the row's names as other names
+  (`directory.same`, `POST /api/hunt/directory/same`) and the row is on the list from then on.
 
 ## Scan state and tracks in the data
 

@@ -2161,13 +2161,13 @@ async function historyModal({ target = "", name = "" } = {}) {
 // ---- the employer directory (公司库, jobhunt/directory.py): every employer of the open campus-employers database,
 // read-only and apart from the user's own list, which only gets the ones they add (2026-11-20). The server pages and
 // filters it (9,000 rows and more): the window holds one page at a time, and "Load more" adds the next.
-const DIR = { q: "", country: "", industry: "", nature: "", careers: false, data: null, rows: [], seq: 0, timer: null, busy: new Set() };
+const DIR = { q: "", country: "", industry: "", nature: "", careers: false, unadded: false, data: null, rows: [], seq: 0, timer: null, busy: new Set() };
 
 async function loadDirectory({ more = false, again = false } = {}) {
   const seq = ++DIR.seq;
   const keep = again ? Math.min(200, Math.max(50, DIR.rows.length)) : 50;
   const q = new URLSearchParams({ q: DIR.q, country: DIR.country, industry: DIR.industry, nature: DIR.nature,
-    careers: DIR.careers ? "1" : "", offset: more ? String(DIR.rows.length) : "0", limit: String(keep) });
+    careers: DIR.careers ? "1" : "", unadded: DIR.unadded ? "1" : "", offset: more ? String(DIR.rows.length) : "0", limit: String(keep) });
   try {
     const r = await api("GET", "/api/hunt/directory?" + q.toString());
     if (seq !== DIR.seq) return;   // a newer search was sent meanwhile: its answer is the one shown
@@ -2210,13 +2210,20 @@ function directoryPage() {
     onChange: (v) => directorySet({ nature: v }) });
   const careers = h("button", { type: "button", class: "dir-toggle" + (DIR.careers ? " on" : ""), id: "dir-careers", "aria-pressed": String(DIR.careers),
     onclick: () => directorySet({ careers: !DIR.careers }) }, DIR.careers ? icon("check") : null, t("Careers site confirmed"));
+  // the ones the user has already: counted among what the filters leave, and hidden on demand
+  const unadded = h("button", { type: "button", class: "dir-toggle" + (DIR.unadded ? " on" : ""), id: "dir-unadded", "aria-pressed": String(DIR.unadded),
+    onclick: () => directorySet({ unadded: !DIR.unadded }) }, DIR.unadded ? icon("check") : null, t("Not yet in your companies only"));
+  const count = DIR.unadded
+    ? t("{n} employer not yet in your companies", { n: d.total.toLocaleString() }, "{n} employers not yet in your companies")
+    : d.added ? t("{n} employers, {m} of them in your companies", { n: d.total.toLocaleString(), m: d.added.toLocaleString() })
+    : t("{n} employer", { n: d.total.toLocaleString() }, "{n} employers");
   const shown = DIR.rows;
   return [backTo("companies"), h("div", { class: "dir-page" },
     h("div", { class: "hunt-head" }, h("h1", null, t("Employer directory")),
       h("p", null, t("Employers that hire graduates, from the open campus-employers database: {n} in {k} countries and regions, updated {date}. Adding one puts it in your companies; the others stay here.",
         { n: all.toLocaleString(), k: d.countries.length, date: d.updated || "—" }))),
-    h("div", { class: "hunt-tools dir-tools" }, search, country.el, industry.el, nature.el, careers,
-      h("span", { class: "spacer" }), h("span", { class: "dir-count", id: "dir-count" }, t("{n} employer", { n: d.total.toLocaleString() }, "{n} employers"))),
+    h("div", { class: "hunt-tools dir-tools" }, search, country.el, industry.el, nature.el, careers, unadded,
+      h("span", { class: "spacer" }), h("span", { class: "dir-count", id: "dir-count" }, count)),
     shown.length
       ? h("div", { class: "dir-list", id: "dir-list" },
         h("div", { class: "dir-row dir-head", "aria-hidden": "true" }, h("div", null, t("Company")),
@@ -2268,12 +2275,51 @@ async function addFromDirectory(r, { different = false } = {}) {
     else if (e.status === 409 && e.data && (e.data.close || []).length) {
       DIR.busy.delete(r.id);
       paintHunt();
-      const names = e.data.close.map((c) => c.name).join(", ");
-      if (await modal({ title: t("Add “{name}” as another company?", { name: r.name }),
-        message: t("Your companies already have a similar name: {names}.", { names }), ok: t("Add anyway") })) addFromDirectory(r, { different: true });
+      const pick = await sameCompanyModal(r, e.data.close);
+      if (pick === "different") addFromDirectory(r, { different: true });
+      else if (pick) markSameCompany(r, pick);
       return;
     } else toast(e.message, { warn: true });
   }
+  DIR.busy.delete(r.id);
+  paintHunt();
+}
+
+// a directory row whose name is close to companies on the list: one of them (its names join that company, so the
+// row shows as on the list from now on), or another company. Resolves to a company, "different", or null.
+function sameCompanyModal(r, close) {
+  return new Promise((resolve) => {
+    const root = $("#modal-root");
+    const end = (v) => { root.replaceChildren(); document.removeEventListener("keydown", onKey, true); resolve(v); };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); end(null); } };
+    const rows = close.map((c) => {
+      const meta = [...(c.aliases || []).slice(0, 3), c.created ? t("added {date}", { date: c.created.slice(0, 10) }) : ""].filter(Boolean);
+      return h("button", { type: "button", class: "same-pick", role: "listitem", "data-company": c.id, onclick: () => end(c) },
+        h("span", { class: "same-text" }, h("span", { class: "same-name" }, c.name), meta.length > 0 && h("span", { class: "same-meta" }, meta.join(", "))),
+        h("span", { class: "same-go" }, t("This company")));
+    });
+    const other = h("button", { class: "btn primary", onclick: () => end("different") }, t("Add as another company"));
+    document.addEventListener("keydown", onKey, true);
+    root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) end(null); } },
+      h("div", { class: "modal same-modal", role: "dialog", "aria-modal": "true" },
+        h("h3", null, t("Is “{name}” already in your companies?", { name: r.name })),
+        h("p", null, t("Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.")),
+        h("div", { class: "same-list", role: "list" }, rows),
+        h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => end(null) }, t("Cancel")), other))));
+    setTimeout(() => (root.querySelector(".same-pick") || other).focus(), 0);
+  });
+}
+
+async function markSameCompany(r, c) {
+  DIR.busy.add(r.id);
+  paintHunt();
+  try {
+    const got = await api("POST", "/api/hunt/directory/same", { id: r.id, company: c.id });
+    r.added = got.company;
+    toast(t("{name} is now shown as {company} in your companies", { name: r.name, company: got.company.name }));
+    loadHunt({ quiet: true });
+    loadDirectory({ again: true });
+  } catch (e) { toast(e.message, { warn: true }); }
   DIR.busy.delete(r.id);
   paintHunt();
 }

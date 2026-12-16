@@ -121,6 +121,66 @@ def test_a_city_the_place_list_cant_read_never_stops_the_add(hunt):
     assert c["hq"] is None and [p["area"] for p in c["places"]] and c["name"] == "某某公司"
 
 
+# ---------------------------------------------------------------- on the user's list already
+@pytest.mark.parametrize("name,core", [
+    ("上海澄岚网络科技有限公司", "澄岚网络科技"),          # the place in front, the legal form behind
+    ("深圳市云栈计算机系统有限公司", "云栈计算机系统"),       # 深圳市 with its 市
+    ("云帆机器人(深圳)股份有限公司", "云帆机器人"),          # a bracketed place
+    ("宁德时代新能源科技股份有限公司", "时代新能源科技"),      # a trade name starting with a city loses it…
+    ("福建宁德时代新能源科技有限公司", "时代新能源科技"),      # …as the same name with its province does: they meet
+    ("北京银行股份有限公司", "北京银行"), ("南京银行股份有限公司", "南京银行"),   # never both 银行
+    ("Arbor Analytics Co., Ltd.", "arboranalytics"), ("Acme, Inc.", "acme"), ("Bluegum Solutions Pty Ltd", "bluegumsolutions"),
+    ("北京大学", ""), ("Northwind Japan", ""), ("长风", ""),     # no legal form: no registered name, matched as written only
+    ("中国银行（香港）有限公司", "中国银行（香港）"),          # Hong Kong is no mainland place: an arm of its own
+])
+def test_a_registered_name_without_its_place_and_legal_form(name, core):
+    got = directory.core_name(name)
+    assert got == directory._key(core) if core else got == ""
+
+
+def test_a_company_added_by_another_name_shows_as_on_the_list(hunt):
+    clear = hunt.add_company({"name": "澄岚游戏", "aliases": ["上海澄岚网络科技有限公司"]})
+    arbor = hunt.add_company({"name": "Arbor", "aliases": ["Arbor Analytics Co., Ltd."]})
+    north = hunt.add_company({"name": "Northwind 中国", "aliases": ["Northwind"]})
+    hua = hunt.add_company({"name": "华拓技术"})
+    m = directory.Matcher(hunt.companies())
+    rec = lambda **kw: dict(zip(FIELDS, row(**kw)))  # noqa: E731
+    assert m.find(rec(name="澄岚网络", full_name="澄岚网络科技有限公司"))["id"] == clear["id"]   # registered names, both sides
+    assert m.find(rec(name="Arbor Analytics"))["id"] == arbor["id"]                      # the list's registered name
+    assert m.find(rec(name="上海澄岚")) is None                                              # a trade name alone: not certain
+    assert m.find(rec(name="Northwind Japan", full_name="Northwind Corporation")) is None           # a group's arm, registered bare
+    assert m.find(rec(name="华拓精密", aliases=["华拓", "Huatuo"])) is None                 # close, and another employer
+    assert m.find(rec(name="华拓技术"))["id"] == hua["id"] and m.find(rec(name="NORTHWIND"))["id"] == north["id"]
+
+
+def test_search_counts_the_ones_on_the_list_and_leaves_them_out_on_demand(tmp_path, hunt):
+    write_copy(tmp_path / "b", "2026-11-20", {"au": [CBA, APS, MARSH], "cn": [CATL]})
+    d = Directory(None, bundled=tmp_path / "b")
+    assert d.search()["added"] is None                                 # no list given: nothing counted
+    hunt.add_company({"name": "CommBank"})
+    hunt.add_company({"name": "福建宁德时代新能源科技有限公司"})        # the registered name, another place and form
+    m = directory.Matcher(hunt.companies())
+    got = d.search(mine=m)
+    assert got["total"] == 4 and got["added"] == 2
+    left = d.search(mine=m, unadded=True)
+    assert left["total"] == 2 and left["added"] == 2 and {r["name"] for r in left["rows"]} == {"Treasury", "Marsh Australia"}
+    assert left["natures"] == {"government": 1, "": 1}                 # the filters offer what is left
+    assert d.search(mine=m, country="au")["added"] == 1                # counted among what the filters leave
+
+
+def test_the_same_company_takes_the_rows_names_once_and_says_when_it_has_no_room(hunt):
+    c = hunt.add_company({"name": "宁德时代新能源", "aliases": ["CATL"]})
+    rec = dict(zip(FIELDS, CATL))
+    got = directory.same(hunt, rec, c["id"])
+    assert got["aliases"] == ["CATL", "宁德时代", "宁德时代新能源科技股份有限公司"]   # the row's own name first, none twice
+    assert directory.Matcher(hunt.companies()).find(rec)["id"] == c["id"]
+    assert directory.same(hunt, rec, c["id"])["aliases"] == got["aliases"]       # again: nothing changes
+    full = hunt.add_company({"name": "某集团", "aliases": [f"别名{i}" for i in range(12)]})
+    with pytest.raises(ValueError, match="12"):
+        directory.same(hunt, rec, full["id"])
+    assert hunt.company(full["id"])["aliases"] == [f"别名{i}" for i in range(12)]   # no name of theirs is lost
+
+
 # ---------------------------------------------------------------- finding
 def test_search_filters_and_counts(tmp_path):
     write_copy(tmp_path / "b", "2026-11-20", {"au": [CBA, APS, MARSH], "cn": [CATL]})
@@ -290,3 +350,28 @@ def test_the_agent_searches_the_directory_and_adds_by_id_or_whole_name(server):
     assert st == 200 and r["company"]["name"] == "Commonwealth Bank"
     st, r = server.req("POST", "/api/hunt/directory/add", {"id": "au-0"})
     assert st == 409 and r["data"]["same"]
+
+
+def test_the_window_counts_hides_and_links_the_ones_on_the_list(server):
+    # added by hand before the directory was found, under the name the user knows and the registered name
+    st, mine = server.req("POST", "/api/hunt/companies", {"name": "宁德时代CATL新能源", "aliases": ["宁德时代新能源科技股份有限公司"]})
+    assert st == 200
+    from urllib.parse import quote
+    st, r = server.req("GET", "/api/hunt/directory?q=" + quote("宁德时代"))
+    hit = next(x for x in r["rows"] if x["name"] == "宁德时代")
+    assert hit["added"]["id"] == mine["company"]["id"] and r["added"] >= 1                 # its registered name tells it
+    st, r = server.req("GET", "/api/hunt/directory?unadded=1&q=" + quote("宁德时代"))
+    assert "宁德时代" not in [x["name"] for x in r["rows"]] and all(x["added"] is None for x in r["rows"])
+    # a close name: the user says which company it is, and from then on it is on the list
+    st, r = server.req("GET", "/api/hunt/directory?q=commbank")
+    cba = r["rows"][0]
+    st, c = server.req("POST", "/api/hunt/companies", {"name": "Commonwealth"})
+    c = c["company"]
+    st, r = server.req("POST", "/api/hunt/directory/add", {"id": cba["id"]})
+    assert st == 409 and r["data"]["close"][0]["id"] == c["id"]
+    st, r = server.req("POST", "/api/hunt/directory/same", {"id": cba["id"], "company": c["id"]})
+    assert st == 200 and r["company"]["id"] == c["id"]
+    st, r = server.req("GET", "/api/hunt/directory?q=commbank")
+    assert r["rows"][0]["added"]["id"] == c["id"]
+    st, r = server.req("POST", "/api/hunt/directory/same", {"id": cba["id"], "company": "C9999"})
+    assert st == 404

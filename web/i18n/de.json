@@ -2760,8 +2760,6 @@
  "Homepage": "Website",
  "Headquarters and cities": "Hauptsitz und Städte",
  "{company} was added to your companies": "{company} wurde Ihren Unternehmen hinzugefügt",
- "Add “{name}” as another company?": "„{name}“ als weiteres Unternehmen hinzufügen?",
- "Your companies already have a similar name: {names}.": "Unter Ihren Unternehmen gibt es bereits einen ähnlichen Namen: {names}.",
  "added from the employer directory": "aus dem Unternehmensverzeichnis hinzugefügt",
  "A terminal window has opened for signing in to {tool}. After signing in, send the message here again.": "Ein Terminalfenster zur Anmeldung bei {tool} wurde geöffnet. Senden Sie Ihre Nachricht nach der Anmeldung hier erneut.",
  "Sign in to the command line tool in a new terminal window": "Im neuen Terminalfenster beim Befehlszeilenwerkzeug anmelden",
@@ -3005,5 +3003,17 @@
  "{interview}: mock interview": "{interview}: Probeinterview",
  "{interview}: review a round": "{interview}: Runde nachbereiten",
  "{round}, {when}": "{round}, {when}",
- "{where}, at the record {id} ({what})": "{where}, beim Protokoll {id} ({what})"
+ "{where}, at the record {id} ({what})": "{where}, beim Protokoll {id} ({what})",
+ "Not yet in your companies only": "Nur nicht hinzugefügte",
+ "{n} employer not yet in your companies": [
+  "{n} Arbeitgeber noch nicht hinzugefügt",
+  "{n} Arbeitgeber noch nicht hinzugefügt"
+ ],
+ "{n} employers, {m} of them in your companies": "{n} Arbeitgeber, davon {m} in Ihren Unternehmen",
+ "This company": "Dieses Unternehmen",
+ "Add as another company": "Als anderes Unternehmen hinzufügen",
+ "Is “{name}” already in your companies?": "Ist „{name}“ bereits in Ihren Unternehmen?",
+ "Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.": "In Ihren Unternehmen gibt es einen ähnlichen Namen. Ist eines davon dieser Arbeitgeber, wählen Sie es aus: Er wird dann hier als hinzugefügt angezeigt. Andernfalls fügen Sie ihn als anderes Unternehmen hinzu.",
+ "{name} is now shown as {company} in your companies": "„{name}“ wird jetzt als „{company}“ in Ihren Unternehmen geführt",
+ "{company} already has 12 other names: remove one first": "{company} hat bereits 12 weitere Namen: Entfernen Sie zuerst einen"
 }

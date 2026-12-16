@@ -494,6 +494,14 @@ def directory_added(c):
     c.server.req("POST", "/api/hunt/companies", {"name": "Commonwealth Bank"})
 
 
+def directory_close(c):
+    """Two companies on the list whose names are close to a directory row's, one with long other names."""
+    c.server.req("POST", "/api/hunt/companies", {"name": "Commonwealth", "aliases": [
+        "Commonwealth Securities Limited (CommSec) Australian Retail Brokerage Division", "联邦银行澳大利亚分行零售与机构业务部门",
+        "AVeryLongInternalBusinessUnitNameWithNoSpacesAtAll"]})
+    c.server.req("POST", "/api/hunt/companies", {"name": "Commonwealth Bank Group", "different": True})
+
+
 def applying(tab):
     # the tables arrive with the tracker's data: wait for them before a state reaches into DBV
     return then(key("Control+3"), click(f".hunt-tab[data-tab={tab}]"),
@@ -845,6 +853,19 @@ STATES = [
           then(applying("companies"), click("#hunt-directory"), wait("#dir-list [role=list] .dir-row"),
                lambda pg, c: pg.fill("#dir-search", "Commonwealth"), wait("#dir-list .dir-added"), wait(".dir-notes")),
           ["#dir-list .dir-added", ".dir-notes", "#dir-careers", "#dir-count"], prepare=directory_added),
+    # 2026-12-16: the toolbar with the 仅显示未添加 toggle on, and the dialog asking whether a close name is a company
+    # on the list (long other names, two companies)
+    State("applying, the employer directory, only the ones not added",
+          then(applying("companies"), click("#hunt-directory"), wait("#dir-list [role=list] .dir-row"),
+               lambda pg, c: pg.fill("#dir-search", "Commonwealth"), wait("#dir-list .dir-added"), click("#dir-unadded"),
+               lambda pg, c: pg.wait_for_function("() => DIR.unadded && DIR.data && !document.querySelector('#dir-list .dir-added')")),
+          ["#dir-unadded", "#dir-count"], prepare=directory_added),
+    State("applying, the employer directory, a close name asked about",
+          then(applying("companies"), click("#hunt-directory"), wait("#dir-list [role=list] .dir-row"),
+               lambda pg, c: pg.fill("#dir-search", "Commonwealth Bank"),
+               lambda pg, c: pg.wait_for_function("() => DIR.rows.length && DIR.rows[0].name === 'Commonwealth Bank'"),
+               click("#dir-list .dir-add >> nth=0"), wait(".same-modal .same-pick")),
+          [".same-modal .same-pick", ".same-modal .same-meta", ".same-modal .acts"], prepare=directory_close),
     State("applying, the employer directory with no match",
           then(applying("companies"), click("#hunt-directory"), wait("#dir-list"),
                lambda pg, c: pg.fill("#dir-search", "zzqqxx-no-such-employer"), wait("#dir-none")),

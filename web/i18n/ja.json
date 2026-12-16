@@ -2556,8 +2556,6 @@
  "Homepage": "公式サイト",
  "Headquarters and cities": "本社・採用都市",
  "{company} was added to your companies": "{company}を会社一覧に追加しました",
- "Add “{name}” as another company?": "「{name}」を別の会社として追加しますか？",
- "Your companies already have a similar name: {names}.": "会社一覧に似た名前の会社があります：{names}。",
  "added from the employer directory": "企業データベースから追加",
  "A terminal window has opened for signing in to {tool}. After signing in, send the message here again.": "{tool} にサインインするためのターミナルウィンドウを開きました。サインイン後、ここでメッセージを再送信してください。",
  "Sign in to the command line tool in a new terminal window": "新しいターミナルウィンドウでコマンドラインツールにサインイン",
@@ -2795,5 +2793,14 @@
  "{interview}: mock interview": "{interview}：模擬面接",
  "{interview}: review a round": "{interview}：面接の振り返り",
  "{round}, {when}": "{round}（{when}）",
- "{where}, at the record {id} ({what})": "{where}、記録 {id}（{what}）を表示中"
+ "{where}, at the record {id} ({what})": "{where}、記録 {id}（{what}）を表示中",
+ "Not yet in your companies only": "未追加のみ表示",
+ "{n} employer not yet in your companies": "未追加の企業 {n} 社",
+ "{n} employers, {m} of them in your companies": "{n} 社（うち {m} 社は会社一覧に追加済み）",
+ "This company": "この会社です",
+ "Add as another company": "別の会社として追加",
+ "Is “{name}” already in your companies?": "「{name}」は既に会社一覧にありますか？",
+ "Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.": "会社一覧に名前の似た会社があります。そのうちの一社がこの会社であれば選択してください。ここでは追加済みとして表示されます。該当しない場合は、別の会社として追加してください。",
+ "{name} is now shown as {company} in your companies": "「{name}」を会社一覧の「{company}」として記録しました",
+ "{company} already has 12 other names: remove one first": "{company} には既に別名が 12 件あります。先に 1 件削除してください"
 }

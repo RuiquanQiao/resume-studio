@@ -2466,6 +2466,17 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
 .dir-site a.dir-home { color: var(--text-2); }
 .dir-act { justify-self: end; }
 .dir-act .btn { min-width: 76px; justify-content: center; }
+/* a directory row close to companies on the list: which one it is, or another company (hunt.js sameCompanyModal) */
+.modal.same-modal { width: min(500px, 92vw); max-height: 88vh; display: flex; flex-direction: column; }
+.same-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; margin: 0 0 16px; }
+.same-pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.same-pick:hover { border-color: var(--line-strong); background: var(--hover); }
+.same-pick:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.same-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.same-name { font-weight: 600; overflow-wrap: anywhere; }
+.same-meta { font-size: var(--fs-meta); color: var(--text-3); overflow-wrap: anywhere; }
+.same-go { flex: none; font-size: var(--fs-meta); color: var(--accent); font-weight: 600; }
 .dir-added { color: var(--ok); }
 .dir-added .i { width: 14px; height: 14px; }
 .dir-none { padding: 24px 20px; background: var(--panel); border-radius: var(--r-lg); color: var(--text-2); font-size: var(--fs-body); }

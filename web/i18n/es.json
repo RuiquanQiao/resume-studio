@@ -2760,8 +2760,6 @@
  "Homepage": "Sitio web",
  "Headquarters and cities": "Sede y ciudades",
  "{company} was added to your companies": "{company} se añadió a tus empresas",
- "Add “{name}” as another company?": "¿Añadir «{name}» como otra empresa?",
- "Your companies already have a similar name: {names}.": "Tus empresas ya tienen un nombre parecido: {names}.",
  "added from the employer directory": "añadida desde el directorio de empresas",
  "A terminal window has opened for signing in to {tool}. After signing in, send the message here again.": "Se ha abierto una ventana de terminal para iniciar sesión en {tool}. Después de iniciar sesión, vuelve a enviar el mensaje aquí.",
  "Sign in to the command line tool in a new terminal window": "Iniciar sesión en la herramienta de línea de comandos en una nueva ventana de terminal",
@@ -3005,5 +3003,17 @@
  "{interview}: mock interview": "{interview}: entrevista simulada",
  "{interview}: review a round": "{interview}: revisión de una ronda",
  "{round}, {when}": "{round}, {when}",
- "{where}, at the record {id} ({what})": "{where}, en el registro {id} ({what})"
+ "{where}, at the record {id} ({what})": "{where}, en el registro {id} ({what})",
+ "Not yet in your companies only": "Solo las no añadidas",
+ "{n} employer not yet in your companies": [
+  "{n} empresa aún no añadida",
+  "{n} empresas aún no añadidas"
+ ],
+ "{n} employers, {m} of them in your companies": "{n} empresas, {m} de ellas en tus empresas",
+ "This company": "Esta empresa",
+ "Add as another company": "Añadir como otra empresa",
+ "Is “{name}” already in your companies?": "¿«{name}» ya está en tus empresas?",
+ "Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.": "Tus empresas tienen un nombre parecido. Si una de ellas es esta empresa, selecciónala: aparecerá aquí como añadida. Si no, añádela como otra empresa.",
+ "{name} is now shown as {company} in your companies": "«{name}» figura ahora como «{company}» en tus empresas",
+ "{company} already has 12 other names: remove one first": "{company} ya tiene 12 nombres alternativos: elimina uno primero"
 }

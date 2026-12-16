@@ -2556,8 +2556,6 @@
  "Homepage": "官网",
  "Headquarters and cities": "总部及招聘城市",
  "{company} was added to your companies": "已将{company}添加至公司列表",
- "Add “{name}” as another company?": "是否将“{name}”作为另一家公司添加？",
- "Your companies already have a similar name: {names}.": "公司列表中已有名称相近的公司：{names}。",
  "added from the employer directory": "从公司库添加",
  "A terminal window has opened for signing in to {tool}. After signing in, send the message here again.": "已打开终端窗口，用于登录 {tool}。登录完成后，请在此处重新发送消息。",
  "Sign in to the command line tool in a new terminal window": "在新的终端窗口中登录命令行工具",
@@ -2795,5 +2793,14 @@
  "{interview}: mock interview": "{interview}：模拟面试",
  "{interview}: review a round": "{interview}：面试复盘",
  "{round}, {when}": "{round}，{when}",
- "{where}, at the record {id} ({what})": "{where}，当前查看记录 {id}（{what}）"
+ "{where}, at the record {id} ({what})": "{where}，当前查看记录 {id}（{what}）",
+ "Not yet in your companies only": "仅显示未添加",
+ "{n} employer not yet in your companies": "{n} 家公司尚未添加",
+ "{n} employers, {m} of them in your companies": "共 {n} 家公司，其中 {m} 家已在公司列表中",
+ "This company": "是此公司",
+ "Add as another company": "作为另一家公司添加",
+ "Is “{name}” already in your companies?": "“{name}”是否已在公司列表中？",
+ "Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.": "公司列表中有名称相近的公司。如果其中一家即为此公司，请选择该公司，此处将显示为已添加；否则，请作为另一家公司添加。",
+ "{name} is now shown as {company} in your companies": "已将“{name}”记为公司列表中的“{company}”",
+ "{company} already has 12 other names: remove one first": "{company} 已有 12 个其他名称，请先删除其中一个"
 }

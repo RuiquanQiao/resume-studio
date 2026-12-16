@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -153,9 +154,155 @@ def add(hunt: Any, rec: dict, *, different: bool = False) -> dict:
     return hunt.add_company(fields)
 
 
+def same(hunt: Any, rec: dict, cid: str) -> dict:
+    """The user says a directory row is a company already on the list (澄岚网络 is their 澄岚游戏): the company gets
+    the row's names it lacks as other names, the row's own name first, so the row shows as on the list from now
+    on. Nothing else of the company changes. A company with no room left for another name (12) says so."""
+    c = hunt.company(cid)
+    have = [c["name"], *(c.get("aliases") or [])]
+    keys = {_key(n) for n in have}
+    new = [n for n in dict.fromkeys(row_names(rec)) if _key(n) not in keys]
+    if not new:
+        return c
+    old = list(c.get("aliases") or [])
+    room = 12 - len(old)
+    if room <= 0:
+        from core.i18n import t
+        raise ValueError(t("{company} already has 12 other names: remove one first", company=c["name"]))
+    return hunt.update_company(cid, {"aliases": old + new[:room]})
+
+
 def _key(s: str) -> str:
     from .store import _key as k
     return k(s)
+
+
+# ---- which company on the user's list a directory row is ------------------------------------------------------
+# Users add companies before they find the directory, by the names they know, so a row is on the list when one of
+# its names (its name, registered name, other names) is one of a company's (2026-12-16): as written, any case and
+# spacing, or as a registered name once the place in front and the legal form behind are left out (深圳市云栈计算机
+# 系统有限公司 = 云栈计算机系统有限公司; Arbor Analytics Co., Ltd. = Arbor Analytics Limited), the way a
+# registered name is built: place + trade name + line of business + legal form.
+# Nothing looser marks a row as on the list. Tried on a real list of a few hundred companies: close names
+# (store._close) marked about as many rows as the list has companies, nearly all another employer (a group and
+# its arms, 华拓技术 / 华拓精密); a shared official or careers site marked a dozen, all but one another arm of the
+# same group (one careers site for the whole group) or a job board the company's page is on. A close name is
+# asked about when the row is added (store.look_alike), and 是同一家 there gives the company the row's names.
+
+_FORMS = [  # legal forms, longest first; matched at the end of a name, after its key is made (no spaces or brackets)
+    "股份有限公司", "有限责任公司", "有限公司", "株式会社", "公司",
+    "companylimited", "corporation", "incorporated", "coltd", "co.,ltd.", "co.,ltd", "co.ltd.", "co.ltd", "ptyltd",
+    "pty.ltd.", "limited", "ltd.", "ltd", "inc.", "inc", "corp.", "corp", "llc", "plc", "gmbh", "k.k.", "s.a.", "ag", "co.",
+]
+_FORM_ENDS = tuple(f.replace(",", "") for f in _FORMS)
+_places: frozenset[str] | None = None
+
+
+def _place_names() -> frozenset[str]:
+    """Mainland China's provinces and cities in Chinese (the place a registered name starts with), from the app's own lists,
+    each also without its 省 / 市 / 自治区. Read once, when a registered name is first matched."""
+    global _places
+    if _places is None:
+        import gzip
+        names: set[str] = set()
+        here = Path(__file__).resolve().parent / "data"
+        for file, cc_col, names_col in (("admin1.tsv.gz", None, None), ("cities.tsv.gz", 4, 6)):
+            try:
+                with gzip.open(here / file, "rt", encoding="utf-8") as f:
+                    for line in f:
+                        if line.startswith("#"):
+                            continue
+                        cols = line.rstrip("\n").split("\t")
+                        if cc_col is None:   # admin1: the code (CN.xx) first, then the names
+                            if not cols[0].startswith("CN."):
+                                continue
+                            langs = next((c for c in cols[1:] if "|" in c), "")
+                        else:
+                            if len(cols) <= names_col or cols[cc_col] != "CN":
+                                continue
+                            langs = cols[names_col]
+                        zh = (langs.split("|") + ["", ""])[1].strip()
+                        if 2 <= len(zh) <= 8 and re.fullmatch(r"[一-鿿]+", zh):
+                            names.add(zh)
+            except OSError:
+                continue
+        out = set(names)
+        for n in names:   # 深圳 for 深圳市, 广东 for 广东省, 内蒙古 for 内蒙古自治区
+            for suf in ("特别行政区", "维吾尔自治区", "壮族自治区", "回族自治区", "自治区", "省", "市"):
+                if n.endswith(suf) and len(n) - len(suf) >= 2:
+                    out.add(n[:-len(suf)])
+        for n in list(out):   # and 深圳市, 广东省 for the lists that give 深圳, 广东
+            if not n.endswith(("市", "省", "区")):
+                out |= {n + "市", n + "省"}
+        _places = frozenset(out)
+    return _places
+
+
+def core_name(name: str) -> str:
+    """A registered name without the place in front (上海, 深圳市, a bracketed (深圳)) and the legal form behind
+    (有限公司, Co., Ltd., Pty Ltd), as a key. "" for a name with no legal form (北京大学 is not 北京 + 大学) or
+    when what is left is less than a trade name (two characters, three letters)."""
+    if not _key(str(name or "")).replace(",", "").replace("，", "").endswith(_FORM_ENDS):
+        return ""   # most names have no legal form: no more work (29,000 rows are matched on each search)
+    k = str(name or "").casefold()
+    k = re.sub(r"[（(]\s*([一-鿿]{2,8})\s*[)）]", lambda m: "" if m.group(1) in _place_names() else m.group(0), k)
+    k = _key(k).replace(",", "").replace("，", "")
+    form = next((f for f in _FORM_ENDS if k.endswith(f) and len(k) > len(f)), "")
+    if not form:
+        return ""
+    k = k[: -len(form)].rstrip(".&")
+    # the places in front, province then city (福建宁德…), each only when a trade name and a line of business are left
+    # (four characters): 北京银行 and 南京银行 stay two names, never 银行. A trade name that starts with a city
+    # (宁德时代) loses it on both sides alike, so the two still meet.
+    places = _place_names()
+    cut = True
+    while cut:
+        cut = False
+        for n in range(min(len(k) - 4, 8), 1, -1):   # the longest place first
+            if k[:n] in places:
+                k, cut = k[n:], True
+                break
+    return k if len(k) >= (2 if re.search(r"[^\x00-\x7f]", k) else 3) else ""
+
+
+def row_names(r: dict) -> list[str]:
+    return [n for n in [r.get("name") or "", r.get("full_name") or "", *(r.get("aliases") or [])] if _key(n)]
+
+
+class Matcher:
+    """The user's companies, ready to tell which of them a directory row is: `find(row)` → the company or None."""
+
+    def __init__(self, companies: list[dict]):
+        self.by_name: dict[str, dict] = {}
+        self.by_core: dict[str, dict] = {}
+        for c in companies:
+            for n in [c.get("name") or "", *(c.get("aliases") or [])]:
+                if _key(n):
+                    self.by_name.setdefault(_key(n), c)
+                    if core_name(n):
+                        self.by_core.setdefault(core_name(n), c)
+
+    def find(self, r: dict) -> dict | None:
+        keys = r.get("_keys")
+        if keys is None:
+            keys = {_key(n) for n in row_names(r)}
+        for k in keys:
+            if k in self.by_name:
+                return self.by_name[k]
+        for k in keys:   # the company has its registered name, the row its trade name (Arbor Analytics Co., Ltd.)
+            if k in self.by_core:
+                return self.by_core[k]
+        cores = r.get("_cores")
+        if cores is None:   # worked out once per row, the first time it is matched
+            cores = {c for c in (core_name(n) for n in row_names(r)) if c}
+            r["_cores"] = cores
+        # registered names on both sides. Never the row's registered name against a name the company is known by:
+        # a group's arm abroad is often registered under the bare group name (Northwind Japan as Northwind
+        # Corporation), and the group name is how the user knows their own arm of it (2026-12-16)
+        for k in cores:
+            if k in self.by_core:
+                return self.by_core[k]
+        return None
 
 
 # ---- the copies: shipped, and downloaded ----------------------------------------------------------------------
@@ -233,6 +380,7 @@ class Directory:
     def all_rows(self) -> list[dict]:
         return [r for c in self.index()["countries"] for r in self.rows(c["code"])]
 
+
     def get(self, rid: str) -> dict:
         code = str(rid or "").split("-")[0].lower()
         if len(code) == 2:
@@ -243,8 +391,9 @@ class Directory:
 
     # ---- finding ----
     def search(self, q: str = "", *, country: str = "", industry: str = "", nature: str = "", careers: bool = False,
-               offset: int = 0, limit: int = PAGE) -> dict:
-        """Rows matching every filter, and the counts the filters offer for what the others leave."""
+               offset: int = 0, limit: int = PAGE, mine: Matcher | None = None, unadded: bool = False) -> dict:
+        """Rows matching every filter, and the counts the filters offer for what the others leave. With `mine` (the
+        user's list), how many of the rows found are on it (`added`); `unadded` leaves those out."""
         codes = [c["code"] for c in self.index()["countries"]]
         country = country.lower() if country.lower() in codes else ""
         words = [w for w in str(q or "").casefold().split() if w]
@@ -252,6 +401,13 @@ class Directory:
                 if all(w in r["_find"] for w in words) and (not careers or r.get("campus_site"))]
         nat = lambda r: nature_of(r.get("nature") or "", r.get("parent") or "")  # noqa: E731
         hits = [r for r in base if (not industry or r.get("industry") == industry) and (not nature or nat(r) == nature)]
+        added = None   # of the rows the filters leave, how many are on the user's list (shown, or left out)
+        if mine is not None:
+            on = {id(r) for r in hits if mine.find(r)}
+            added = len(on)
+            if unadded:
+                hits = [r for r in hits if id(r) not in on]
+                base = [r for r in base if not mine.find(r)]
         inds: dict[str, int] = {}
         for r in base:
             if r.get("industry") and (not nature or nat(r) == nature):
@@ -263,7 +419,7 @@ class Directory:
                 nats[n] = nats.get(n, 0) + 1
         offset = max(0, int(offset or 0))
         return {"total": len(hits), "offset": offset, "rows": hits[offset:offset + max(1, min(int(limit or PAGE), 200))],
-                "industries": sorted(inds.items(), key=lambda x: (-x[1], x[0])), "natures": nats}
+                "industries": sorted(inds.items(), key=lambda x: (-x[1], x[0])), "natures": nats, "added": added}
 
     def matches(self, q: str, limit: int = 10) -> list[dict]:
         """For the AI's command: a whole name or alias first, then rows that contain every word."""
