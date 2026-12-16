@@ -331,7 +331,7 @@ class Autofill:
         doc, _ = self.studio.store.load()
         _, lang = self.target(site, st)
         return self.facts.answer(label, company_id=site.company, company_name=self._company_name(site), lang=lang,
-                                 profile=doc.get("profile") or {})
+                                 profile=doc.get("profile") or {}, doc=doc)
 
     def _form_pending(self, site: Site, st: dict, base: dict | None) -> list[dict]:
         """A change per field of the site's personal part whose answer the user gave and the site doesn't hold (only

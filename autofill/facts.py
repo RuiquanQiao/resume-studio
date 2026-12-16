@@ -56,7 +56,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     "hukou": {"group": "identity", "name": _t("Household registration"), "aliases": ["户口所在地", "户籍所在地", "户籍", "户口"], "kind": "text"},
     "origin": {"group": "identity", "name": _t("Place of origin as a student"), "aliases": ["生源地", "生源所在地"], "kind": "text"},
     "residence": {"group": "identity", "name": _t("Current city"), "aliases": ["现居住地", "现居住城市", "现居城市", "现居地", "所在城市", "current city"], "kind": "text"},
-    "address": {"group": "identity", "name": _t("Home address"), "aliases": ["家庭住址", "家庭地址", "通讯地址", "联系地址", "home address", "address"],
+    "address": {"group": "identity", "name": _t("Home address"), "aliases": ["家庭住址", "家庭地址", "通讯地址", "通信地址", "联系地址", "home address", "address"],
                 "kind": "text", "sensitive": True},
     "available": {"group": "intent", "name": _t("Available from"), "aliases": ["可到岗时间", "最快到岗时间", "到岗时间", "可入职时间", "available from"], "kind": "text"},
     "salary": {"group": "intent", "name": _t("Expected salary"), "aliases": ["期望薪资", "期望月薪", "期望综合月薪", "期望年薪", "expected salary"], "kind": "text"},
@@ -64,22 +64,29 @@ PRESETS: dict[str, dict[str, Any]] = {
                "kind": "text"},
     "emergency_name": {"group": "emergency", "name": _t("Emergency contact"), "aliases": ["紧急联系人", "紧急联系人姓名", "emergency contact"], "kind": "text"},
     "emergency_relation": {"group": "emergency", "name": _t("Emergency contact's relation"), "aliases": ["紧急联系人关系", "与紧急联系人关系", "与本人关系"], "kind": "text"},
-    "emergency_phone": {"group": "emergency", "name": _t("Emergency contact's phone"), "aliases": ["紧急联系人电话", "紧急联系人手机", "紧急联系电话"],
+    "emergency_phone": {"group": "emergency", "name": _t("Emergency contact's phone"), "aliases": ["紧急联系人电话", "紧急联系人手机", "紧急联系电话", "紧急联系人方式", "紧急联系方式", "紧急联系人联系方式"],
                         "kind": "text", "sensitive": True},
 }
 RELATIVES = {"name": _t("Relatives at the company"), "aliases": ["是否有亲属在本公司", "是否有亲属在本公司任职", "是否有亲属在本单位",
                                                           "亲属关系", "亲属回避", "是否有亲友在本公司", "relatives at the company"]}
 # what the resume's own profile already says: never kept here as well
 DERIVED: dict[str, list[str]] = {"name": ["姓名", "名字", "name", "full name"],
-                                 "phone": ["手机", "手机号", "手机号码", "联系电话", "电话", "phone", "mobile"],
-                                 "email": ["邮箱", "电子邮箱", "邮件", "email", "e-mail"]}
+                                 "phone": ["手机", "手机号", "手机号码", "移动电话", "联系电话", "电话", "phone", "mobile"],
+                                 "email": ["邮箱", "电子邮箱", "邮件", "email", "e-mail"],
+                                 # the resume's latest education entry
+                                 "degree": ["最高学历", "学历", "最高学位", "highest degree"],
+                                 "school": ["毕业院校", "毕业学校", "最高学历毕业院校", "school"],
+                                 "graduation": ["毕业时间", "毕业日期", "预计毕业时间", "毕业年月", "graduation date"]}
+_FRESH = re.compile(r"是否(\d{4})届(应届)?毕业生")   # 是否2027届应届毕业生: from the latest education's end
+_NEVER = re.compile(r"照片|头像|附件|上传|证件照|photo", re.I)   # a file slot, never an answer kept here
+_PER_COMPANY = re.compile(r"期望工作地|意向城市|意向工作地|意向岗位|期望岗位|意向职位|应聘岗位|志愿")
 KINDS = ("text", "choice", "date")
 # the groups the window shows, in order, by what the field is about (never by where it came from)
 GROUPS = {"basic": _t("Basic information"), "identity": _t("ID and residence"), "emergency": _t("Emergency contact"),
           "intent": _t("Job preferences"), "education": _t("Education details"), "other": _t("Other")}
-_GUESS = [("emergency", r"紧急"), ("education", r"排名|绩点|gpa|挂科|英语|四级|六级|cet|雅思|托福|ielts|toefl|专业|学历|学位|奖学金|成绩|导师|论文|学制"),
+_GUESS = [("emergency", r"紧急"), ("education", r"排名|绩点|gpa|挂科|英语|四级|六级|cet|雅思|托福|ielts|toefl|专业|学历|学位|奖学金|成绩|分数|听说|外语|导师|论文|专利|学制|实验室"),
           ("identity", r"证件|户口|户籍|籍贯|身份证|护照|住址|地址|居住|生源"),
-          ("intent", r"意向|期望|到岗|入职|调剂|实习时长|每周|薪|城市|渠道|来源|推荐人|内推"),
+          ("intent", r"意向|期望|到岗|入职|调剂|调配|实习时长|每周|薪|城市|工作地|渠道|来源|推荐人|内推"),
           ("basic", r"身高|体重|血型|宗教|性别|年龄|出生|民族|婚|健康|政治")]
 
 
@@ -128,8 +135,13 @@ class Facts:
                         "per_company": bool(f.get("per_company")), "name": p["name"], "aliases": list(p["aliases"]) + [a for a in f.get("aliases") or [] if a not in p["aliases"]],
                         "kind": p["kind"], "options": list(p.get("options") or []), "sensitive": bool(p.get("sensitive")),
                         "value": str(f.get("value") or ""), "seen_on": list(f.get("seen_on") or []), "at": f.get("at")})
+        known = {norm(w) for p in PRESETS.values() for w in [p["name"], *p["aliases"]]}
         for fid, f in kept.items():
             if fid in PRESETS:
+                continue
+            label = str(f.get("name") or "")
+            # taken in before a preset or the resume knew its wording, and never answered: the other one is it
+            if not f.get("value") and (norm(label) in known or self.derived(label) or self.is_relatives(label) or _NEVER.search(label)):
                 continue
             out.append({"id": fid, "preset": False, "group": f.get("group") if f.get("group") in GROUPS else guess_group(str(f.get("name") or "")),
                         "per_company": bool(f.get("per_company")), "name": str(f.get("name") or ""), "aliases": list(f.get("aliases") or []),
@@ -169,8 +181,12 @@ class Facts:
 
     @staticmethod
     def derived(label: str) -> str:
-        """"name" / "phone" / "email" when the label asks for what the resume's profile says, else ""."""
+        """What the resume itself says, when the label asks for it ("name", "phone", "email", "degree", "school",
+        "graduation", "fresh:<year>"), else ""."""
         n = norm(label)
+        m = _FRESH.search(n)
+        if m:
+            return "fresh:" + m.group(1)
         return next((k for k, words in DERIVED.items() if n in {norm(w) for w in words}), "")
 
     @staticmethod
@@ -184,7 +200,7 @@ class Facts:
         """A field a site asked: the one that knows it (noting the site), else a new one under the site's own wording.
         None for what is never kept here (the resume's own name, phone, e-mail; relatives, answered per company)."""
         label = re.sub(r"\s+", " ", re.sub(r"^\s*(请选择|请填写|请输入)", "", str(label or ""))).strip(" *＊:：")
-        if not norm(label) or self.derived(label) or self.is_relatives(label):
+        if not norm(label) or self.derived(label) or self.is_relatives(label) or _NEVER.search(label):
             return None
         with self.lock:
             f = self.find(label)
@@ -192,7 +208,8 @@ class Facts:
                 fid = "c" + str(int(time.time() * 1000))
                 while any(x["id"] == fid for x in self.fields()):
                     fid = "c" + str(int(fid[1:]) + 1)
-                f = {"id": fid, "preset": False, "group": group if group in GROUPS else guess_group(label), "per_company": False,
+                f = {"id": fid, "preset": False, "group": group if group in GROUPS else guess_group(label),
+                     "per_company": bool(_PER_COMPANY.search(label)),
                      "name": label, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else "text"),
                      "options": [str(o) for o in options or []], "sensitive": bool(sensitive), "value": "", "seen_on": [], "at": None}
             elif options and not f["preset"]:
@@ -315,7 +332,7 @@ class Facts:
 
     # ---- what a site's field should say -------------------------------------------------------------
     def answer(self, label: str, *, company_id: str = "", company_name: str = "", lang: str = "zh",
-               profile: dict | None = None) -> tuple[str, dict | None]:
+               profile: dict | None = None, doc: dict | None = None) -> tuple[str, dict | None]:
         """(the value this site's field should hold, the field it is) — "" when nothing known answers it."""
         if self.is_relatives(label):
             rel = self.relatives_at(company_id, company_name)
@@ -325,7 +342,9 @@ class Facts:
             return (yes if rel else no), {"id": "relatives", "name": RELATIVES["name"], "sensitive": False, "kind": "choice"}
         d = self.derived(label)
         if d:
-            return _from_profile(profile or {}, d, lang), {"id": d, "name": d, "sensitive": False, "kind": "text", "derived": True}
+            doc = doc or {"profile": profile or {}}
+            got = _from_profile(doc.get("profile") or {}, d, lang) if d in ("name", "phone", "email") else _from_education(doc, d, lang)
+            return got, {"id": d, "name": d, "sensitive": False, "kind": "text", "derived": True}
         f = self.find(label)
         if f and f["per_company"]:
             return self.company_answers(company_id).get(f["id"], ""), f
@@ -391,4 +410,33 @@ def _from_profile(profile: dict, what: str, lang: str = "zh") -> str:
             return val
         if what == "phone" and label in ("phone", "tel", "mobile"):
             return val
+    return ""
+
+
+def _from_education(doc: dict, what: str, lang: str = "zh") -> str:
+    """What the resume's latest education entry says: the degree (硕士), the school without the resume's notes in
+    brackets, the end as YYYY-MM, or 是/否 for 是否<year>届毕业生."""
+    from resume import model
+    secs = {s.get("id") for s in doc.get("sections") or [] if str(s.get("kind") or s.get("id") or "") == "education"} | {"education"}
+    edu = sorted((e for e in doc.get("entries") or [] if e.get("section") in secs), key=lambda e: str(e.get("end") or e.get("start") or ""))
+    if not edu:
+        return ""
+    last = edu[-1]
+    end = str(last.get("end") or "")
+    if what.startswith("fresh:"):
+        if not re.fullmatch(r"\d{4}-\d{2}", end):
+            return ""
+        yes = end[:4] == what.split(":")[1]
+        return ("是" if yes else "否") if lang.startswith(("zh", "ja")) else ("Yes" if yes else "No")
+    if what == "graduation":
+        return end if re.fullmatch(r"\d{4}-\d{2}", end) else ""
+    title = model.tr(last.get("title"), lang)
+    if what == "degree":
+        for word, level in (("博士", "博士"), ("硕士", "硕士"), ("学士", "本科"), ("本科", "本科"), ("专科", "专科"), ("大专", "专科"),
+                            ("phd", "PhD"), ("doctor", "PhD"), ("master", "Master"), ("bachelor", "Bachelor")):
+            if word in title.lower():
+                return level
+        return ""
+    if what == "school":
+        return re.sub(r"[（(][^）)]*[）)]", "", model.tr(last.get("subtitle") or last.get("org"), lang)).strip()
     return ""

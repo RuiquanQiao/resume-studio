@@ -170,3 +170,31 @@ def test_the_ai_saves_a_per_company_answer_on_that_company_only(server, data_fil
     st, v = server.req("PUT", "/api/facts-company/c9", {"field": fid, "value": "是"})
     assert st == 200 and v["by_company"] == {"c9": {fid: "是"}}
     assert server.req("PUT", "/api/facts-company/c9", {"field": "nope", "value": "x"})[0] == 404
+
+
+def test_what_the_resume_says_is_worked_out_never_taken_in_as_a_question(tmp_path):
+    """立讯精密's 个人基本信息, 2026-12-17: 最高学历, 毕业院校, 毕业时间, 是否2027届应届毕业生, 移动电话, 通信地址 and
+    紧急联系人方式 were taken in as new questions for the user, though the resume or a field already answers each;
+    照片 (a file) was taken in as a field."""
+    f = Facts(tmp_path)
+    doc = {"profile": {"name": {"zh": "张三"}, "contacts": [{"label": "phone", "value": {"zh": "+86 138 0000 0000"}}]},
+           "sections": [{"id": "education", "kind": "education"}],
+           "entries": [{"section": "education", "title": {"zh": "地理信息科学 学士"}, "subtitle": {"zh": "某某大学（双一流）"}, "end": "2025-06"},
+                       {"section": "education", "title": {"zh": "计算机硕士"}, "subtitle": {"zh": "某国立大学（QS 前 30）"}, "end": "2027-06"}]}
+    got = {label: f.answer(label, doc=doc)[0] for label in ("最高学历", "毕业院校", "毕业时间", "是否2027届应届毕业生", "是否2026届应届毕业生", "移动电话")}
+    assert got == {"最高学历": "硕士", "毕业院校": "某国立大学", "毕业时间": "2027-06", "是否2027届应届毕业生": "是",
+                   "是否2026届应届毕业生": "否", "移动电话": "+86 138 0000 0000"}
+    for label in ("最高学历", "毕业院校", "毕业时间", "是否2027届应届毕业生", "移动电话", "照片", "上传证件照"):
+        assert f.absorb(label, "s") is None, label
+    assert f.find("通信地址")["id"] == "address" and f.find("紧急联系人方式")["id"] == "emergency_phone"
+    assert f.absorb("是否服从岗位调配", "s")["group"] == "intent"
+    assert f.absorb("期望工作地", "s")["per_company"] is True          # differs by company from the start
+
+
+def test_a_field_taken_in_before_its_wording_was_known_is_not_shown_twice(tmp_path):
+    import json as _json
+    (tmp_path / "facts.json").write_text(_json.dumps({"fields": [
+        {"id": "c1", "name": "移动电话", "value": ""}, {"id": "c2", "name": "通信地址", "value": ""},
+        {"id": "c3", "name": "照片", "value": ""}, {"id": "c4", "name": "特长爱好", "value": ""}]}, ensure_ascii=False), encoding="utf-8")
+    names = [x["name"] for x in Facts(tmp_path).fields() if not x["preset"]]
+    assert names == ["特长爱好"]
