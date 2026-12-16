@@ -169,6 +169,7 @@ def main() -> int:
     p = sub.add_parser("fact", help="take in a field a site asks, save the user's answer, or note another wording")
     p.add_argument("label"); p.add_argument("--value"); p.add_argument("--alias-of", dest="alias_of")
     p.add_argument("--options", help="the site's choices, separated by |"); p.add_argument("--sensitive", action="store_true")
+    p.add_argument("--per-company", dest="per_company", action="store_true", help="its answer differs by company (意向城市, 是否接受调剂)")
     p = sub.add_parser("recipe", help="save a write recipe for one kind of change (experience.update, basics.about…)")
     p.add_argument("site"); p.add_argument("key"); p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
     p = sub.add_parser("push", help="make one approved change by its recipe, read it back and report it")
@@ -204,7 +205,7 @@ def main() -> int:
         return 0
     if c == "fact":
         show(call(url, "POST", "/api/browser/fact", {"label": args.label, "value": args.value, "alias_of": args.alias_of,
-                                                    "options": args.options, "sensitive": args.sensitive}))
+                                                    "options": args.options, "sensitive": args.sensitive, "per_company": args.per_company}))
         return 0
     if c == "extract":
         r = call(url, "POST", "/api/browser/do", {"cmd": "extract", "script": read_text(args)})

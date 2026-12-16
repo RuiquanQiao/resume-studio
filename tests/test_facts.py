@@ -135,3 +135,38 @@ def test_a_file_the_user_attached_themselves_is_offered_unticked(server, data_fi
 def test_presets_cover_what_careers_sites_ask_most():
     for label in ("政治面貌", "民族", "婚姻状况", "证件号码", "籍贯", "户口所在地", "紧急联系人", "期望薪资", "招聘信息来源"):
         assert any(label in p["aliases"] for p in facts_mod.PRESETS.values()), label
+
+
+def test_fields_sit_in_groups_by_what_they_are_about_never_by_where_they_came_from(tmp_path):
+    f = Facts(tmp_path)
+    assert f.find("政治面貌")["group"] == "basic" and f.find("证件号码")["group"] == "identity"
+    assert f.absorb("班级排名（某大学）", "s")["group"] == "education"   # taken in from a site: grouped like any other
+    assert f.absorb("意向城市", "s")["group"] == "intent"
+    assert f.absorb("兴趣爱好", "s")["group"] == "other"
+    moved = f.set(f.find("兴趣爱好")["id"], group="basic")
+    assert Facts(tmp_path).find("兴趣爱好")["group"] == "basic" == moved["group"]
+    f.set("salary", group="other")                                     # a preset moves too, and comes back
+    assert f.find("期望薪资")["group"] == "other"
+    f.set("salary", group="intent")
+    assert f.find("期望薪资")["group"] == "intent"
+
+
+def test_a_field_answered_per_company_takes_each_companys_own_answer(tmp_path):
+    f = Facts(tmp_path)
+    city = f.absorb("意向城市", "s")
+    f.set(city["id"], per_company=True)
+    f.set_company("c1", city["id"], "深圳")
+    assert f.answer("意向城市", company_id="c1")[0] == "深圳"
+    assert f.answer("意向城市", company_id="c2")[0] == ""              # unanswered there: the user's to give
+    assert {x["name"]: x["value"] for x in f.for_ai("c1")}["意向城市"] == "深圳"
+    f.set_company("c1", city["id"], "")
+    assert f.by_company() == {}
+
+
+def test_the_ai_saves_a_per_company_answer_on_that_company_only(server, data_file):
+    st, r = server.req("POST", "/api/facts", {"name": "是否接受调剂", "group": "intent"})
+    fid = r["id"]
+    assert server.req("PUT", f"/api/facts/{fid}", {"per_company": True})[1]["fields"]
+    st, v = server.req("PUT", "/api/facts-company/c9", {"field": fid, "value": "是"})
+    assert st == 200 and v["by_company"] == {"c9": {fid: "是"}}
+    assert server.req("PUT", "/api/facts-company/c9", {"field": "nope", "value": "x"})[0] == 404

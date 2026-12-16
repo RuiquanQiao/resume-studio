@@ -4841,49 +4841,74 @@ def test_the_directory_counts_hides_and_is_told_which_company_a_close_name_is(pa
     assert "Westpac" in names and "Westpac Institutional" in names
 
 
-def test_applicant_details_are_answered_once_for_every_site(page_all, server):
-    """网申资料: the fields careers sites ask beyond the resume, answered once. A choice is picked from the list (never
-    typed), a field of the user's own is added, a company with relatives is listed; the push list shows the personal
-    part and the resume file in their own groups. Nothing runs past its card at a narrow, a usual or a wide window."""
+def test_personal_information_is_answered_once_for_every_site(page_all, server):
+    """个人信息, a page of the resume workspace: the fields careers sites ask beyond the resume, in groups by what they
+    are about, each group with its own +. A choice is picked from the list (never typed); a field moves to another
+    group; a field whose answer differs by company is answered on each company's page; a company with relatives is
+    listed. The push list shows the personal part and the resume file in their own groups, with the way back here.
+    Nothing runs past its card at a narrow, a usual or a wide window."""
     pg = page_all
-    pg.keyboard.press("Control+3")
-    pg.click(".hunt-tab[data-tab=details]")
+    facts = lambda: server.req("GET", "/api/facts")[1]   # noqa: E731
+    pg.evaluate("() => openPersonalInfo()")
     pg.wait_for_selector("[data-fact=political]")
+    assert pg.locator(".nav-row.on").inner_text().strip().startswith("申请人信息")
+    # one name per page in the outline: the resume's Profile is 个人信息 in Chinese (it was here twice, 2026-12-17)
+    rows = [r.strip() for r in pg.locator("#library .nav-row").all_inner_texts()]
+    assert len(rows) == len(set(rows)), rows
     choose(pg, "#fact-political", "共青团员")
-    wait_until(lambda: server.req("GET", "/api/facts")[1]["fields"][3]["value"] == "共青团员", msg="the answer saved")
+    wait_until(lambda: next(f for f in facts()["fields"] if f["id"] == "political")["value"] == "共青团员", msg="the answer saved")
     pg.fill("#fact-salary", "15k-20k")
     pg.press("#fact-salary", "Tab")
-    wait_until(lambda: next(f for f in server.req("GET", "/api/facts")[1]["fields"] if f["id"] == "salary")["value"] == "15k-20k", msg="typed answer saved")
-    pg.click(".fx-add")
+    wait_until(lambda: next(f for f in facts()["fields"] if f["id"] == "salary")["value"] == "15k-20k", msg="typed answer saved")
+    # a field added to a group by that group's own +
+    pg.click(".fx-add[data-group=education]")
     pg.fill("#fx-new", "英语等级")
     pg.press("#fx-new", "Enter")
-    pg.wait_for_selector(".fx-field:has-text('英语等级')")
-    pg.click("button:has-text('添加公司')")
-    pg.wait_for_selector("#rel-co-0")
+    wait_until(lambda: any(f["name"] == "英语等级" and f["group"] == "education" for f in facts()["fields"]), msg="added to its group")
+    fid = next(f["id"] for f in facts()["fields"] if f["name"] == "英语等级")
+    pg.wait_for_selector(f".fx-card [data-fact={fid}]")
+    # a field whose answer differs by company: answered on the company's page
+    pg.click(f"[data-fact={fid}] .fx-more")
+    pg.click(".float [role=menuitem]:has-text('在各公司页面作答')")
+    pg.wait_for_selector(f"[data-fact={fid}] .fx-percompany")
+    c = server.inst.hunt.add_company({"name": "某某集团"})
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('company', '{c['id']}')")
+    pg.wait_for_selector(f"#fact-{fid}-co")
+    pg.fill(f"#fact-{fid}-co", "CET-6")
+    pg.press(f"#fact-{fid}-co", "Tab")
+    wait_until(lambda: facts()["by_company"].get(c["id"], {}).get(fid) == "CET-6", msg="the company's own answer")
+    pg.click(".hunt-tab[data-tab=companies]")
+    pg.evaluate("() => openPersonalInfo()")
+    pg.wait_for_selector(f"[data-fact={fid}] .fx-percompany")
+    assert "1" in pg.inner_text(f"[data-fact={fid}] .fx-percompany")
+    # relatives at a company, listed by the card's +
+    pg.click("#fx-add-relative")
     pg.click("#rel-co-0")
     pg.keyboard.type("某某集团")
     pg.keyboard.press("Enter")
-    wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["entries"], msg="the company listed")
+    wait_until(lambda: facts()["relatives"]["entries"], msg="the company listed")
     pg.click(".fx-complete")
-    wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["checked"], msg="the list marked complete")
+    wait_until(lambda: facts()["relatives"]["checked"], msg="the list marked complete")
     for w in (760, 1440, 2000):
-        pg.set_viewport_size({"width": w, "height": 1900})
-        over = pg.evaluate("""() => [...document.querySelectorAll('.hunt-wrap *')].filter((e) => {
-            const r = e.getBoundingClientRect(), c = e.closest('.card') || e.closest('.hunt-wrap');
+        pg.set_viewport_size({"width": w, "height": 2400})
+        over = pg.evaluate("""() => [...document.querySelectorAll('#editor .fx-card *')].filter((e) => {
+            const r = e.getBoundingClientRect(), c = e.closest('.card');
             return r.width && (r.right > c.getBoundingClientRect().right + 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible');
           }).map((e) => e.className || e.tagName)""")
-        assert not over, (w, over)
-        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
         for scheme in ("light", "dark"):
             pg.emulate_media(color_scheme=scheme)
             pg.wait_for_timeout(300)   # the fields' colour eases over .12s
-            pg.screenshot(path=str(ART / f"facts-{w}-{scheme}.png"), full_page=True)
+            pg.screenshot(path=str(ART / f"facts-{w}-{scheme}.png"))
+        assert not over, (w, over)
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
     pg.emulate_media(color_scheme="light")
     pg.set_viewport_size({"width": 1440, "height": 900})
     # a site's personal part and attachment slot, read: the answered fields and the file wait to go up
     now = {"url": "https://www.linkedin.com/in/alex/", "basics": {"headline": "", "about": ""}, "items": [], "skills": [],
            "form": {"政治面貌": "", "期望月薪": "10k"}, "attachment": ""}
     assert server.req("POST", "/api/autofill/linkedin/current", now)[0] == 200
+    pg.keyboard.press("Control+3")
     pg.click(".hunt-tab[data-tab=platforms]")
     pg.click("text=LinkedIn")
     pg.click("#fill-tab-push")
@@ -4892,6 +4917,8 @@ def test_applicant_details_are_answered_once_for_every_site(page_all, server):
     assert "个人信息" in titles and "附件简历" in titles, titles
     assert pg.locator(".fi[data-id='form.政治面貌'] button:has-text('撤销')").count() == 0
     pg.screenshot(path=str(ART / "facts-push.png"))
+    pg.click(".fi[data-id='form.政治面貌'] button:has-text('在申请人信息中修改')")
+    pg.wait_for_selector("[data-fact=political]")
 
 
 def test_applicant_details_rows_are_level(page_all, server):
@@ -4899,8 +4926,7 @@ def test_applicant_details_rows_are_level(page_all, server):
     were shorter: 性别 sat below 出生日期, 2026-12-17)."""
     pg = page_all
     pg.set_viewport_size({"width": 2000, "height": 1200})
-    pg.keyboard.press("Control+3")
-    pg.click(".hunt-tab[data-tab=details]")
+    pg.evaluate("() => openPersonalInfo()")
     pg.wait_for_selector("[data-fact=political]")
     tops = pg.evaluate("""() => {
         const a = document.querySelector('[data-fact=gender] > label').getBoundingClientRect().top;

@@ -704,8 +704,9 @@ function pushItem(v, i) {
       a.by === "recipe" && a.kind !== "signed_out" && a.kind !== "unsafe" && h("button", { type: "button", class: "btn sm fi-redo",
         disabled: !ui.chat.available || (v.applying || []).length > 0, title: ui.chat.available ? null : missingAgentText(), onclick: () => redoByAI(i) },
       icon("sparkle"), t("Let the AI do it and record the recipe anew"))),
-    i.section === "form" && i.sensitive && h("div", { class: "fi-note quiet" }, icon("shield"),
-      h("span", { class: "fi-note-text" }, t("Typed into {site} by Resume Studio itself; never shown to the AI.", { site: site.name }))),
+    i.section === "form" && h("div", { class: "fi-note quiet" }, i.sensitive && icon("shield"),
+      h("span", { class: "fi-note-text" }, i.sensitive ? t("Typed into {site} by Resume Studio itself; never shown to the AI.", { site: site.name }) + " " : "",
+        h("button", { type: "button", class: "linkish", onclick: openPersonalInfo }, t("Change it in Applicant information")))),
     open && h("div", { class: "fi-body" }, i.fields.map((f) => {
       const shown = (s) => (DATE_FIELDS.has(f.name) && s === "present" ? t("present") : s || "");
       return h("div", { class: "ff" },

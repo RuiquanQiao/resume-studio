@@ -40,31 +40,31 @@ def _t(text: str) -> str:
 # key -> (English name the window translates, the wordings sites use, kind, options, sensitive)
 # kind: "choice" (one of `options`; a site's own wording of an option still matches it), "text", "date" (YYYY-MM-DD)
 PRESETS: dict[str, dict[str, Any]] = {
-    "gender": {"name": _t("Gender"), "aliases": ["性别", "gender", "sex"], "kind": "choice", "options": ["男", "女"]},
-    "birth_date": {"name": _t("Date of birth"), "aliases": ["出生日期", "出生年月", "生日", "date of birth", "birthday"], "kind": "date"},
-    "ethnicity": {"name": _t("Ethnic group"), "aliases": ["民族", "ethnicity"], "kind": "choice", "options": ETHNIC_GROUPS},
-    "political": {"name": _t("Political affiliation"), "aliases": ["政治面貌", "political status"], "kind": "choice",
+    "gender": {"group": "basic", "name": _t("Gender"), "aliases": ["性别", "gender", "sex"], "kind": "choice", "options": ["男", "女"]},
+    "birth_date": {"group": "basic", "name": _t("Date of birth"), "aliases": ["出生日期", "出生年月", "生日", "date of birth", "birthday"], "kind": "date"},
+    "ethnicity": {"group": "basic", "name": _t("Ethnic group"), "aliases": ["民族", "ethnicity"], "kind": "choice", "options": ETHNIC_GROUPS},
+    "political": {"group": "basic", "name": _t("Political affiliation"), "aliases": ["政治面貌", "political status"], "kind": "choice",
                   "options": ["中共党员", "中共预备党员", "共青团员", "民主党派", "无党派人士", "群众"]},
-    "marital": {"name": _t("Marital status"), "aliases": ["婚姻状况", "婚恋情况", "婚育状况", "婚育情况", "婚否", "marital status"],
+    "marital": {"group": "basic", "name": _t("Marital status"), "aliases": ["婚姻状况", "婚恋情况", "婚育状况", "婚育情况", "婚否", "marital status"],
                 "kind": "choice", "options": ["未婚", "已婚", "离异", "丧偶"]},
-    "health": {"name": _t("Health"), "aliases": ["健康状况", "身体状况", "health"], "kind": "choice", "options": ["健康", "良好", "一般"]},
-    "id_type": {"name": _t("ID type"), "aliases": ["证件类型", "id type"], "kind": "choice",
+    "health": {"group": "basic", "name": _t("Health"), "aliases": ["健康状况", "身体状况", "health"], "kind": "choice", "options": ["健康", "良好", "一般"]},
+    "id_type": {"group": "identity", "name": _t("ID type"), "aliases": ["证件类型", "id type"], "kind": "choice",
                 "options": ["居民身份证", "护照", "港澳居民来往内地通行证", "台湾居民来往大陆通行证", "外国人永久居留身份证"]},
-    "id_number": {"name": _t("ID number"), "aliases": ["证件号码", "证件号", "身份证号", "身份证号码", "护照号码", "id number"],
+    "id_number": {"group": "identity", "name": _t("ID number"), "aliases": ["证件号码", "证件号", "身份证号", "身份证号码", "护照号码", "id number"],
                   "kind": "text", "sensitive": True},
-    "native_place": {"name": _t("Native place"), "aliases": ["籍贯"], "kind": "text"},
-    "hukou": {"name": _t("Household registration"), "aliases": ["户口所在地", "户籍所在地", "户籍", "户口"], "kind": "text"},
-    "origin": {"name": _t("Place of origin as a student"), "aliases": ["生源地", "生源所在地"], "kind": "text"},
-    "residence": {"name": _t("Current city"), "aliases": ["现居住地", "现居住城市", "现居城市", "现居地", "所在城市", "current city"], "kind": "text"},
-    "address": {"name": _t("Home address"), "aliases": ["家庭住址", "家庭地址", "通讯地址", "联系地址", "home address", "address"],
+    "native_place": {"group": "identity", "name": _t("Native place"), "aliases": ["籍贯"], "kind": "text"},
+    "hukou": {"group": "identity", "name": _t("Household registration"), "aliases": ["户口所在地", "户籍所在地", "户籍", "户口"], "kind": "text"},
+    "origin": {"group": "identity", "name": _t("Place of origin as a student"), "aliases": ["生源地", "生源所在地"], "kind": "text"},
+    "residence": {"group": "identity", "name": _t("Current city"), "aliases": ["现居住地", "现居住城市", "现居城市", "现居地", "所在城市", "current city"], "kind": "text"},
+    "address": {"group": "identity", "name": _t("Home address"), "aliases": ["家庭住址", "家庭地址", "通讯地址", "联系地址", "home address", "address"],
                 "kind": "text", "sensitive": True},
-    "available": {"name": _t("Available from"), "aliases": ["可到岗时间", "最快到岗时间", "到岗时间", "可入职时间", "available from"], "kind": "text"},
-    "salary": {"name": _t("Expected salary"), "aliases": ["期望薪资", "期望月薪", "期望综合月薪", "期望年薪", "expected salary"], "kind": "text"},
-    "source": {"name": _t("Where you heard of the opening"), "aliases": ["招聘信息来源", "信息来源", "获知渠道", "了解渠道", "获取招聘信息渠道"],
+    "available": {"group": "intent", "name": _t("Available from"), "aliases": ["可到岗时间", "最快到岗时间", "到岗时间", "可入职时间", "available from"], "kind": "text"},
+    "salary": {"group": "intent", "name": _t("Expected salary"), "aliases": ["期望薪资", "期望月薪", "期望综合月薪", "期望年薪", "expected salary"], "kind": "text"},
+    "source": {"group": "intent", "name": _t("Where you heard of the opening"), "aliases": ["招聘信息来源", "信息来源", "获知渠道", "了解渠道", "获取招聘信息渠道"],
                "kind": "text"},
-    "emergency_name": {"name": _t("Emergency contact"), "aliases": ["紧急联系人", "紧急联系人姓名", "emergency contact"], "kind": "text"},
-    "emergency_relation": {"name": _t("Emergency contact's relation"), "aliases": ["紧急联系人关系", "与紧急联系人关系", "与本人关系"], "kind": "text"},
-    "emergency_phone": {"name": _t("Emergency contact's phone"), "aliases": ["紧急联系人电话", "紧急联系人手机", "紧急联系电话"],
+    "emergency_name": {"group": "emergency", "name": _t("Emergency contact"), "aliases": ["紧急联系人", "紧急联系人姓名", "emergency contact"], "kind": "text"},
+    "emergency_relation": {"group": "emergency", "name": _t("Emergency contact's relation"), "aliases": ["紧急联系人关系", "与紧急联系人关系", "与本人关系"], "kind": "text"},
+    "emergency_phone": {"group": "emergency", "name": _t("Emergency contact's phone"), "aliases": ["紧急联系人电话", "紧急联系人手机", "紧急联系电话"],
                         "kind": "text", "sensitive": True},
 }
 RELATIVES = {"name": _t("Relatives at the company"), "aliases": ["是否有亲属在本公司", "是否有亲属在本公司任职", "是否有亲属在本单位",
@@ -74,6 +74,19 @@ DERIVED: dict[str, list[str]] = {"name": ["姓名", "名字", "name", "full name
                                  "phone": ["手机", "手机号", "手机号码", "联系电话", "电话", "phone", "mobile"],
                                  "email": ["邮箱", "电子邮箱", "邮件", "email", "e-mail"]}
 KINDS = ("text", "choice", "date")
+# the groups the window shows, in order, by what the field is about (never by where it came from)
+GROUPS = {"basic": _t("Basic information"), "identity": _t("ID and residence"), "emergency": _t("Emergency contact"),
+          "intent": _t("Job preferences"), "education": _t("Education details"), "other": _t("Other")}
+_GUESS = [("emergency", r"紧急"), ("education", r"排名|绩点|gpa|挂科|英语|四级|六级|cet|雅思|托福|ielts|toefl|专业|学历|学位|奖学金|成绩|导师|论文|学制"),
+          ("identity", r"证件|户口|户籍|籍贯|身份证|护照|住址|地址|居住|生源"),
+          ("intent", r"意向|期望|到岗|入职|调剂|实习时长|每周|薪|城市|渠道|来源|推荐人|内推"),
+          ("basic", r"身高|体重|血型|宗教|性别|年龄|出生|民族|婚|健康|政治")]
+
+
+def guess_group(label: str) -> str:
+    """The group a field a site asked belongs in, by its wording; "other" when nothing says."""
+    n = norm(label)
+    return next((g for g, rx in _GUESS if re.search(rx, n)), "other")
 
 _NOISE = re.compile(r"^\s*(请选择|请填写|请输入|选择|填写)|[（(][^）)]*[）)]|[*＊:：?？\s·/、，,.。_\-]+")
 
@@ -111,13 +124,15 @@ class Facts:
         out = []
         for key, p in PRESETS.items():
             f = kept.get(key) or {}
-            out.append({"id": key, "preset": True, "name": p["name"], "aliases": list(p["aliases"]) + [a for a in f.get("aliases") or [] if a not in p["aliases"]],
+            out.append({"id": key, "preset": True, "group": f.get("group") if f.get("group") in GROUPS else p["group"],
+                        "per_company": bool(f.get("per_company")), "name": p["name"], "aliases": list(p["aliases"]) + [a for a in f.get("aliases") or [] if a not in p["aliases"]],
                         "kind": p["kind"], "options": list(p.get("options") or []), "sensitive": bool(p.get("sensitive")),
                         "value": str(f.get("value") or ""), "seen_on": list(f.get("seen_on") or []), "at": f.get("at")})
         for fid, f in kept.items():
             if fid in PRESETS:
                 continue
-            out.append({"id": fid, "preset": False, "name": str(f.get("name") or ""), "aliases": list(f.get("aliases") or []),
+            out.append({"id": fid, "preset": False, "group": f.get("group") if f.get("group") in GROUPS else guess_group(str(f.get("name") or "")),
+                        "per_company": bool(f.get("per_company")), "name": str(f.get("name") or ""), "aliases": list(f.get("aliases") or []),
                         "kind": f.get("kind") if f.get("kind") in KINDS else "text", "options": [str(o) for o in f.get("options") or []],
                         "sensitive": bool(f.get("sensitive")), "value": str(f.get("value") or ""),
                         "seen_on": list(f.get("seen_on") or []), "at": f.get("at")})
@@ -133,9 +148,10 @@ class Facts:
     def _save_field(self, f: dict) -> None:
         raw = self._raw()
         rest = [x for x in raw.get("fields") or [] if isinstance(x, dict) and x.get("id") != f["id"]]
-        keep = {k: f[k] for k in ("id", "name", "aliases", "kind", "options", "sensitive", "value", "seen_on", "at") if k in f}
+        keep = {k: f[k] for k in ("id", "name", "aliases", "kind", "options", "sensitive", "value", "seen_on", "at", "group", "per_company") if k in f}
         if f["id"] in PRESETS:   # the preset says the rest
             keep = {"id": f["id"], "value": f.get("value", ""), "seen_on": f.get("seen_on") or [], "at": f.get("at"),
+                    "group": f.get("group") if f.get("group") != PRESETS[f["id"]]["group"] else None, "per_company": bool(f.get("per_company")),
                     "aliases": [a for a in f.get("aliases") or [] if a not in PRESETS[f["id"]]["aliases"]]}
         raw["fields"] = [*rest, keep]
         self._write(raw)
@@ -164,7 +180,7 @@ class Facts:
 
     # ---- taking in what a site asks ----------------------------------------------------------------
     def absorb(self, label: str, site_id: str = "", *, kind: str = "", options: list[str] | None = None,
-               sensitive: bool | None = None) -> dict | None:
+               sensitive: bool | None = None, group: str = "") -> dict | None:
         """A field a site asked: the one that knows it (noting the site), else a new one under the site's own wording.
         None for what is never kept here (the resume's own name, phone, e-mail; relatives, answered per company)."""
         label = re.sub(r"\s+", " ", re.sub(r"^\s*(请选择|请填写|请输入)", "", str(label or ""))).strip(" *＊:：")
@@ -176,7 +192,8 @@ class Facts:
                 fid = "c" + str(int(time.time() * 1000))
                 while any(x["id"] == fid for x in self.fields()):
                     fid = "c" + str(int(fid[1:]) + 1)
-                f = {"id": fid, "preset": False, "name": label, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else "text"),
+                f = {"id": fid, "preset": False, "group": group if group in GROUPS else guess_group(label), "per_company": False,
+                     "name": label, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else "text"),
                      "options": [str(o) for o in options or []], "sensitive": bool(sensitive), "value": "", "seen_on": [], "at": None}
             elif options and not f["preset"]:
                 f["options"] = list(dict.fromkeys([*f["options"], *[str(o) for o in options]]))
@@ -188,7 +205,8 @@ class Facts:
             return f
 
     def set(self, fid: str, *, value: str | None = None, name: str | None = None, alias: str | None = None,
-            kind: str | None = None, options: list[str] | None = None, sensitive: bool | None = None) -> dict:
+            kind: str | None = None, options: list[str] | None = None, sensitive: bool | None = None,
+            group: str | None = None, per_company: bool | None = None) -> dict:
         """The user's (or the AI's) answer, or a change to a field taken in. A preset's name and kind stay its own."""
         with self.lock:
             f = next((x for x in self.fields() if x["id"] == fid), None)
@@ -213,6 +231,10 @@ class Facts:
                     raise ValueError(f"“{a}” is already a wording of {other['name']}")
                 if a and norm(a) not in {norm(f["name"]), *(norm(x) for x in f["aliases"])}:
                     f["aliases"].append(a)
+            if group in GROUPS:
+                f["group"] = group
+            if per_company is not None:   # its answer differs by company: kept on each company, not here
+                f["per_company"] = bool(per_company)
             if not f["preset"]:
                 if name is not None and str(name).strip():
                     f["name"] = str(name).strip()
@@ -234,6 +256,33 @@ class Facts:
             raw = self._raw()
             raw["fields"] = [x for x in raw.get("fields") or [] if isinstance(x, dict) and x.get("id") != fid]
             self._write(raw)
+
+    # ---- answers that differ by company (a field marked per_company) --------------------------------------
+    def company_answers(self, company_id: str) -> dict[str, str]:
+        return {str(k): str(v) for k, v in ((self._raw().get("by_company") or {}).get(company_id) or {}).items()}
+
+    def by_company(self) -> dict[str, dict[str, str]]:
+        return {c: {str(k): str(v) for k, v in a.items()} for c, a in (self._raw().get("by_company") or {}).items() if isinstance(a, dict)}
+
+    def set_company(self, company_id: str, fid: str, value: str) -> dict[str, str]:
+        with self.lock:
+            f = next((x for x in self.fields() if x["id"] == fid), None)
+            if f is None:
+                raise KeyError(fid)
+            if not company_id:
+                raise ValueError("no company")
+            raw = self._raw()
+            allc = raw.setdefault("by_company", {})
+            mine = allc.setdefault(company_id, {})
+            v = str(value or "").strip()
+            if v:
+                mine[fid] = v
+            else:
+                mine.pop(fid, None)
+            if not mine:
+                allc.pop(company_id, None)
+            self._write(raw)
+            return dict(mine)
 
     # ---- relatives at a company (亲属回避) -------------------------------------------------------------
     def set_relatives(self, *, checked: bool | None = None, entries: list[dict] | None = None) -> dict:
@@ -278,6 +327,8 @@ class Facts:
         if d:
             return _from_profile(profile or {}, d, lang), {"id": d, "name": d, "sensitive": False, "kind": "text", "derived": True}
         f = self.find(label)
+        if f and f["per_company"]:
+            return self.company_answers(company_id).get(f["id"], ""), f
         return (f["value"] if f else ""), f
 
     def same(self, a: str, b: str) -> bool:
@@ -311,16 +362,18 @@ class Facts:
             return x
         return walk(obj)
 
-    def for_ai(self) -> list[dict]:
-        """What the AI may read: every field, with a sensitive answer only said to be there."""
+    def for_ai(self, company_id: str = "") -> list[dict]:
+        """What the AI may read: every field, with a sensitive answer only said to be there; a field answered per
+        company with this company's answer."""
         out = []
+        here = self.company_answers(company_id) if company_id else {}
         for f in self.fields():
-            v = f["value"]
+            v = here.get(f["id"], "") if f["per_company"] else f["value"]
             if f["sensitive"] and v:
                 v = f"(saved, hidden: type it with `type <ref> --fact \"{f['name']}\"`)"
             out.append({"name": f["name"], "aliases": f["aliases"], "kind": f["kind"],
                         **({"options": f["options"]} if f["kind"] == "choice" and len(f["options"]) <= 12 else {}),
-                        "value": v, **({"sensitive": True} if f["sensitive"] else {})})
+                        "value": v, **({"sensitive": True} if f["sensitive"] else {}), **({"per_company": True} if f["per_company"] else {})})
         return out
 
 

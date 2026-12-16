@@ -2773,18 +2773,23 @@ details.iv-sec[open] > summary .iv-shint { display: none; }
   .iv-paper { padding: 24px 22px 60px; }
 }
 
-/* applicant details (网申资料): the answers every careers site gets */
+/* personal information (个人信息): what careers sites ask beyond the resume, grouped by what it is about */
+.fx-lead { margin: -4px 0 14px; font-size: var(--fs-body); line-height: 1.55; max-width: 720px; }
 .fx-card .card-b { padding-bottom: 4px; }
 .fx-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .fx-field > label { white-space: normal; }
 .fx-field > label svg.i { width: 13px; height: 13px; color: var(--text-3); flex: none; }
 .fx-field .fx-name { min-width: 0; overflow-wrap: anywhere; }
-.fx-field .fx-remove { margin-left: auto; width: 20px; height: 20px; min-height: 20px; opacity: 0; }
-.fx-field:hover .fx-remove, .fx-field .fx-remove:focus-visible { opacity: 1; }
+.fx-field .fx-more { margin-left: auto; width: 20px; height: 20px; min-height: 20px; opacity: 0; }
+.fx-field:hover .fx-more, .fx-field .fx-more:focus-visible, .fx-field .fx-more[aria-expanded=true] { opacity: 1; }
 .fx-field .select { width: 100%; }
+.fx-percompany { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: var(--r-sm); border: 1px dashed var(--line);
+  font-size: var(--fs-meta); color: var(--text-2); min-width: 0; }
+.fx-percompany span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-percompany svg.i { width: 14px; height: 14px; flex: none; color: var(--text-3); }
 .fx-acts { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
 .fx-new-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.fx-new-row input { width: 240px; max-width: 100%; border: 1px solid transparent; border-radius: var(--r-sm); padding: 6px 10px; background: var(--fill); min-height: 30px; }
+.fx-new-row input { width: 260px; max-width: 100%; border: 1px solid transparent; border-radius: var(--r-sm); padding: 6px 10px; background: var(--fill); min-height: 30px; }
 .fx-new-row input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); background: var(--panel); }
 .fx-rels { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; max-width: 1100px; }
 .fx-rel { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(110px, 1fr)) 28px; gap: 10px 12px; align-items: end; }
@@ -2793,6 +2798,12 @@ details.iv-sec[open] > summary .iv-shint { display: none; }
 .fx-rel > .fx-remove { margin-bottom: 4px; }
 .fx-complete { padding: 2px 0 14px; }
 .fx-complete .hint { display: block; margin-top: 2px; }
-@container (max-width: 640px) { .fx-rel { grid-template-columns: 1fr 1fr 28px; } .fx-rel > .field:first-child { grid-column: 1 / -2; } }
+.editor.is-page:has(.fx-card) { container-type: inline-size; }
+@container (max-width: 640px) {
+  .fx-rel { grid-template-columns: 1fr 1fr; }
+  .fx-rel > .field:first-child { grid-column: 1 / -1; }
+  .fx-rel > .fx-remove { justify-self: start; }
+}
+.nav-count.warn { color: var(--warn); }
 /* one height for the lists and the text boxes, so the labels of a row stay level */
 .fx-field > input, .fx-field .select, .fx-rel input, .fx-rel .select { box-sizing: border-box; height: 36px; min-height: 36px; }

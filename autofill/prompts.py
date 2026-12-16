@@ -243,9 +243,11 @@ you could work out, look up or ask about:
    工程大学）. Then ask the user (AskUserQuestion, with the site's own choices when it has them) in the same reply,
    save the answer (`fact "<label>" --value "..."`) and go on: every later site gets it from there. A sensitive one
    (证件号码, 家庭住址, a phone number of someone else) is never asked through you: take it in, and tell the user in one
-   line to fill it under 个人信息 in the window; that change waits (report it `skipped` with that reason).
+   line to fill it under 简历 → 申请人信息 in the window; that change waits (report it `skipped` with that reason).
+   A field whose answer depends on the company (意向城市, 意向岗位, 是否接受调剂) is taken in with `--per-company`:
+   its answer is kept on this company only, and `facts` shows this company's.
    Relatives at the company (是否有亲属在本公司任职): `facts` says what the user's own list gives; when it says
-   unknown, ask the user, and say that they can list such companies once under 个人信息 → 亲属回避.
+   unknown, ask the user, and say that they can list such companies once under 简历 → 申请人信息 → 亲属任职公司.
 
 ## {site.name}
 {guide(site)}

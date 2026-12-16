@@ -552,7 +552,9 @@ function outlineRows({ pop = false } = {}) {
   const job = v && v.id !== ALL;
   if (pop) out.push(h("div", { class: "rail-head" }, h("span", { class: "t" }, t("Outline")),
     h("button", { class: "btn sm ghost", title: t("Keep the outline as a rail beside the document"), onclick: () => setOutline(true) }, icon("chevRight"), t("Pin"))));
-  out.push(nav("profile", t("Profile"), "user"), nav("sections", t("Sections & resume settings"), "grid"));
+  const info = nav("details", t("Applicant information"), "clipboard");
+  if (typeof factsWaiting === "function" && factsWaiting()) info.append(h("span", { class: "nav-count warn" }, String(factsWaiting())));
+  out.push(nav("profile", t("Profile"), "user"), info, nav("sections", t("Sections & resume settings"), "grid"));
   if (job) {
     const st = versionStatus(v.id) || {};
     const row = nav("versions", t("Versions"), "history", v.id);
@@ -677,8 +679,8 @@ async function select(kind, id = null) {
 }
 
 // "posting" is not part of resume.yaml: an evaluated job posting (jobs.js), opened from Job search or Applying
-const BUILDERS = () => ({ entry: entryForm, profile: profileForm, sections: sectionsForm, subset: subsetForm, posting: postingView, versions: versionsView });
-const NOT_IN_FILE = new Set(["posting", "versions"]);   // editor pages that aren't one item of resume.yaml
+const BUILDERS = () => ({ entry: entryForm, profile: profileForm, sections: sectionsForm, subset: subsetForm, posting: postingView, versions: versionsView, details: detailsForm });
+const NOT_IN_FILE = new Set(["posting", "versions", "details"]);   // details: autofill/facts.py keeps it, beside the data file   // editor pages that aren't one item of resume.yaml
 
 // the open item again as the file has it (its unsaved edits dropped), painted
 function buildEditor(opts = {}) {

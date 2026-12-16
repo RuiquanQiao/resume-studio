@@ -24,6 +24,7 @@ from resume.service import Studio
 
 from . import autologin, profile, prompts, recipe, route, signin
 from . import sites as sites_mod
+from . import facts as facts_mod
 from .service import Autofill
 from .sites import Site
 
@@ -401,7 +402,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     def facts_view() -> dict:
         cs = fill._companies()
-        return {"fields": facts.fields(), "relatives": facts.relatives(),
+        return {"fields": facts.fields(), "relatives": facts.relatives(), "by_company": facts.by_company(),
+                "groups": [{"id": k, "name": v} for k, v in facts_mod.GROUPS.items()],
                 "sites": {s.id: s.name for s in fill.sites()},
                 "companies": sorted(({"id": k, "name": str(c.get("name") or k)} for k, c in cs.items()), key=lambda c: c["name"])}
 
@@ -431,7 +433,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         if facts.find(name) is not None or facts.derived(name) or facts.is_relatives(name):
             raise HttpError(409, t("“{name}” is already a field", name=name))
         f = facts_call(lambda: facts.absorb(name, kind=str(b.get("kind") or "text"), options=b.get("options") or None,
-                                            sensitive=bool(b.get("sensitive"))))
+                                            sensitive=bool(b.get("sensitive")), group=str(b.get("group") or "")))
         facts_changed()
         return {**facts_view(), "id": (f or {}).get("id")}
 
@@ -439,7 +441,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
     def facts_set(req: Request):
         b = body(req)
         facts_call(lambda: facts.set(req.params["fid"], value=b.get("value"), name=b.get("name"), alias=b.get("alias"),
-                                     kind=b.get("kind"), options=b.get("options"), sensitive=b.get("sensitive")))
+                                     kind=b.get("kind"), options=b.get("options"), sensitive=b.get("sensitive"),
+                                     group=b.get("group"), per_company=b.get("per_company")))
         if b.get("value") is None:   # typing comes from this window: no echo while the user types
             app.bus.publish("facts", {})
         publish(None)
@@ -449,6 +452,15 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
     def facts_remove(req: Request):
         facts_call(lambda: facts.remove(req.params["fid"]))
         facts_changed()
+        return facts_view()
+
+    @app.route("PUT", "/api/facts-company/{cid}")
+    def facts_company(req: Request):
+        """A company's own answer to a field answered per company (its page's 网申资料)."""
+        b = body(req)
+        facts_call(lambda: facts.set_company(req.params["cid"], str(b.get("field") or ""), str(b.get("value") or "")))
+        app.bus.publish("facts", {})
+        publish(None)
         return facts_view()
 
     @app.route("PUT", "/api/facts-relatives")
@@ -472,8 +484,10 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                    "the user has relatives here: " + "; ".join(f"{e['relation']} {e['name']} {e['position']}".strip() for e in r))
         lines = ["The user's applicant details (个人信息), one answer per field for every site. A site's label matches "
                  "a field by its name or one of its aliases. \"\" = not answered yet."]
-        for f in facts.for_ai():
+        for f in facts.for_ai(site.company if site is not None and site.kind == "company" else ""):
             extra = f"  aliases: {', '.join(f['aliases'])}" if f["aliases"] else ""
+            if f.get("per_company"):
+                extra += f"  (answered per company: this is {site.name if site else 'this company'}'s answer)"
             opts = f"  options: {' | '.join(f['options'])}" if f.get("options") else ""
             lines.append(f"- {f['name']} ({f['kind']}{', sensitive' if f.get('sensitive') else ''}) = {json.dumps(f['value'], ensure_ascii=False)}{extra}{opts}")
         lines.append("- name, phone, e-mail: from the resume's profile (never kept here)")
@@ -492,7 +506,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         if facts.derived(label):
             return {"text": f"“{label}” is the resume profile's own (name, phone or e-mail): fill it from there, nothing kept."}
         if facts.is_relatives(label):
-            return {"text": "relatives at a company come from the user's own list in the window (个人信息 → 亲属回避): ask the "
+            return {"text": "relatives at a company come from the user's own list in the window (简历 → 申请人信息 → 亲属任职公司): ask the "
                             "user, and tell them they can list such companies there once for every site."}
         alias_of = str(b.get("alias_of") or "").strip()
         if alias_of:
@@ -503,20 +517,27 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             facts_changed()
             return {"text": f"saved: “{label}” is another wording of {f['name']} from now on."}
         opts = [o.strip() for o in str(b.get("options") or "").split("|") if o.strip()]
-        f = facts.absorb(label, str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""),
-                         options=opts or None, sensitive=True if b.get("sensitive") else None)
+        here = fill.site(str((chats.store.meta(req.headers.get("X-Resume-Studio-Chat") or "") or {}).get("site") or ""))
+        f = facts.absorb(label, here.id if here else "", options=opts or None, sensitive=True if b.get("sensitive") else None)
         if f is None:
             raise HttpError(400, f"“{label}” isn't a field to keep")
+        if b.get("per_company") and not f["per_company"]:
+            f = facts_call(lambda: facts.set(f["id"], per_company=True))
         if b.get("value") is not None:
             if f["sensitive"]:
                 facts_changed()
-                return {"text": f"“{f['name']}” is sensitive: the user enters it in the window (个人信息), never through you. "
+                return {"text": f"“{f['name']}” is sensitive: the user enters it in the window (简历 → 申请人信息), never through you. "
                                 "It is taken in; ask them to fill it there."}
-            facts_call(lambda: facts.set(f["id"], value=str(b["value"])))
+            if f["per_company"]:
+                if here is None or here.kind != "company":
+                    raise HttpError(409, f"“{f['name']}” is answered per company: save it from a company's careers-site chat")
+                facts_call(lambda: facts.set_company(here.company, f["id"], str(b["value"])))
+            else:
+                facts_call(lambda: facts.set(f["id"], value=str(b["value"])))
         facts_changed()
-        g = next(x for x in facts.for_ai() if x["name"] == f["name"])
+        g = next(x for x in facts.for_ai(here.company if here is not None and here.kind == "company" else "") if x["name"] == f["name"])
         return {"text": f"saved: {g['name']} = {json.dumps(g['value'], ensure_ascii=False)}"
-                        + ("" if g["value"] else " (not answered yet: the window shows it to the user under 个人信息)")}
+                        + ("" if g["value"] else " (not answered yet: the window shows it to the user under 简历 → 申请人信息)")}
 
     # ---- push the ticked changes: by recorded recipes (no AI), else the AI records them as it goes ----------
     pushing: dict[str, bool] = {}
@@ -1282,7 +1303,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                     value = str((facts.find(label) or {}).get("value") or "")
                 if not value:
                     raise HttpError(409, f"no answer is saved for “{label}”: ask the user (or, for a sensitive one, have "
-                                         "them fill it in the window under 个人信息), then type it again")
+                                         "them fill it in the window under 简历 → 申请人信息), then type it again")
                 return browser.type(ref, value, clear=not b.get("append"), stay=bool(b.get("stay")))
             if cmd == "type":
                 return browser.type(ref, str(b.get("text") or ""), clear=not b.get("append"), stay=bool(b.get("stay")))
