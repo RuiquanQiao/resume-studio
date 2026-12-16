@@ -3142,5 +3142,7 @@
  "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": [
   "{n} campo de {site} aún no tiene respuesta. Asócielo a un dato de solicitante o respóndalo solo para este sitio.",
   "{n} campos de {site} aún no tienen respuesta. Asocie cada uno a un dato de solicitante o respóndalo solo para este sitio."
- ]
+ ],
+ "Pick a time": "Elegir una hora",
+ "Type a time, e.g. 14:30": "Escriba una hora, p. ej. 14:30"
 }

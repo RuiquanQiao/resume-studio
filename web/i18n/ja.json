@@ -2923,5 +2923,7 @@
  "e.g. long-distance running, photography": "例：長距離走、写真",
  "e.g. none; or each: title, journal or patent number, year": "例：なし。またはタイトル、掲載誌または特許番号、年を記入",
  "e.g. Shanghai, Suzhou, Nanjing": "例：上海、蘇州、南京",
- "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site} の {n} 件の項目にまだ回答がありません。応募者情報のいずれかに対応させるか、このサイト専用の回答を入力してください。"
+ "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site} の {n} 件の項目にまだ回答がありません。応募者情報のいずれかに対応させるか、このサイト専用の回答を入力してください。",
+ "Pick a time": "時刻を選択",
+ "Type a time, e.g. 14:30": "時刻を入力（例：14:30）"
 }

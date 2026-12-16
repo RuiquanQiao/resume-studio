@@ -723,8 +723,8 @@ function bookedCard(a) {
   const form = (e) => {
     const title = h("input", { type: "text", class: "bk-title", value: e ? evTitle(e) : nextRound(a), placeholder: t("What: 一面, 笔试…"), spellcheck: "false", "aria-label": t("What") });
     // no date until one is picked: a date filled in for the user reads like a date someone said
-    const day = h("input", { type: "date", class: "bk-day", value: e ? e.at.slice(0, 10) : "", "aria-label": t("Date") });
-    const time = h("input", { type: "time", class: "bk-time", value: e && e.at.length > 10 ? e.at.slice(11, 16) : "", "aria-label": t("Time") });
+    const day = pickerField("date", { cls: "bk-day", value: e ? e.at.slice(0, 10) : "", label: t("Date") });
+    const time = pickerField("time", { cls: "bk-time", value: e && e.at.length > 10 ? e.at.slice(11, 16) : "", label: t("Time") });
     const due = !!e && e.kind === "apply";   // applying: the date the posting gives, or 招满即止 when it says so
     let rolling = due && !!e.rolling;
     const roll = due && h("button", { type: "button", class: "dl-rolling" + (rolling ? " on" : ""), "aria-pressed": String(rolling), title: rollingText(),
@@ -745,7 +745,9 @@ function bookedCard(a) {
         h("div", { class: "row bk-row" }, title, day, time, h("span", { class: "spacer" }),
           h("button", { class: "btn sm primary", id: "bk-add", onclick: add }, icon("plus"), t("Add"))));
     }
-    const minutes = h("input", { type: "number", min: "0", step: "15", class: "bk-min", value: e.minutes || "", placeholder: "60", "aria-label": t("Minutes") });
+    // digits only, in a plain box (no spinner arrows): how long it takes, in minutes
+    const minutes = h("input", { type: "text", inputmode: "numeric", class: "bk-min", value: e.minutes || "", placeholder: "60", spellcheck: "false", autocomplete: "off", "aria-label": t("Minutes"),
+      oninput: (ev) => { const d = ev.target.value.replace(/\D/g, "").slice(0, 4); if (d !== ev.target.value) ev.target.value = d; } });
     const where = h("input", { type: "text", class: "bk-where", value: e.where || "", placeholder: t("Where: a room, a meeting link…"), spellcheck: "false", "aria-label": t("Where") });
     const note = h("textarea", { rows: 2, class: "bk-note", placeholder: t("Notes: who, what to prepare…"), spellcheck: "false", "aria-label": t("Notes") }, e.note || "");
     const save = () => {
@@ -2909,8 +2911,8 @@ function appPage(v) {
     oninput: (e) => { draft.text = e.target.value; add.disabled = !draft.text.trim(); } }, draft.text);
   // nothing to add yet: the button says so by being off, never a click that does nothing
   const add = h("button", { class: "btn sm primary", id: "app-note-add", disabled: !draft.text.trim(), onclick: () => addAppNote(a, note.value, when.value) }, icon("plus"), t("Add"));
-  const when = h("input", { type: "date", id: "app-note-on", value: draft.on, "aria-label": t("When"),
-    oninput: (e) => { draft.on = e.target.value; }, onchange: (e) => { draft.on = e.target.value; } });
+  const when = pickerField("date", { id: "app-note-on", value: draft.on, label: t("When") });
+  when.addEventListener("change", () => { draft.on = when.value; });
   return [
     backTo("apps", h("button", { class: "btn sm ghost", onclick: () => openHunt("company", c.id) }, icon("globe"), c.name)),
     h("div", { class: "ed-head" }, h("h1", null, h("span", { class: "co" }, c.name, " / "), h("span", { class: "r" }, a.role)),

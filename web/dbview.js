@@ -254,13 +254,9 @@ function dbvEdit(td, p, row) {
     return;
   }
   if (p.type === "date") {
-    const input = h("input", { type: "date", class: "dbv-date", value: String(p.get(row) || "").slice(0, 10), "aria-label": p.label });
-    const panel = h("div", { class: "menu dbv-pop dbv-datepanel" }, input,
-      h("div", { class: "row" }, h("span", { class: "spacer" }),
-        h("button", { type: "button", class: "btn sm ghost", onclick: () => { closeFloat(); done(""); } }, t("Clear"))));
-    input.addEventListener("change", () => { const v = input.value; if (v && v !== String(p.get(row) || "").slice(0, 10)) done(v); });
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); closeFloat(); } });
-    openFloat(td, panel, { onClose: dbvAfterClose, focus: input });
+    // the app's own calendar (its Clear empties the cell)
+    const before = String(p.get(row) || "").slice(0, 10);
+    openDatePicker(td, p.label, before, (v) => { if (v !== before) done(v); }, { onClose: dbvAfterClose });
     return;
   }
   // text: a box over the cell

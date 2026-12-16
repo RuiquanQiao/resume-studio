@@ -2923,5 +2923,7 @@
  "e.g. long-distance running, photography": "예: 장거리 달리기, 사진",
  "e.g. none; or each: title, journal or patent number, year": "예: 없음. 또는 제목, 학술지 또는 특허 번호, 연도",
  "e.g. Shanghai, Suzhou, Nanjing": "예: 상하이, 쑤저우, 난징",
- "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site}의 항목 {n}개에 아직 답이 없습니다. 지원자 정보의 항목에 대응시키거나 이 사이트 전용 답변을 입력하세요."
+ "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site}의 항목 {n}개에 아직 답이 없습니다. 지원자 정보의 항목에 대응시키거나 이 사이트 전용 답변을 입력하세요.",
+ "Pick a time": "시간 선택",
+ "Type a time, e.g. 14:30": "시간 입력(예: 14:30)"
 }

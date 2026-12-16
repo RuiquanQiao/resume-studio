@@ -958,14 +958,34 @@ def test_screenshots_for_review(page, server, fake_claude, scheme, size):
 NATIVE = """() => ({
     selects: document.querySelectorAll('select').length,
     colors: document.querySelectorAll('input[type=color]').length,
+    // the system's calendars, clocks and spinner arrows (2026-12-17): dates and times use the app's own panels
+    pickers: document.querySelectorAll('input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=week], input[type=number]').length,
     titles: [...document.querySelectorAll('[title]')].map((e) => e.outerHTML.slice(0, 80)),
 })"""
 
 
 def no_native(pg):
     found = pg.evaluate(NATIVE)
-    assert found["selects"] == 0 and found["colors"] == 0, found
+    assert found["selects"] == 0 and found["colors"] == 0 and found["pickers"] == 0, found
     assert not found["titles"], found["titles"]                       # every tooltip is the app's own
+
+
+def pick_date(pg, field, ymd):
+    """A day picked from the app's own calendar under `field`: title → months → twelve years a page, then down."""
+    y, m, d = (int(x) for x in ymd.split("-"))
+    pg.click(field)
+    pg.wait_for_selector(".date-pop .dp-d")
+    pg.click(".date-pop .dp-title")
+    pg.click(".date-pop .dp-title")
+    for _ in range(30):
+        first = int(pg.inner_text(".date-pop .mp-grid .mp-m >> nth=0"))
+        if first <= y < first + 12:
+            break
+        pg.click(".date-pop .mp-next" if y >= first + 12 else ".date-pop .mp-prev")
+    pg.click(f".date-pop .mp-m:text-is('{y}')")
+    pg.click(f".date-pop .mp-m[data-m='{m - 1}']")
+    pg.click(f".date-pop .dp-d[data-d='{d}']")
+    pg.wait_for_selector(".date-pop", state="detached")
 
 
 @needs_tex
@@ -3106,25 +3126,45 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     quiet(pg)   # the role page's own repaints land before the form is filled
     # on the role's page: a common one picked, a date and time, Add
     pg.click(".bk-new .bk-chip:has-text('二面')")
-    pg.fill(".bk-new .bk-day", "2030-01-15")
-    pg.fill(".bk-new .bk-time", "09:30")
+    no_native(pg)                                                              # no system calendar, clock or spinner
+    pick_date(pg, ".bk-new .bk-day", "2030-01-15")
+    assert "2030" in pg.inner_text(".bk-new .bk-day")
+    # the time: typed in its panel (9:30 → 09:30), then changed to a quarter hour picked from the list
+    pg.click(".bk-new .bk-time")
+    pg.fill(".time-pop .tp-type", "9:30")
+    pg.press(".time-pop .tp-type", "Enter")
+    pg.wait_for_selector(".time-pop", state="detached")
+    assert pg.inner_text(".bk-new .bk-time").strip() == "09:30"
+    pg.click(".bk-new .bk-time")
+    assert pg.locator(".time-pop .tp-t.on[data-t='09:30']").count() == 1      # the panel opens on the time set
+    pg.wait_for_selector(".time-pop.in")
+    pg.wait_for_timeout(250)                                                   # its fade in done
+    pg.screenshot(path=str(ART / "hunt-event-time.png"))
+    pg.fill(".time-pop .tp-type", "25:00")
+    pg.press(".time-pop .tp-type", "Enter")
+    assert pg.locator(".time-pop .tp-type.bad").count() == 1                   # no such time: the panel stays open
+    pg.click(".time-pop .tp-t[data-t='10:15']")
+    pg.click(".bk-new .bk-time")
+    pg.keyboard.press("Escape")                                                # Esc closes it, nothing changed
+    pg.wait_for_selector(".time-pop", state="detached")
+    assert pg.inner_text(".bk-new .bk-time").strip() == "10:15"
     pg.click("#bk-add")
     booked = lambda: [e for e in app(a1)["schedule"] if e.get("kind") != "apply"]  # noqa: E731
     # the usual rounds are built in (no title of their own: they read in the interface's language)
     wait_until(lambda: [(e.get("kind"), e["title"]) for e in booked()] == [("round1", ""), ("round2", "")], msg="booked from the page")
-    assert booked()[1]["at"] == "2030-01-15 09:30"
+    assert booked()[1]["at"] == "2030-01-15 10:15"
     pg.wait_for_selector(".bk-item:has-text('二面')")
-    assert pg.input_value(".bk-new .bk-day") == ""                            # no date filled in for the user
+    assert pg.evaluate("() => document.querySelector('.bk-new .bk-day').value") == ""   # no date filled in for the user
     # its 投递, added by hand: it opens for its date; then 招满即止 from its own edit (the date goes)
     assert pg.locator(".bk-item.is-due").count() == 0
     pg.click("#bk-add-due")
-    pg.fill(".bk-edit .bk-day", "2030-01-10")
+    pick_date(pg, ".bk-edit .bk-day", "2030-01-10")
     pg.click(".bk-edit .btn.primary")
     wait_until(lambda: due(app(a1))["at"] == "2030-01-10", msg="apply-by dated from the page")
     pg.hover(".bk-item.is-due")
     pg.click(".bk-item.is-due .btn[aria-label='修改']")
     pg.click(".bk-edit .dl-rolling")
-    assert pg.input_value(".bk-edit .bk-day") == ""
+    assert pg.evaluate("() => document.querySelector('.bk-edit .bk-day').value") == ""
     pg.click(".bk-edit .btn.primary")
     wait_until(lambda: (due(app(a1))["at"], due(app(a1))["rolling"]) == ("", True), msg="招满即止, said by the user")
     pg.wait_for_selector(".bk-item.is-due .bk-when:has-text('招满即止')")
@@ -3134,7 +3174,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     server.req("POST", f"/api/hunt/apps/{a1}/status", {"status": "applied"})
     pg.wait_for_function("() => document.querySelector('.bk-new .bk-title').value === ''")
     pg.fill(".bk-new .bk-title", "三面")
-    pg.fill(".bk-new .bk-day", "2030-01-20")
+    pick_date(pg, ".bk-new .bk-day", "2030-01-20")
     pg.click("#bk-add")
     wait_until(lambda: app(a1)["status"] == "interview", msg="booking moved the status")
     pg.click("#toast.show:has-text('状态已改为') .btn:has-text('撤销')")

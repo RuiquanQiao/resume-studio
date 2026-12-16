@@ -2923,5 +2923,7 @@
  "e.g. long-distance running, photography": "例如：长跑、摄影",
  "e.g. none; or each: title, journal or patent number, year": "例如：无；或逐条填写：题目、期刊或专利号、年份",
  "e.g. Shanghai, Suzhou, Nanjing": "例如：上海、苏州、南京",
- "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site} 有 {n} 个字段尚无答案。请将其对应到一项申请人信息，或填写仅用于此网站的回答。"
+ "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": "{site} 有 {n} 个字段尚无答案。请将其对应到一项申请人信息，或填写仅用于此网站的回答。",
+ "Pick a time": "选择时间",
+ "Type a time, e.g. 14:30": "输入时间，例如 14:30"
 }

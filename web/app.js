@@ -1048,7 +1048,7 @@ function openMonthPicker(anchor, label, value, pick) {
 
 // a day picked from a panel, never typed (出生日期): days of a month; its header opens the months of the year, whose
 // header opens twelve years a page, so a date decades back is three clicks, not one per year
-function openDatePicker(anchor, label, value, pick) {
+function openDatePicker(anchor, label, value, pick, opts = {}) {
   const cur = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   const today = new Date();
   let year = cur ? +cur[1] : today.getFullYear(), month = cur ? +cur[2] - 1 : today.getMonth(), view = "days";
@@ -1109,7 +1109,74 @@ function openDatePicker(anchor, label, value, pick) {
     if (f) f.focus({ preventScroll: true });
   };
   draw();
-  openFloat(anchor, panel, { focus: panel.querySelector(".dp-d.on") || panel.querySelector(".dp-d.today") || panel.querySelector(".dp-d") });
+  openFloat(anchor, panel, { ...opts, focus: panel.querySelector(".dp-d.on") || panel.querySelector(".dp-d.today") || panel.querySelector(".dp-d") });
+}
+
+// a time of day (HH:MM), in the same panel: a box to type one (9, 930, 9:30, 21.30) over a list every 15 minutes,
+// the way calendar apps offer it; the list opens at the time set, or at 09:00
+function parseTime(s) {
+  const m = String(s || "").trim().match(/^(\d{1,2})(?:[:：.\s]?(\d{2}))?$/);
+  if (!m) return null;
+  const hh = +m[1], mm = m[2] ? +m[2] : 0;
+  return hh < 24 && mm < 60 ? `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}` : null;
+}
+function openTimePicker(anchor, label, value, pick, opts = {}) {
+  const choose = (v) => { pick(v); closeFloat(); anchor.focus({ preventScroll: true }); };
+  const times = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
+  const cells = times.map((v) => h("button", { type: "button", class: "mp-m tp-t" + (v === value ? " on" : ""), "data-t": v, onclick: () => choose(v) }, v));
+  const list = h("div", { class: "tp-list", role: "group", "aria-label": label }, cells);
+  list.onkeydown = (ev) => {
+    const step = { ArrowUp: -1, ArrowDown: 1, PageUp: -4, PageDown: 4 }[ev.key];
+    const i = cells.indexOf(document.activeElement);
+    if (step === undefined || i < 0) return;
+    ev.preventDefault();
+    if (i + step < 0) { typed.focus(); return; }
+    cells[Math.min(cells.length - 1, i + step)].focus();
+  };
+  const typed = h("input", { type: "text", class: "tp-type", value, placeholder: t("Type a time, e.g. 14:30"), spellcheck: "false", autocomplete: "off",
+    inputmode: "numeric", "aria-label": label });
+  typed.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.isComposing) {
+      ev.preventDefault();
+      const v = typed.value.trim() ? parseTime(typed.value) : "";
+      if (v === null) { typed.classList.add("bad"); typed.select(); return; }
+      choose(v);
+    }
+    if (ev.key === "ArrowDown") { ev.preventDefault(); (list.querySelector(".tp-t.on") || list.querySelector(".tp-t.near") || cells[0]).focus(); }
+  });
+  typed.addEventListener("input", () => {
+    typed.classList.remove("bad");
+    const v = parseTime(typed.value);   // the list follows what is typed
+    for (const c of cells) c.classList.toggle("near", !!v && c.dataset.t === v.slice(0, 3) + String(Math.floor(+v.slice(3) / 15) * 15).padStart(2, "0"));
+    const n = list.querySelector(".tp-t.near");
+    if (n) list.scrollTop = n.offsetTop - list.clientHeight / 2 + n.offsetHeight / 2;
+  });
+  const panel = h("div", { class: "month-pop time-pop", role: "dialog", "aria-label": label }, typed, list,
+    ...(value ? [h("div", { class: "mp-foot" }, h("button", { type: "button", class: "btn sm ghost", onclick: () => choose("") }, t("Clear")))] : []));
+  openFloat(anchor, panel, { ...opts, focus: typed });
+  const at = list.querySelector(".tp-t.on") || list.querySelector('[data-t="09:00"]');
+  list.scrollTop = at.offsetTop - list.clientHeight / 2 + at.offsetHeight / 2;
+  typed.select();
+}
+
+// a field that holds a date (YYYY-MM-DD) or a time (HH:MM), picked from the panels above. It behaves like the input
+// it replaces: .value reads and sets, a pick fires "change"
+function pickerField(kind, { value = "", label, placeholder, cls = "", id } = {}) {
+  const isDate = kind === "date";
+  const btn = h("button", { type: "button", class: "select month-pick pick-field " + cls, id, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": label });
+  let v = value || "";
+  const paint = () => {
+    const d = isDate && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    const text = d ? new Intl.DateTimeFormat(document.documentElement.lang || "en", { dateStyle: "medium" }).format(new Date(+d[1], +d[2] - 1, +d[3])) : v;
+    btn.replaceChildren(icon(isDate ? "calendar" : "clock"), h("span", { class: "sel-label" + (v ? "" : " ph") }, text || placeholder || (isDate ? t("Pick a date") : t("Pick a time"))), icon("chev"));
+  };
+  Object.defineProperty(btn, "value", { get: () => v, set: (x) => { v = x || ""; paint(); } });
+  paint();
+  btn.onclick = () => {
+    if (Float.cur && Float.cur.anchor === btn) { closeFloat(); return; }
+    (isDate ? openDatePicker : openTimePicker)(btn, label, v, (x) => { if (x !== v) { v = x; paint(); btn.dispatchEvent(new Event("change")); } });
+  };
+  return btn;
 }
 
 function tfield(label, obj, key, { i18n = false, multiline = false, placeholder = "", rows = 2, hint = "", link = false } = {}) {
@@ -2526,7 +2593,16 @@ function buildLayoutPanel() {
 
 // ---- the bullet length range: never shorter than the least, never longer than the most (resume/model.py bullet_range)
 function lengthControl() {
-  const box = (key, min, max) => h("input", { type: "number", class: "len-pct", id: "ctl-" + key, min, max, step: 5, inputmode: "numeric",
+  const box = (key, min, max) => h("input", { type: "text", class: "len-pct", id: "ctl-" + key, inputmode: "numeric", spellcheck: "false", autocomplete: "off",
+    // ↑/↓ step by 5, as a number box would, without its system spinner
+    onkeydown: (ev) => {
+      const d = { ArrowUp: 5, ArrowDown: -5 }[ev.key];
+      if (!d) return;
+      ev.preventDefault();
+      const n = Math.round(parseFloat(ev.target.value));
+      ev.target.value = (Number.isFinite(n) ? n : layoutValue(key)) + d;
+      ev.target.dispatchEvent(new Event("change"));
+    },
     "aria-label": key === "bullet_min" ? t("Shortest a bullet may be, % of a line") : t("Longest a bullet may be, % of a line"),
     onchange: (ev) => {
       const n = Math.round(parseFloat(ev.target.value));

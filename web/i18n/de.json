@@ -3142,5 +3142,7 @@
  "{n} field of {site} has no answer yet. Match it to an item of your applicant information, or answer it for this site only.": [
   "{n} Feld von {site} ist noch nicht beantwortet. Ordnen Sie es einer Bewerberangabe zu oder beantworten Sie es nur für diese Website.",
   "{n} Felder von {site} sind noch nicht beantwortet. Ordnen Sie jedes einer Bewerberangabe zu oder beantworten Sie es nur für diese Website."
- ]
+ ],
+ "Pick a time": "Uhrzeit wählen",
+ "Type a time, e.g. 14:30": "Uhrzeit eingeben, z. B. 14:30"
 }

@@ -420,8 +420,8 @@ function pluginField(tab, prop) {
       uiSelect({ options: opts, value: row[prop.key] || "", label: L(prop.label), onChange: (v) => save(v) }).el);
   }
   if (prop.type === "date") {
-    const input = h("input", { type: "date", value: row[prop.key] || "", "aria-label": L(prop.label),
-      onchange: (e) => { if (e.target.value !== (row[prop.key] || "")) save(e.target.value); } });
+    const input = pickerField("date", { value: row[prop.key] || "", label: L(prop.label) });
+    input.addEventListener("change", () => { if (input.value !== (row[prop.key] || "")) save(input.value); });
     return h("div", { class: "field" }, h("label", null, L(prop.label), hint && h("span", { class: "hint" }, hint)), input);
   }
   const value = prop.type === "number" && row[prop.key] != null ? String(row[prop.key]) : row[prop.key];

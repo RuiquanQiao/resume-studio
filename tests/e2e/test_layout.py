@@ -872,6 +872,11 @@ STATES = [
           [".modal .fm-notice-slot .fm-notice", ".modal .fm-notice-hint"], prepare=companies),
     State("applying, an application's page", then(applying("apps"), click(".dbv-title >> nth=0")), ["#app-status"],
           prepare=companies),
+    # the booking row's date and time: the app's own panels, never the system's (2026-12-17)
+    State("applying, an event's date being picked", then(applying("apps"), click(".dbv-title >> nth=0"), wait(".bk-new .bk-day"),
+          click(".bk-new .bk-day")), [".date-pop .dp-d"], prepare=companies),
+    State("applying, an event's time being picked", then(applying("apps"), click(".dbv-title >> nth=0"), wait(".bk-new .bk-time"),
+          click(".bk-new .bk-time")), [".time-pop .tp-t", ".time-pop .tp-type"], prepare=companies),
     # the employer directory: its filters, a row already on the list, eligibility notes (long English), and no match
     State("applying, the employer directory",
           then(applying("companies"), click("#hunt-directory"), wait("#dir-list [role=list] .dir-row"),
@@ -1057,7 +1062,7 @@ STATES = [
     State("plugins, a table as a board", then(plugin_ws(), js("() => { DBV.tables['p.civil-service.positions'].active = 'v2'; paintPluginspace(); }"),
           wait("#pluginspace .dbv-view[data-layout=board]")), ["#pluginspace .dbv-view[data-layout=board] .dbv-card"], prepare=plugin_records),
     State("plugins, a record's page", then(plugin_ws(), click("#pluginspace .dbv-title >> nth=0"), wait("#pluginspace .plugin-pair")),
-          ["#pluginspace .plugin-pair .select", "#pluginspace .plugin-pair input[type=date]"], prepare=plugin_records),
+          ["#pluginspace .plugin-pair .select", "#pluginspace .plugin-pair .pick-field"], prepare=plugin_records),
     State("plugins, a plugin's empty table", then(plugin_ws("phd-applications", "programs")), ["#pluginspace .plugin-empty"], prepare=plugin_records),
     State("plugins, linked records in a table", then(js("() => { PW.col['phd-applications'] = 'programs'; }"), plugin_ws("phd-applications", "programs")),
           ["#pluginspace .dbv-view[data-table='p.phd-applications.programs'] tbody tr", "#pluginspace .dbv-td .plugin-rel"], prepare=phd_records),
