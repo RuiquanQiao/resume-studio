@@ -289,6 +289,16 @@
     return { focused: e.ownerDocument.activeElement === e || e.contains(e.ownerDocument.activeElement) };
   }
 
+  // move the focus out of a field, as a person does by going on to the next one: many sites take a field's text
+  // into what they save only on blur (立讯精密's hotjob 项目描述 did, 2026-12-17), so text left in focus is never saved
+  function leave(ref) {
+    const e = el(ref);
+    const d = e.ownerDocument;
+    const a = d.activeElement;
+    if (a && a !== d.body && (a === e || e.contains(a))) a.blur();
+    return { left: !(d.activeElement === e || e.contains(d.activeElement)) };
+  }
+
   // a native <select>: pick the option by its text (or value), the way the site's own code hears it
   function choose(ref, wanted) {
     const e = el(ref);
@@ -463,5 +473,5 @@
     },
   };
 
-  globalThis.__rs = { snapshot, point, hoverPoint, isShown, focus, choose, read, el, target, helpers, find, options, focused, dialogs, kind: (ref) => kind(el(ref)), rich: (ref) => !!el(ref).isContentEditable };
+  globalThis.__rs = { snapshot, point, hoverPoint, isShown, focus, leave, choose, read, el, target, helpers, find, options, focused, dialogs, kind: (ref) => kind(el(ref)), rich: (ref) => !!el(ref).isContentEditable };
 })();

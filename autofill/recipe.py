@@ -513,7 +513,7 @@ class _Run:
                             raise self.fail(f"clicking “{st['field']}” opened no field to type the search in")
                     if box.get("secret"):
                         raise self.fail(f"“{st['field']}” takes a password or a code", "unsafe")
-                    self.b.type(str(box["ref"]), v)
+                    self.b.type(str(box["ref"]), v, stay=True)   # its suggestions are picked next
                     self.b.click(self.option(v, None, float(st.get("wait") or 8), searched=True))
                 elif do == "date":
                     hit = self.field(st)

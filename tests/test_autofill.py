@@ -687,6 +687,25 @@ def test_browser_command_drives_a_real_page(live, data_file, fake_site):
     assert live.req("GET", "/api/browser")[1]["state"] == "off"
 
 
+def test_typing_leaves_the_field_so_a_site_saving_on_blur_keeps_the_text(live, data_file, fake_site):
+    """立讯精密's hotjob page, 2026-12-17: 项目描述 takes its text into what the site saves only when the field is left.
+    `type` used to leave the focus in the box, so the box showed the text, the autosave sent the old copy, and the
+    description was empty after every reload. Typing now leaves the field; `--stay` keeps it for a suggestion box."""
+    cli(data_file, "open", fake_site + "/editor/blur-save.html")
+    snap = out(cli(data_file, "snapshot"))
+    desc = "• 开发 paper2exam.com，将学术论文转为练习\n• 多阶段 LLM 流水线"
+    r = cli(data_file, "type", ref_of(snap, 'textbox "项目描述"'), "--stdin", stdin=desc)
+    assert r.returncode == 0, out(r)
+    b = live.inst.browser
+    assert json.loads(b._eval_page("JSON.stringify(DB)"))["desc"] == desc
+    assert b._eval_page("document.activeElement === document.body") is True
+    # a box whose suggestions are picked next keeps the focus, and its list stays open
+    r = cli(data_file, "type", ref_of(snap, 'textbox "城市"'), "--text", "杭", "--stay")
+    assert r.returncode == 0, out(r)
+    assert b._eval_page("document.activeElement.id") == "city"
+    assert b._eval_page("document.getElementById('suggest').hidden") is False
+
+
 def test_a_page_busy_for_longer_than_a_command_waits_still_answers(live, data_file, fake_site):
     """BOSS直聘's home page keeps its main thread busy for seconds at a time while it loads; a command
     sent meanwhile waits for the page instead of timing out (the push used to fail on every item)."""

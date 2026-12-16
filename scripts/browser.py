@@ -129,6 +129,9 @@ def main() -> int:
     p = sub.add_parser("hover", help="put the mouse over an element (menus and buttons that show on hover)"); p.add_argument("ref")
     p = sub.add_parser("type"); p.add_argument("ref"); p.add_argument("--text"); p.add_argument("--stdin", action="store_true")
     p.add_argument("--file"); p.add_argument("--append", action="store_true", help="keep what the field holds and add to it")
+    p.add_argument("--stay", action="store_true",
+                   help="keep the focus in the field (to pick from its suggestions next); by default typing leaves the "
+                        "field, as a person does, since many sites save a field's text only once it is left")
     p = sub.add_parser("select"); p.add_argument("ref"); p.add_argument("option")
     p = sub.add_parser("press"); p.add_argument("key")
     p = sub.add_parser("scroll"); p.add_argument("ref", nargs="?"); p.add_argument("--down", type=int, default=600)
@@ -229,7 +232,7 @@ def main() -> int:
     elif c in ("click", "hover", "select", "type", "upload", "scroll"):
         payload["ref"] = args.ref
     if c == "type":
-        payload.update(text=read_text(args), append=args.append)
+        payload.update(text=read_text(args), append=args.append, stay=args.stay)
     elif c == "select":
         payload["option"] = args.option
     elif c == "press":

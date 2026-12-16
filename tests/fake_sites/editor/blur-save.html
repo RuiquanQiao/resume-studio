@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Blur save</title>
+</head>
+<body>
+<!-- Like 立讯精密's hotjob résumé page (2026-12-17): a textarea's text enters what the page saves only when the
+     field is left (its onBlur), never on input; the site's save sends that saved copy, not what the box shows. -->
+<h1>项目经验</h1>
+<label for="name">项目名称</label>
+<input id="name" placeholder="请填写项目名称">
+<label for="desc">项目描述</label>
+<textarea id="desc" placeholder="请填写项目描述"></textarea>
+<label for="city">城市</label>
+<input id="city" placeholder="请输入城市">
+<ul id="suggest" hidden><li>杭州</li></ul>
+<script>
+  window.DB = { name: "", desc: "" };
+  document.getElementById("name").addEventListener("blur", (e) => { DB.name = e.target.value; });
+  document.getElementById("desc").addEventListener("blur", (e) => { DB.desc = e.target.value; });
+  const city = document.getElementById("city"), list = document.getElementById("suggest");
+  city.addEventListener("input", () => { list.hidden = !city.value; });
+  city.addEventListener("blur", () => { list.hidden = true; });   // a suggestion list closes when its box is left
+</script>
+</body>
+</html>

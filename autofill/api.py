@@ -1145,7 +1145,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             if cmd == "hover":
                 return browser.hover(ref)
             if cmd == "type":
-                return browser.type(ref, str(b.get("text") or ""), clear=not b.get("append"))
+                return browser.type(ref, str(b.get("text") or ""), clear=not b.get("append"), stay=bool(b.get("stay")))
             if cmd == "select":
                 return browser.select(ref, str(b.get("option") or ""))
             if cmd == "press":

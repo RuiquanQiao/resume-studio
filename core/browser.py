@@ -1568,8 +1568,10 @@ class ManagedBrowser:
             self._pause()
             return self.here()
 
-    def type(self, ref: str, text: str, clear: bool = True) -> dict:
-        """Click into the field, empty it (select all + delete), then type `text` as real input."""
+    def type(self, ref: str, text: str, clear: bool = True, stay: bool = False) -> dict:
+        """Click into the field, empty it (select all + delete), type `text` as real input, then leave the field the
+        way a person goes on to the next one: a site may take the text into what it saves only on blur. `stay` (and
+        any combobox) keeps the focus, for a box whose suggestions are picked next."""
         with self._page(), self._doing(t("Typing")):
             k = self._js(f"kind({int(ref)})")
             if k not in ("textbox", "combobox"):
@@ -1597,6 +1599,16 @@ class ManagedBrowser:
             out = {**self.here(), "value": got["value"], "target": what}
             if got["value"].replace("\r", "").strip() != text.replace("\r", "").strip():
                 out["note"] = "the field now holds something other than what was typed (the site may format or limit it)"
+            if not stay and k != "combobox":
+                self._js(f"leave({int(ref)})")
+                self._pause(0.2, 0.4)
+                try:
+                    after = self._js(f"read({int(ref)})")["value"]
+                except BrowserError:   # the field went away on leaving it (a row that closes itself)
+                    after = got["value"]
+                if after != got["value"]:
+                    out["note"] = (out.get("note", "") + "; " if out.get("note") else "") + \
+                        f"on leaving the field the site changed it to {json.dumps(after, ensure_ascii=False)}"
             return out
 
     def select(self, ref: str, option: str) -> dict:
