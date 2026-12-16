@@ -88,6 +88,18 @@
     return tops.length;
   };
   const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+  // whether a text, on one line in the element's font, with the element's own padding and border, fits in the
+  // width its parent lays out (the parent's content box)
+  const pen = document.createElement("canvas").getContext("2d");
+  const fitsOneLine = (el, s, text) => {
+    const p = el.parentElement;
+    if (!p) return true;
+    pen.font = s.font || `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const own = px(s.paddingLeft) + px(s.paddingRight) + px(s.borderLeftWidth) + px(s.borderRightWidth);
+    const ps = css(p);
+    const room = p.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight);
+    return pen.measureText(text).width + own <= room + 1;
+  };
 
   // the type scale (style.css :root): text on screen comes in these sizes and no other
   // in its own region: the chat pane and what opens from it keep the Latin sizes in every language (2026-11-17)
@@ -124,8 +136,12 @@
     // instead. A label or title is one line: it keeps its width (flex: none) or ends in an ellipsis.
     // Added 2026-12-15 after 大纲 and 教育背景 were each found stacked over two lines.
     // A table cell is a paragraph of its own: only a short term (up to 6) is held to one line there.
+    // Only a name that had the room is held to it: one wider on one line than all its parent gives (a title in a
+    // column the user narrowed and set to wrap, a status in a column narrower than its pill) wraps by design;
+    // squeezed beside its neighbours, or broken at the end of a line of text, it had the room (2026-12-16: CI
+    // flagged every role title in a wrapped column).
     if (text && !/\s/.test(text) && [...text].length <= (el.matches("td, th") ? 6 : 12) && lineCount(el) >= 2
-        && !el.matches("[data-wrap]"))
+        && !el.matches("[data-wrap]") && fitsOneLine(el, s, text))
       report("broken", el, `the name is split over ${lineCount(el)} lines`);
 
     // wrapped: a button or chip label over two lines

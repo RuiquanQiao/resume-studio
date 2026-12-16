@@ -148,7 +148,9 @@ kbd { font: var(--fs-meta) var(--mono); padding: 1px 5px; border: 1px solid var(
 .subset-switch .select { width: 260px; flex: 0 1 260px; min-width: 150px; font-weight: 500; }   /* gives way first when the row is tight */
 /* then the version chip, to an ellipsis (its tip says the rest); the menu button never gives way. Without this a
    tight row (German at 1280, Chinese at 800) pushed the menu button out past the group (CI, 2026-12-15) */
-.subset-switch > #subset-version { flex: 0 1 auto; min-width: 0; }
+/* its floor is its label's (3.5em) with the icon, gap, padding and border: below it the label stuck out of the
+   pill (CI, 2026-12-16) */
+.subset-switch > #subset-version { flex: 0 1 auto; min-width: calc(3.5em + 39px); }
 .subset-switch > #subset-version > span { min-width: 3.5em; overflow: hidden; text-overflow: ellipsis; }   /* never cut to one character */
 .subset-switch > #subset-version > svg.i, .subset-switch > #subset-menu-btn { flex: none; }
 .save-status { font-size: var(--fs-meta); color: var(--text-3); min-width: 56px; text-align: right; }
@@ -192,6 +194,7 @@ body[data-chat="off"] .workspace { grid-template-columns: minmax(600px, 1fr) 5px
   .subset-switch { padding-left: 4px; }
   .subset-switch .select { min-width: 120px; }
   .subset-switch > #subset-version > span { display: none; }   /* the version chip is its icon; its tip says the rest */
+  .subset-switch > #subset-version { min-width: auto; }   /* its floor is the icon's, with no label to keep room for */
   .topbar .ws-btn > .lbl, .topbar .chat-toggle > .lbl { display: none; }   /* icons; each keeps its tip */
 }
 .chat-toggle { padding: 0 10px; }
@@ -640,7 +643,8 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .hist-row.is-undone .hist-what { color: var(--text-3); }
 .hist-main { flex: 1; min-width: 0; }
 .hist-what { overflow-wrap: anywhere; }
-.hist-act { margin-left: 8px; color: var(--text-2); }
+/* one piece: at the end of a line it moves to the next whole, never 更改 on one line and 状态 on the next */
+.hist-act { display: inline-block; max-width: 100%; word-break: keep-all; margin-left: 8px; color: var(--text-2); }
 .hist-meta { display: flex; gap: 10px; font-size: var(--fs-meta); margin-top: 2px; min-width: 0; }
 .hist-chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .hist-row > .btn, .hist-done { flex-shrink: 0; }
@@ -1861,6 +1865,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 a.pr-title[href]:hover { color: var(--accent); text-decoration: underline; }
 .pr-meta { flex-basis: 100%; font-size: var(--fs-meta); color: var(--text-3); overflow-wrap: anywhere; }
 .pr-meta .c-due { display: inline; }
+/* who may apply is one phrase: at the end of a line it moves to the next whole (仅招澳大利亚公民, never 仅招澳大 / 利亚公民) */
+.pr-meta .pk-short { display: inline-block; max-width: 100%; word-break: keep-all; }
 .post-row > .pr-added { padding-right: 0; }   /* its chip ends on the edge the "+ Want to apply" buttons end on */
 .chip.new-chip { background: var(--accent-soft); color: var(--accent); }
 .post-closed { margin-top: 8px; font-size: var(--fs-body); }
