@@ -3017,5 +3017,6 @@
  "{name} is now shown as {company} in your companies": "«{name}» figura ahora como «{company}» en tus empresas",
  "{company} already has 12 other names: remove one first": "{company} ya tiene 12 nombres alternativos: elimina uno primero",
  "At most {n} tracks can be kept; this list has {count}": "Se pueden guardar como máximo {n} líneas; esta lista tiene {count}",
- "A track can have at most {n} keywords or excluded words; this one has {count}": "Una línea puede tener como máximo {n} palabras clave o excluidas; esta tiene {count}"
+ "A track can have at most {n} keywords or excluded words; this one has {count}": "Una línea puede tener como máximo {n} palabras clave o excluidas; esta tiene {count}",
+ "More tracks": "Más líneas"
 }

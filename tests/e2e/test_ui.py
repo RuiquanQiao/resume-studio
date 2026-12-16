@@ -4405,6 +4405,74 @@ def test_matching_roles_follow_a_new_day_in_an_open_window(page, server, monkeyp
     posts.settings(tracks=[])
 
 
+def test_the_tracks_fold_to_one_row_and_keep_the_picked_one(page, server):
+    """User, 2026-12-17: "这些赛道应当可以选择收起，现在占太多空间了" (43 tracks took six rows above Matching roles).
+    Folded, the tracks take one row and "More tracks" says how many are hidden; open, they wrap and "Fewer" folds
+    them; the choice is kept. A track picked further on stays in the folded row. Few tracks: no button."""
+    pg = page
+    hunt = server.inst.hunt
+    posts = hunt.scanner.postings
+    hunt.add_company({"name": "赛道测试公司", "site": "https://careers.fold.example/campus"})
+    names = [f"赛道 {i}" if i % 3 else f"软件开发工程师（民企 / 外企）第 {i} 类" for i in range(1, 44)]
+    posts.merge("C1", [{"title": f"关键词{i} 岗位", "url": f"https://careers.fold.example/job/{i}"} for i in range(1, 44)], how="route")
+    posts.settings(tracks=[{"name": n, "keywords": f"关键词{i}"} for i, n in enumerate(names, 1)])
+    pg.evaluate("localStorage.clear()")
+    pg.reload()
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=picked]")
+    pg.wait_for_selector(".trk-unfold:not([hidden])")
+    row = 26 + 2 * 3 + 2 + 1   # a track, the bar's padding and border, rounding
+
+    def look():
+        return pg.evaluate("""() => { const b = document.querySelector('.trk-segs'), r = b.getBoundingClientRect();
+          const shown = [...b.querySelectorAll('.trk-seg:not([hidden])')];
+          return { h: r.height, w: r.width, scroll: b.scrollWidth - b.clientWidth,
+            out: shown.filter((x) => x.getBoundingClientRect().right > r.right + 0.5).length,
+            names: shown.map((x) => x.textContent), unfold: b.querySelector('.trk-unfold').textContent,
+            hidden: b.querySelectorAll('.trk-seg:not(.trk-unfold)[hidden]').length,
+            pageScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth } }""")
+
+    for width in (2000, 1440, 1100, 800):
+        pg.set_viewport_size({"width": width, "height": 900})
+        pg.wait_for_timeout(150)
+        v = look()
+        assert v["h"] <= row and v["out"] == 0 and v["hidden"] > 0, (width, v)
+        assert v["unfold"] == f"更多赛道{v['hidden']}" or v["unfold"].endswith(str(v["hidden"])), v
+        pg.screenshot(path=str(ART / f"tracks-folded-{width}.png"))
+    pg.set_viewport_size({"width": 1440, "height": 900})
+    # a track further on, picked from the open list, stays in the folded row
+    pg.click(".trk-unfold")
+    pg.wait_for_selector(".trk-unfold[aria-expanded=true]")
+    v = look()
+    assert v["h"] > 3 * row and v["hidden"] == 0, v
+    pg.screenshot(path=str(ART / "tracks-open.png"))
+    pg.click(f".trk-seg:has-text('{names[40]}')")
+    pg.click(".trk-unfold")
+    pg.wait_for_selector(".trk-unfold[aria-expanded=false]")
+    pg.wait_for_timeout(150)
+    v = look()
+    assert v["h"] <= row and names[40] in " ".join(v["names"]) and v["out"] == 0, v
+    assert pg.locator(".picked-row .pr-title").all_inner_texts() == ["关键词41 岗位"]
+    pg.screenshot(path=str(ART / "tracks-folded-picked.png"))
+    # open is remembered
+    pg.click(".trk-unfold")
+    pg.reload()
+    pg.wait_for_selector(".trk-unfold[aria-expanded=true]")
+    pg.click(".trk-unfold")
+    # dark
+    pg.emulate_media(color_scheme="dark")
+    pg.wait_for_timeout(100)
+    pg.screenshot(path=str(ART / "tracks-folded-dark.png"))
+    pg.emulate_media(color_scheme="light")
+    # three tracks fit on one row: nothing to fold
+    posts.settings(tracks=[{"name": n, "keywords": f"关键词{i}"} for i, n in enumerate(names[:3], 1)])
+    pg.wait_for_function("document.querySelectorAll('.trk-segs .trk-seg:not(.trk-unfold)').length === 4")
+    pg.wait_for_timeout(150)
+    v = look()
+    assert v["hidden"] == 0 and pg.locator(".trk-unfold").is_hidden() and v["w"] < 1000, v
+    posts.settings(tracks=[])
+
+
 def test_role_search_finds_every_word_a_row_shows(page, server):
     """User, 2026-11-30: typing "校招" in a company's role search found nothing (it read only title, place and kind)
     and then said "none of its roles is in your tracks". Every word a row shows is searched, on the company's page

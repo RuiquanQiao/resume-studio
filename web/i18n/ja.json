@@ -2804,5 +2804,6 @@
  "{name} is now shown as {company} in your companies": "「{name}」を会社一覧の「{company}」として記録しました",
  "{company} already has 12 other names: remove one first": "{company} には既に別名が 12 件あります。先に 1 件削除してください",
  "At most {n} tracks can be kept; this list has {count}": "保存できるトラックは最大 {n} 件です（このリストは {count} 件）",
- "A track can have at most {n} keywords or excluded words; this one has {count}": "1 つのトラックのキーワードまたは除外語は最大 {n} 個です（このトラックは {count} 個）"
+ "A track can have at most {n} keywords or excluded words; this one has {count}": "1 つのトラックのキーワードまたは除外語は最大 {n} 個です（このトラックは {count} 個）",
+ "More tracks": "その他のトラック"
 }

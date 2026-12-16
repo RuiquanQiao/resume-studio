@@ -1432,8 +1432,7 @@ function pickedPage() {
   const short = d.companies.filter((c) => ((c.postings || {}).scan || {}).short);
   return [head,
     h("div", { class: "hunt-tools picked-tools" },
-      h("div", { class: "trk-segs", role: "group", "aria-label": t("Your tracks") },
-        trs.length > 1 && seg("", t("All tracks"), m.total), trs.map((tr) => seg(tr.id, trackName(tr), m.counts[tr.id] || 0))),
+      trackBar([trs.length > 1 && seg("", t("All tracks"), m.total), ...trs.map((tr) => seg(tr.id, trackName(tr), m.counts[tr.id] || 0))]),
       h("button", { class: "btn ghost", id: "picked-edit-tracks", onclick: () => editTracks() }, icon("pen"), t("Edit tracks")),
       h("span", { class: "spacer" }),
       m.ranked && uiSelect({ id: "picked-sort", value: byFit ? "fit" : "new", cls: "pk-sort", label: t("Order"),
@@ -1448,6 +1447,56 @@ function pickedPage() {
     shown.length ? h("div", { class: "post-list picked-list" }, shown.slice(0, limit).map(row),
       shown.length > limit && h("button", { class: "btn sm ghost", onclick: () => { H.plimit2 = limit + 200; paintHunt(); } }, t("Show {n} more", { n: Math.min(200, shown.length - limit) })))
       : h("div", { class: "hunt-empty" }, m.total ? t("Nothing matches") : t("No open role at the companies you follow is in your tracks yet. Scan them, or widen a track's words."))];
+}
+
+// The tracks: one row unless opened (user, 2026-12-17: 43 tracks took six rows above the list). Folded, the row
+// keeps the tracks that fit and the one picked, wherever it is in the list; "More tracks" opens the rest. Open or
+// folded is remembered. With every track on one row anyway there is nothing to open, and no button.
+let TRK_RO = null;
+function trackBar(segs) {
+  const open = store("picked-tracks-open") === "1";
+  const more = h("button", { type: "button", class: "trk-seg trk-unfold", "aria-expanded": String(open),
+    onclick: () => { store("picked-tracks-open", open ? null : "1"); paintHunt(); } });
+  const bar = h("div", { class: "trk-segs" + (open ? "" : " folded"), role: "group", "aria-label": t("Your tracks") }, segs.filter(Boolean), more);
+  if (TRK_RO) TRK_RO.disconnect();
+  TRK_RO = new ResizeObserver(() => fitTracks(bar, more, open));
+  TRK_RO.observe(bar);
+  return bar;
+}
+function fitTracks(bar, more, open) {
+  if (!bar.isConnected) return;
+  const segs = [...bar.querySelectorAll(".trk-seg:not(.trk-unfold)")];
+  segs.forEach((x) => { x.hidden = false; });
+  more.hidden = true;
+  bar.classList.add("folded");   // one row, at full width: how much room the row has, and each track's own width
+  const cs = getComputedStyle(bar);
+  const room = bar.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+    - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+  const gap = parseFloat(cs.columnGap) || 0;
+  const w = segs.map((x) => x.getBoundingClientRect().width);
+  const width = (ws) => ws.reduce((a, b) => a + b, 0) + gap * Math.max(0, ws.length - 1);
+  if (width(w) <= room + 0.5) {   // every track on one row: nothing to fold, and the bar as wide as its tracks
+    bar.classList.remove("folded");
+    return;
+  }
+  more.hidden = false;
+  if (open) {
+    bar.classList.remove("folded");
+    more.replaceChildren(t("Fewer"), icon("up"));
+    return;
+  }
+  more.replaceChildren(t("More tracks"), h("span", { class: "n" }, String(segs.length)), icon("down"));
+  // the tracks that fit before the button, in order; the picked one, further on, takes the place of the last ones
+  const left = room - more.getBoundingClientRect().width - gap;
+  const keep = [];
+  for (let i = 0; i < segs.length && width([...keep.map((k) => w[k]), w[i]]) <= left; i++) keep.push(i);
+  const on = segs.findIndex((x) => x.classList.contains("on"));
+  if (on >= 0 && !keep.includes(on)) {
+    while (keep.length && width([...keep.map((k) => w[k]), w[on]]) > left) keep.pop();
+    keep.push(on);
+  }
+  segs.forEach((x, i) => { x.hidden = !keep.includes(i); });
+  more.querySelector(".n").textContent = String(segs.length - keep.length);
 }
 
 // how well a picked role's description fits its track's resume: a word match, and it says so on hover

@@ -2256,6 +2256,14 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .trk-seg.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm); }
 .trk-seg .n { font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .trk-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* folded to one row (web/hunt.js trackBar): the row takes the width, the tracks keep their size, the rest is hidden
+   and "More tracks" closes the row at its right end; open, the button follows the last track */
+.trk-segs.folded { display: flex; flex: 1 1 100%; flex-wrap: nowrap; overflow: hidden; }
+.trk-segs.folded > .trk-seg { flex: none; }
+.trk-seg[hidden] { display: none; }
+.trk-seg.trk-unfold { margin-left: auto; color: var(--accent); }
+.trk-seg.trk-unfold .n { color: inherit; opacity: .75; }
+.trk-seg.trk-unfold svg { width: 14px; height: 14px; flex: none; }
 .picked-list { padding: 0 2px; }
 .picked-row > .co-logo { flex: none; width: 24px; height: 24px; border-radius: 5px; align-self: flex-start; margin-top: 1px; }
 .pk-co { color: var(--text-2); font-size: var(--fs-meta); }

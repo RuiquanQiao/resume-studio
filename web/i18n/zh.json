@@ -2804,5 +2804,6 @@
  "{name} is now shown as {company} in your companies": "已将“{name}”记为公司列表中的“{company}”",
  "{company} already has 12 other names: remove one first": "{company} 已有 12 个其他名称，请先删除其中一个",
  "At most {n} tracks can be kept; this list has {count}": "赛道最多可保存 {n} 条，此列表共 {count} 条",
- "A track can have at most {n} keywords or excluded words; this one has {count}": "每条赛道的关键词或排除词最多 {n} 个，此赛道共 {count} 个"
+ "A track can have at most {n} keywords or excluded words; this one has {count}": "每条赛道的关键词或排除词最多 {n} 个，此赛道共 {count} 个",
+ "More tracks": "更多赛道"
 }
