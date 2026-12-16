@@ -1598,7 +1598,7 @@ async function sendChat(text, { action = null, entryId = null, target = null, la
   const next = ui.chat.nextTitle;
   const named = title || (next && (next.chat === ui.chat.id || next.chat === null) ? next.title : "");   // null: no chat then
   ui.chat.nextTitle = null;
-  const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), title: named, all, interview_id: interviewId, ...(extra || {}) };
+  const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), ws: W.ws, title: named, all, interview_id: interviewId, ...(extra || {}) };
   const queued = ui.chat.running;
   if (named && !queued && !ui.chat.messages.length) nameChatHere(named);   // shown at once; the server keeps the same
   let mine = null;
@@ -1697,7 +1697,7 @@ async function aiCheck(chatId, checks) {
     const text = miss.again + " " + t("Don't stop until it is done, or until you have shown it can't be: each way you tried, the exact request and what came back.");
     // in its own chat, never switching the one the user has open
     aiRun(miss.key, () => chatId === ui.chat.id ? sendChat(text)
-      : api("POST", `/api/chats/${chatId}/send`, { text, subset_id: ui.subsetId, screen: screenLine() }).then(() => ({ chat: { id: chatId } })), miss.check);
+      : api("POST", `/api/chats/${chatId}/send`, { text, subset_id: ui.subsetId, screen: screenLine(), ws: W.ws }).then(() => ({ chat: { id: chatId } })), miss.check);
     return;
   }
   aiAgain.delete(miss.key);

@@ -673,6 +673,26 @@ def test_polish_shows_diff_and_undo_restores(page, server, data_file, fake_claud
     assert original.splitlines()[0] == data_file.read_text(encoding="utf-8").splitlines()[0]
 
 
+def test_rewrite_in_every_language_from_the_ai_menu(page, server, fake_claude):
+    """User, 2026-12-17: the languages are not paired bullet by bullet, so a rewrite writes all of them; the menu
+    had only a polish for the language on screen. The one box below the bullets serves both items, its button
+    named for the one picked."""
+    open_entry(page, "EXP-002")
+    page.click("#active .ai-btn")
+    page.click(".float .menu-item:has-text('重写全部语言版本')")
+    page.wait_for_selector("#polish-box:not(.hidden) .polish-go:text-is('开始重写')")
+    page.fill("#polish-box input", "突出架构")
+    page.click("#polish-box button")
+    page.wait_for_selector(".msg-user:has-text('突出架构')")
+    first = server.req("GET", f"/api/chats/{page.evaluate('ui.chat.id')}")[1]["messages"][0]
+    assert "--lang zh" in first["text"] and "--lang en" in first["text"] and "git log --oneline --reverse" in first["text"]
+    page.wait_for_function("() => !ui.chat.running && !AI_WORK.size", timeout=15000)
+    # the other item puts the box back to polishing the language on screen
+    page.click("#active .ai-btn")
+    page.click(".float .menu-item:has-text('润色')")
+    page.wait_for_selector("#polish-box .polish-go:text-is('开始润色')")
+
+
 def test_an_ai_button_starts_a_new_chat_unless_settings_say_otherwise(page, server, fake_claude):
     """2026-11-04: an AI button went on in the open chat, sending its whole (maybe long, cache expired) history again.
     It now starts a chat of its own (an empty open chat is used as it is); Settings can turn that off."""
@@ -1248,11 +1268,11 @@ def test_project_folder_pick_sync_and_update(page, server, data_file, fake_claud
 
 
 def test_project_roots_setting(page, server, monkeypatch):
-    monkeypatch.setenv("STUDIO_FAKE_PICK", json.dumps(["E:/Forge"]))
+    monkeypatch.setenv("STUDIO_FAKE_PICK", json.dumps(["D:/Projects"]))
     page.click(".nav-row:text('板块与简历设置')")
     page.click(".card:has(h3:text('我的项目文件夹')) button:has-text('选择文件夹')")
-    wait_until(lambda: state(server)["doc"]["settings"].get("project_roots") == ["E:/Forge"], msg="root saved")
-    page.wait_for_selector(".card:has(h3:text('我的项目文件夹')) .ev-path:text('E:/Forge')")
+    wait_until(lambda: state(server)["doc"]["settings"].get("project_roots") == ["D:/Projects"], msg="root saved")
+    page.wait_for_selector(".card:has(h3:text('我的项目文件夹')) .ev-path:text('D:/Projects')")
 
 
 def open_chat_tab(pg):
@@ -4731,7 +4751,7 @@ def test_a_scroll_over_a_panel_is_measured_into_the_data_folder(page, server, da
     rec = json.loads(log.read_text(encoding="utf-8").strip().splitlines()[-1])
     assert "outline-pop" in rec["panel"] and rec["wheels"] >= 6 and rec["frames"]["n"] > 0
     assert set(rec) >= {"input_to_frame", "dropped", "long_frames", "panel_rebuilt", "outline_redrawn", "dpr"}
-    assert "Paper2Exam" not in json.dumps(rec, ensure_ascii=False) and "EXP-" not in json.dumps(rec)   # timings only
+    assert "Quiz App" not in json.dumps(rec, ensure_ascii=False) and "EXP-" not in json.dumps(rec)   # timings only
 
 
 def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all, server):

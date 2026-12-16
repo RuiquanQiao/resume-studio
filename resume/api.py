@@ -582,10 +582,10 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             raise HttpError(409, t("Rendering failed; see the error above the preview first"))
         return studio.bullet_report(r, short=True)
 
-    ACTIONS = ("polish", "translate", "fit", "sync", "mock", "probe", "answer", "batch_translate", "batch_fit", "batch_sync",
+    ACTIONS = ("polish", "rewrite", "translate", "fit", "sync", "mock", "probe", "answer", "batch_translate", "batch_fit", "batch_sync",
                "skills", "iv_predict", "iv_probe", "iv_answer", "iv_mock", "iv_review")
     IV_ACTIONS = ("iv_predict", "iv_probe", "iv_answer", "iv_mock", "iv_review")
-    ONE_ENTRY = ("polish", "translate", "fit", "sync", "mock", "probe", "answer")
+    ONE_ENTRY = ("polish", "rewrite", "translate", "fit", "sync", "mock", "probe", "answer")
 
     def chat_title(action: str, entry: str, subset: Any, target: str, lang: str) -> str:
         """The name of a chat an editor button starts: what it is about, then what it does."""
@@ -593,6 +593,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         to = prompts.lang_name(target) if target else ""
         names = {
             "polish": lambda: t("{entry}: polish", entry=entry),
+            "rewrite": lambda: t("{entry}: rewrite in every language", entry=entry),
             "translate": lambda: t("{entry}: into {lang}", entry=entry, lang=to),
             "fit": lambda: t("{entry}: adjust bullet length", entry=entry),
             "sync": lambda: t("{entry}: update from the project", entry=entry),
@@ -651,6 +652,13 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
 
         if action == "polish":
             text = prompts.polish_message(name(entry), instruction, lang, vid, data_path)
+            synced = [entry]
+        elif action == "rewrite":
+            # every language at once, from the whole project; what changed since the last read goes along as a pointer
+            st = tracker.status([entry], force=True).get(str(entry.get("id")))
+            rows = [r for r in (st or {}).get("paths", []) if r["state"] == "changed"]
+            text = prompts.rewrite_message(name(entry), langs, vid, data_path, instruction,
+                                           "\n".join(evidence.describe(r) for r in rows))
             synced = [entry]
         elif action == "translate":
             target = str(b.get("target") or "")
@@ -776,7 +784,9 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         roots = [str(p) for p in (doc.get("settings") or {}).get("project_roots") or []]
         # what the window shows (the workspace and the company / platform / page open there), one line
         screen = " ".join(str(b.get("screen") or "").split())[:300]
-        context = prompts.ui_context(data_path, subset, entry, roots, screen)
+        # the Resume workspace has no screen line of its own (the subset is the page): say so, or a question about
+        # a word on the page was taken for one about a codebase (user, 2026-12-17)
+        context = prompts.ui_context(data_path, subset, entry, roots, screen, resume_on_screen=b.get("ws") == "resume")
         targets = [(str(e.get("id")), [str(p) for p in e.get("evidence") or []]) for e in synced]
 
         def done(ok: bool) -> None:

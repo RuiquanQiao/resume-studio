@@ -76,20 +76,20 @@ def test_the_range_is_not_part_of_what_a_version_holds(data_file):
 def test_fit_asks_for_the_range_and_to_leave_bullets_in_range_alone():
     rows = [{"index": 0, "lines": 2, "fill": 1.12, "short": False, "text": "A long one"},
             {"index": 1, "lines": 1, "fill": 0.48, "short": True, "text": "A stub"}]
-    text = prompts.fit_message("Paper2Exam", "zh", "RES-1", "E:/x/resume.yaml", rows)
+    text = prompts.fit_message("Quiz App", "zh", "RES-1", "E:/x/resume.yaml", rows)
     assert "are longer than 100% of a line" in text and "bullet 1 (2 lines" in text
     assert "are shorter than 70% of a line" in text and "bullet 2 (1 lines, the text fills 48%" in text
     assert "between 70% and 100% of one line (never onto a second line)" in text and "not paired bullet by bullet" in text
     assert "It is a range, not a target" in text and "rather than down to 70%" in text
     assert "don't touch the bullets already in range" in text
-    only_short = prompts.fit_message("Paper2Exam", "zh", "RES-1", "E:/x/resume.yaml", rows[1:])
+    only_short = prompts.fit_message("Quiz App", "zh", "RES-1", "E:/x/resume.yaml", rows[1:])
     assert "are longer than" not in only_short
 
 
 def test_the_users_own_range_is_what_the_ai_is_told():
     token = prompts.RANGE.set((0.70, 1.50))
     try:
-        text = prompts.polish_message("Paper2Exam", "", "en", "RES-1", "E:/x/resume.yaml")
+        text = prompts.polish_message("Quiz App", "", "en", "RES-1", "E:/x/resume.yaml")
         assert "between 70% and 150% of one line (it may run onto a second line up to 150%)" in text
         assert "never longer than 150%" in text
     finally:
@@ -97,7 +97,7 @@ def test_the_users_own_range_is_what_the_ai_is_told():
 
 
 def test_writing_another_language_is_not_a_line_by_line_translation():
-    text = prompts.translate_message("Paper2Exam", "zh", ["en"], "RES-1", "E:/x/resume.yaml")
+    text = prompts.translate_message("Quiz App", "zh", ["en"], "RES-1", "E:/x/resume.yaml")
     assert "not paired bullet by bullet" in text and "Bullets line up by position" not in text
     assert "never translate an English bullet line for line" in text
     assert "between 70% and 100% of one line" in text

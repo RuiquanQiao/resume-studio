@@ -1224,14 +1224,16 @@ function bulletsEditor(e) {
       ? t("No bullets yet. A project folder is linked, so the AI can read the project first and draft them.")
       : t("No bullets yet. Write them yourself, or fill in the fact layer below and link a project folder, then let the AI draft them.")));
   }
+  // the box serves both menu items: "rewrite" (every language, from the whole project) or "polish" (this language)
+  const runBox = () => { const mode = (instr.closest(".polish-box") || {}).dataset?.mode === "rewrite" ? "rewrite" : "polish"; aiEntry(mode, e.id, { text: instr.value, lang: L }); };
   const instr = h("input", { placeholder: t("Extra instructions (optional), e.g. stress the architecture; the second bullet overclaims"), spellcheck: "false",
-    onkeydown: (ev) => { if (ev.key === "Enter" && !ev.isComposing) aiEntry("polish", e.id, { text: instr.value, lang: L }); } });
+    onkeydown: (ev) => { if (ev.key === "Enter" && !ev.isComposing) runBox(); } });
   box.append(
     h("div", { class: "row wrap" },
       h("button", { class: "btn sm", onclick: () => { e.bullets.push(langs().length > 1 ? { [L]: "" } : ""); /* the other languages show as missing until written */ touch(); redraw(); setTimeout(() => { const ta = document.querySelectorAll("#bullets textarea"); if (ta.length) ta[ta.length - 1].focus(); }, 0); } }, icon("plus"), t("Add bullet")),
       h("span", { class: "muted", style: "font-size:var(--fs-meta)" }, t("Supports **bold**, *italic*, [text](link)"))),
     h("div", { class: "polish-box hidden", "data-aid": "polish-box" }, instr,
-      h("button", { class: "btn primary sm", "data-ai": "entry:" + e.id, onclick: () => aiEntry("polish", e.id, { text: instr.value, lang: L }) }, icon("sparkle"), t("Polish"))));
+      h("button", { class: "btn primary sm", "data-ai": "entry:" + e.id, onclick: runBox }, icon("sparkle"), h("span", { class: "polish-go" }, t("Polish")))));
   return box;
 }
 
@@ -1242,14 +1244,23 @@ function openAiMenu(anchor, e) {
   const ev = ui.evidence[e.id] || {};
   const changed = ev.state === "changed" || ev.state === "new";
   const empty = !e.bullets.some((b) => getT(b, L));
+  // the card may be drawn anew right then (an autosave's echo): the box is looked up again a frame later, never
+  // read from nothing (a slow machine hit "Cannot read properties of null")
+  const openBox = (mode, go) => {
+    const open = () => {
+      const box = $("#polish-box"); if (!box) return false;
+      box.dataset.mode = mode; $(".polish-go", box).textContent = go;
+      box.classList.remove("hidden"); $("input", box).focus(); return true;
+    };
+    if (!open()) requestAnimationFrame(open);
+  };
   openMenu(anchor, [
-    { label: empty ? t("Draft bullets") : bilingual ? t("Polish the {lang} bullets", { lang: langName(L) }) : t("Polish bullets"), hint: t("extra instructions welcome"), icon: "sparkle",
-      // the card may be drawn anew right then (an autosave's echo): the box is looked up again a frame later, never
-      // read from nothing (a slow machine hit "Cannot read properties of null")
-      onClick: () => {
-        const open = () => { const box = $("#polish-box"); if (!box) return false; box.classList.remove("hidden"); $("input", box).focus(); return true; };
-        if (!open()) requestAnimationFrame(open);
-      } },
+    // the languages are not paired bullet by bullet, so a rewrite plans them all again (user, 2026-12-17)
+    { label: empty ? t("Draft bullets") : bilingual ? t("Rewrite in every language") : t("Rewrite the entry"),
+      hint: t("reads the whole project first"), icon: "sparkle",
+      onClick: () => openBox("rewrite", empty ? t("Draft") : t("Rewrite")) },
+    !empty && { label: bilingual ? t("Polish the {lang} bullets", { lang: langName(L) }) : t("Polish bullets"), hint: t("extra instructions welcome"), icon: "sparkle",
+      onClick: () => openBox("polish", t("Polish")) },
     ...(bilingual ? langs().map((l) => ({ label: t("Write the {lang} version", { lang: langName(l) }), hint: t("rewritten the way a {lang} resume reads", { lang: langName(l) }), icon: "translate", onClick: () => aiEntry("translate", e.id, { target: l }) })) : []),
     { label: t("Adjust bullet length"), hint: long ? t("{n} bullet", { n: long }, "{n} bullets") : t("All within the range"), icon: "compress", disabled: !long, onClick: () => aiEntry("fit", e.id, { lang: L }) },
     "sep",
@@ -1280,7 +1291,7 @@ async function addEvidence(e, kind, replaceIndex = null) {
 }
 
 async function typeEvidence(e) {
-  const p = await modal({ title: t("Type a path"), message: t("The full path of a folder or file. “Choose project folder” is usually easier."), input: "", placeholder: "E:/Forge/QuizLoom", ok: t("Add") });
+  const p = await modal({ title: t("Type a path"), message: t("The full path of a folder or file. “Choose project folder” is usually easier."), input: "", placeholder: "D:/Projects/quiz-app", ok: t("Add") });
   if (!p) return;
   const clean = p.trim().replace(/^["']|["']$/g, "");
   if (!e.evidence.includes(clean)) e.evidence.push(clean);
@@ -1361,7 +1372,7 @@ function evidenceEditor(e) {
   const update = has && h("button", { class: "btn sm" + (pending.length ? " primary" : ""), id: "ev-update-" + e.id, "data-ai": "entry:" + e.id,
     disabled: !pending.length || !ui.chat.available,
     title: !ui.chat.available ? missingAgentText() : pending.length ? "" : t("Nothing new since the AI last read it"),
-    onclick: () => aiEntry(empty && !changed ? "polish" : "sync", e.id, { lang: ui.editLang }) }, icon("sparkle"),
+    onclick: () => aiEntry(empty && !changed ? "rewrite" : "sync", e.id, { lang: ui.editLang }) }, icon("sparkle"),
     pending.length && !changed ? (empty ? t("Let AI read the project and write bullets") : t("Let AI read it")) : t("Let AI update from the progress"));
   const more = has && h("button", { class: "btn icon sm ghost", title: t("More"), "aria-label": t("More"), onclick: (ev) => openMenu(ev.currentTarget, [
     { label: t("Check for updates"), icon: "refresh", onClick: () => checkEvidence(true).then(() => toast(t("Checked"))) },
@@ -1798,7 +1809,7 @@ function sectionsForm() {
       h("div", { class: "field" }, h("label", null, t("Export folder"), h("span", { class: "hint" }, t("relative to resume.yaml"))),
         h("input", { value: st.export_dir || "exports", spellcheck: "false", onchange: (ev) => { st.export_dir = ev.target.value.trim() || "exports"; saveSettings(); } })),
     ]),
-    card(t("My project folders"), t("Where your own projects live, e.g. E:/Forge"), [
+    card(t("My project folders"), t("Where your own projects live, e.g. D:/Projects"), [
       h("p", { class: "muted", style: "margin:0 0 10px;font-size:var(--fs-meta)" }, t("The AI will know your projects are here: ask it in the chat which ones are worth a place on your resume; picking a folder for an entry also starts here.")),
       rootRows,
       h("div", { class: "ev-actions" }, h("button", { class: "btn sm", onclick: addRoot }, icon("folder"), t("Choose folder")),
@@ -2219,7 +2230,7 @@ async function undoAllAi(ids) {
 }
 
 // the actions after which the project counts as read (resume/api.py `synced`)
-const SYNCING = new Set(["sync", "polish", "batch_sync"]);
+const SYNCING = new Set(["sync", "polish", "rewrite", "batch_sync"]);
 async function undoAi(id, { quiet = false } = {}) {
   const a = ui.ai[id], current = entryById(id), result = a.result;
   if (!current || !result) return;

@@ -362,7 +362,7 @@ FIT_HELP = """How well a role fits the user, read by you after they chose Want t
    "subset": "JOB-001",                          # the resume it goes out with (the role's, else its track's)
    "why": "Two or three sentences: what the role really is (the product, the team, the level) and how the
            resume stands against what it asks for most.",
-   "have": ["RAG pipeline in Paper2Exam", ...],  # what in the resume answers its main asks (at most 8)
+   "have": ["RAG pipeline in the quiz app", ...],  # what in the resume answers its main asks (at most 8)
    "gaps": ["No production Kubernetes", ...]}    # what it asks that the resume doesn't show (at most 8)
 
 Read the description (`show <role>`; if it has none, read the posting's page and keep it with `jd` first) and the

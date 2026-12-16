@@ -200,7 +200,7 @@ def evidence(states: dict):
     return js(f"""async () => {{ const st = {json.dumps(states)};
         while (!ui.started) await new Promise(r => setTimeout(r, 20));
         if (evidenceBusy) await evidenceBusy;
-        for (const [id, s] of Object.entries(st)) ui.evidence[id] = {{state: s, paths: [{{path: 'E:/Forge/demo', state: s}}]}};
+        for (const [id, s] of Object.entries(st)) ui.evidence[id] = {{state: s, paths: [{{path: 'D:/Projects/demo', state: s}}]}};
         renderLibrary(); }}""")
 
 
@@ -485,7 +485,7 @@ def role_with_fit(c):
           "Spark、Flink、Hadoop、Elasticsearch；熟悉 VeryLongDistributedTrainingFrameworkNameWithNoSpaces 与 Docker")
     c.server.inst.hunt.update_application("A1", {"subset": "RES-TECH-EN", "jd": jd, "fit_ai": {
         "score": 64, "subset": "RES-TECH-EN", "why": "推荐算法岗，偏召回与排序的工程落地。" * 6,
-        "have": ["PyTorch 迁移学习项目（EuroSAT 98.21%）", "多阶段 AI Agent（Paper2Exam）", "U-Net inpainting"],
+        "have": ["PyTorch 迁移学习项目（准确率 98%）", "多阶段 AI Agent（题库生成）", "U-Net inpainting"],
         "gaps": ["没有线上推荐系统经验", "没有 Spark / Flink 大数据处理经验", "VeryLongDistributedTrainingFrameworkNameWithNoSpaces", "没有 A/B 实验"]}})
 
 

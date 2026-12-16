@@ -144,6 +144,20 @@ def test_one_chat_knows_every_workspace_and_what_is_on_screen(server, data_file,
     assert calls(fake_claude)[0]["env"].get("PYTHONUTF8") == "1"
 
 
+def test_a_question_from_the_resume_workspace_is_about_the_resume(server, data_file, fake_claude):
+    """User, 2026-12-17: asked what a word in the resume meant, the chat searched the project folders as if the question
+    were about a codebase. From the Resume workspace it is told the resume is on screen, and every chat is told to look
+    a word up in the data file first and answer by entry and bullet."""
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    _send(server, cid, "这个词是什么意思？", subset_id="RES-TECH-EN", ws="resume")
+    server.wait_idle(cid)
+    argv = calls(fake_claude)[0]["argv"]
+    ctx = open(argv[argv.index("--append-system-prompt-file") + 1], encoding="utf-8").read()
+    assert "On screen right now: the Resume workspace" in ctx and "PDF preview" in ctx
+    assert "A hint, not the subject" in ctx                                 # what is on screen only hints
+    assert "You are the assistant built into Resume Studio" in ctx and "Look in the user's own data first" in ctx
+
+
 def _info(server, fresh: bool = False):
     """`fresh`: read anew after the test changed Claude Code's settings. The app reads them once at its start, in the
     background; on a slow machine (CI) that read finishes before the test's change and would be what comes back."""

@@ -5,7 +5,7 @@ browsing page's compact files, docs/data/index.json and docs/data/<cc>.json, are
 install has every employer offline. The window then keeps itself up to date from GitHub (jobhunt/directory.py).
 
     python scripts/sync_directory.py                 # from the campus-employers checkout beside this repository
-    python scripts/sync_directory.py --from E:/Forge/campus-employers
+    python scripts/sync_directory.py --from ../campus-employers
     python scripts/sync_directory.py --download      # from GitHub raw
 
 Each file is checked before anything is replaced; files of countries no longer listed are removed. Then run

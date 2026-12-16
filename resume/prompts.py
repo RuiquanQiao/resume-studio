@@ -47,14 +47,26 @@ def render_cmd(subset_id: str, data_path: str, lang: str | None = None) -> str:
 
 
 def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_roots: list[str] | None = None,
-               screen: str = "") -> str:
+               screen: str = "", resume_on_screen: bool = False) -> str:
     lines = [
         "# Resume Studio",
         "",
-        "The user is talking to you from the Resume Studio window (a resume editor built on Claude Code),",
-        "not from a terminal. The same chat sits beside all three of its workspaces: Resume (the experience",
-        "library as a document, and a live PDF preview), career-ops (its own interface; an optional plugin, on by default) and Applying",
-        "(the applications, companies and platforms tables, and the browser Resume Studio drives).",
+        "You are the assistant built into Resume Studio, a desktop app for the user's job hunt that runs you",
+        "(Claude Code) in its chat pane. You are not a general assistant opened in a terminal or on a codebase: the",
+        "user opened this app to work on their job hunt, and everything they ask is about it unless they say",
+        "otherwise. The app holds their resume (the data file below), their applications and companies, their plan",
+        "and their interview preparation, and the same chat sits beside all of its workspaces: Resume (the experience",
+        "library as a document, and a live PDF preview), career-ops (its own interface; an optional plugin, on by default),",
+        "Applying (the applications, companies and platforms tables, and the browser Resume Studio drives), Plan and",
+        "Interviews.",
+        "",
+        "**Look in the user's own data first.** When they ask about a word, a phrase, a number or a claim without",
+        "saying where it is (\"what does X mean\", \"is this real or did you make it up\", \"why does it say Y\"), it is",
+        "almost always something in their data here, most often their resume. Find it there first: in the resume, which",
+        "entry, which bullet and in which languages; then read that entry's notes and evidence for where it came from.",
+        "Answer by what the user sees (the entry's title and the bullet's number), never by a file path or an internal",
+        "id. Project folders come after that, as evidence behind what the resume says; never answer as if the",
+        "question were about a codebase. When the wording itself is the problem, say what it should say instead.",
         "",
         f"- Resume data file: `{data_path}`. The window watches it: after you edit it, the form and preview",
         "  refresh by themselves, so there is no need to compile or tell the user to reload.",
@@ -67,7 +79,7 @@ def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_
     ]
     if project_roots:
         lines.append("- The user's own projects live under: " + ", ".join(f"`{p}`" for p in project_roots)
-                     + ". You may read them (code, README, git log) as evidence.")
+                     + ". You may read them (code, README, git log) as evidence for the resume.")
     if subset and str(subset.get("id")) == "ALL":
         lines.append(f"- The user is looking at `ALL`, the full set: every entry in the library"
                      f" (language `{subset.get('lang')}`, template `{subset.get('template')}`)."
@@ -80,8 +92,12 @@ def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_
         lines.append(f"- The entry being edited is `{entry.get('id')}` (section `{entry.get('section')}`)."
                      " Entry ids are internal: the user never sees them, so in replies call entries by"
                      " their title (or section and number, e.g. \"Projects #2\").")
+    if not screen and resume_on_screen and subset:
+        screen = ("the Resume workspace: this subset's entries in the form and, beside it, the resume itself as a PDF"
+                  " preview, both drawn from the data file")
     if screen:
-        lines.append(f"- On screen right now: {screen}. \"This\" and \"here\" in the user's message most likely mean it.")
+        lines.append(f"- On screen right now: {screen}. A hint, not the subject: the user may well ask about something"
+                     " else. When the message names nothing, \"this\" and \"here\" probably mean it.")
     return "\n".join(lines) + "\n"
 
 
@@ -233,15 +249,45 @@ def answer_message(name: str, question: str, path: str, lang: str, instruction: 
             + _extra(instruction))
 
 
+def read_project() -> str:
+    """How an entry's project is read before its bullets are written: all of it, not the latest commits
+    (user, 2026-12-17: a rewrite that followed the new commits wrote about the small things)."""
+    return t("Read the whole project before you write, the way a technical interviewer would size it up: its README "
+             "and docs, how the code is laid out and what each main part does, its tests and CI, how it is built and "
+             "released, the git history from the first commit in outline (`git log --oneline --reverse`), and the "
+             "entry's notes and evidence. Then rank everything the project shows by how much it would count for "
+             "this kind of role, and build the visible layer from the top of that ranking.")
+
+
+def _check_all(codes: list[str], subset_id: str, data_path: str) -> str:
+    return one_line(", ".join(f"`{render_cmd(subset_id, data_path, c)}`" for c in codes))
+
+
 def sync_rules(codes: list[str], subset_id: str, data_path: str) -> str:
     names = ", ".join(lang_name(c) for c in codes)
-    return (t("Read what changed yourself (the commits in that range, the README, the code), then re-judge the whole "
-              "entry as the project stands now: rank all of its capabilities again and rewrite the visible layer "
-              "(subtitle, bullets, tech) to show the product at its best. Never just append the newest work: it earns a "
-              "place only if it beats what is there. Update every language ({langs}), each written its own way rather "
-              "than translated from another. If nothing changes the picture, change nothing and tell me why. Leave notes "
-              "and evidence alone.", langs=names) + " " + writing_rules() + "\n"
-            + lang_independent() + "\n" + one_line(", ".join(f"`{render_cmd(subset_id, data_path, c)}`" for c in codes)))
+    return (t("What changed is only where to look first, never the whole story: read the new commits and the files "
+              "they touched, then the project as a whole.") + " " + read_project() + " "
+            + t("Recent work earns a place only if it beats what is there, so never just add the newest change, and "
+                "never let it crowd out what matters more. Rewrite the visible layer (subtitle, bullets, tech) in every "
+                "language ({langs}), each written its own way rather than translated from another. If nothing changes "
+                "the picture, change nothing and tell me why. Leave notes and evidence alone.", langs=names)
+            + " " + writing_rules() + "\n" + lang_independent() + "\n" + _check_all(codes, subset_id, data_path))
+
+
+def rewrite_message(name: str, codes: list[str], subset_id: str, data_path: str, instruction: str = "",
+                    change_text: str = "") -> str:
+    """Rewrite one entry in every resume language at once: the languages are not paired bullet by bullet, so
+    rewriting one means planning them all again (user, 2026-12-17)."""
+    names = ", ".join(lang_name(c) for c in codes)
+    msg = (t("Rewrite the entry “{name}”: its subtitle, bullets and tech line, in every resume language ({langs}).",
+             name=name, langs=names) + " " + read_project() + " "
+           + t("Write each language its own way rather than translated from another. Write only what the notes, the "
+               "evidence and the project itself support, and leave notes and evidence alone.") + " " + writing_rules()
+           + "\n" + lang_independent() + "\n" + _check_all(codes, subset_id, data_path))
+    if change_text:
+        msg += "\n\n" + t("For reference, what changed in its folders since the AI last read them (a pointer, not the "
+                          "subject):") + "\n" + change_text
+    return msg + _extra(instruction)
 
 
 def sync_message(name: str, change_text: str, codes: list[str], subset_id: str, data_path: str) -> str:

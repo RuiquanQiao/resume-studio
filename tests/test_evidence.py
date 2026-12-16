@@ -133,9 +133,9 @@ def test_plain_folder_and_missing_paths(tmp_path):
 
 # ---------------------------------------------------------------- API
 def test_pick_folder_uses_the_native_dialog(server, monkeypatch, tmp_path):
-    monkeypatch.setenv("STUDIO_FAKE_PICK", json.dumps(["E:\\Forge\\BlockMD"]))
+    monkeypatch.setenv("STUDIO_FAKE_PICK", json.dumps(["D:\\Projects\\notes-app"]))
     code, r = server.req("POST", "/api/pick", {"kind": "folder"})
-    assert code == 200 and r["paths"] == ["E:/Forge/BlockMD"]          # forward slashes for the YAML
+    assert code == 200 and r["paths"] == ["D:/Projects/notes-app"]          # forward slashes for the YAML
     monkeypatch.setenv("STUDIO_FAKE_PICK", "null")                     # cancelled
     assert server.req("POST", "/api/pick", {"kind": "folder"})[1]["paths"] == []
 
@@ -170,6 +170,9 @@ def test_update_from_project_flow(server, data_file, fake_claude, repo):
     assert "feat: evaluation harness" not in r["text"]                 # the agent reads the commits itself
     assert "resume-writing.md" in r["text"]                           # and rewrites the entry by the writing rules
     assert "--lang zh" in r["text"] and "--lang en" in r["text"]       # both languages get checked
+    # the new commits only point where to look: the whole project is read and ranked (user, 2026-12-17: an update
+    # that followed the new commits wrote about the small things)
+    assert "并非全貌" in r["text"] and "git log --oneline --reverse" in r["text"] and "切勿只是追加最新的改动" in r["text"]
     server.wait_idle(chat["id"])
     assert server.req("GET", "/api/evidence?force=1")[1]["status"]["EXP-002"]["state"] == "same"   # Claude read it
     # the user undid the AI's rewrite: the progress is new again, and "Update from progress" is back (2026-11-15:
@@ -181,6 +184,39 @@ def test_update_from_project_flow(server, data_file, fake_claude, repo):
     # the languages are written each on its own, every bullet filling 70-100% of a line (2026-11-15: the Chinese
     # bullets, translated from full English lines, came out at half a line)
     assert "不逐条对应" in r["text"] and "70%–100%" in r["text"]              # the suite's window speaks Chinese
+
+
+@needs_git
+def test_rewrite_writes_every_language_from_the_whole_project(server, data_file, fake_claude, repo):
+    """User, 2026-12-17: the languages are not paired bullet by bullet, so rewriting an entry means writing every
+    language again; there was no button for it. The rewrite reads the whole project; what changed since the last
+    read goes along only as a pointer. It works with nothing changed too, and counts the project as read."""
+    p = str(repo).replace("\\", "/")
+    s = server.req("GET", "/api/state")[1]
+    e = next(x for x in s["doc"]["entries"] if x["id"] == "EXP-002")
+    e["evidence"] = [p]
+    server.req("PUT", "/api/item", {"kind": "entry", "id": "EXP-002", "data": e, "base": s["hashes"]["entry"]["EXP-002"]})
+    server.req("POST", "/api/evidence/EXP-002/synced")
+    chat = server.req("POST", "/api/chats")[1]
+    send = {"action": "rewrite", "entry_id": "EXP-002", "subset_id": "RES-TECH-EN", "lang": "en", "text": "突出架构"}
+    code, r = server.req("POST", f"/api/chats/{chat['id']}/send", send)
+    assert code == 200                                                  # nothing changed: still a rewrite
+    assert "--lang zh" in r["text"] and "--lang en" in r["text"]       # every language, not the one on screen
+    assert "git log --oneline --reverse" in r["text"] and "不逐条对应" in r["text"] and "突出架构" in r["text"]
+    assert "供参考" not in r["text"]
+    server.wait_idle(chat["id"])
+    assert server.req("GET", f"/api/chats/{chat['id']}")[1]["chat"]["title"].endswith("重写全部语言版本")
+
+    (repo / "eval.py").write_text("x = 1\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "feat: evaluation harness")
+    assert server.req("GET", "/api/evidence?force=1")[1]["status"]["EXP-002"]["state"] == "changed"
+    chat = server.req("POST", "/api/chats")[1]
+    code, r = server.req("POST", f"/api/chats/{chat['id']}/send", send)
+    assert code == 200 and "供参考" in r["text"] and "..HEAD" in r["text"]
+    assert r["text"].index("git log --oneline --reverse") < r["text"].index("供参考")   # the whole project comes first
+    server.wait_idle(chat["id"])
+    assert server.req("GET", "/api/evidence?force=1")[1]["status"]["EXP-002"]["state"] == "same"
 
 
 @needs_git
@@ -204,11 +240,11 @@ def test_unsync_puts_back_the_baseline_before_the_last_sync(tmp_path, repo):
 
 def test_project_roots_reach_claude(server, data_file, fake_claude):
     s = server.req("GET", "/api/state")[1]
-    st = dict(s["doc"]["settings"], project_roots=["E:/Forge"])
+    st = dict(s["doc"]["settings"], project_roots=["D:/Projects"])
     server.req("PUT", "/api/item", {"kind": "settings", "data": st, "base": s["hashes"]["settings"]})
     code, chat = server.req("POST", "/api/chats")
     server.req("POST", f"/api/chats/{chat['id']}/send", {"text": "看看我的项目"})
     server.wait_idle(chat["id"])
     argv = calls(fake_claude)[-1]["argv"]
     ctx = Path(argv[argv.index("--append-system-prompt-file") + 1]).read_text(encoding="utf-8")
-    assert "`E:/Forge`" in ctx
+    assert "`D:/Projects`" in ctx

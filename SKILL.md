@@ -106,7 +106,7 @@ schema_version: 3
 settings:
   languages: [en, de]        # resume languages, any number; the first is the default for new subsets
   export_dir: exports        # export folder, relative to resume.yaml
-  project_roots: [E:/Forge]  # optional: where the user keeps their own projects
+  project_roots: [D:/Projects]  # optional: where the user keeps their own projects
 profile:
   name: {en: Alex Chen, de: Alex Chen}
   contacts:                  # every contact; a subset can hide some of them
@@ -136,7 +136,7 @@ entries:                     # the library: every real experience, never limited
       - {en: 'Wrote the onboarding docs', de: ''}    # '' = left off the German resume
     notes: |                 # fact layer: what really happened, never rendered; first person, the user's voice
       ...
-    evidence: [E:/Forge/QuizLoom]   # fact layer: local paths to read (the user adds them with "Choose project folder")
+    evidence: [D:/Projects/quiz-app]   # fact layer: local paths to read (the user adds them with "Choose project folder")
     interview:               # this entry's interview questions (the Interviews workspace), private like notes: never rendered, never in a version
       - q: Why a multi-stage pipeline instead of one prompt?
         a: ...               # what the user would say, first person; 【to fill in: …】 where the facts run out
@@ -204,7 +204,7 @@ subsets:
     for now, and the window marks it as missing.
   - A key with an empty string (`de: ''`) = this bullet is **not on** the German resume. So languages can
     have different numbers of bullets.
-- `settings.project_roots`: the folders where the user keeps their projects (e.g. `E:/Forge`). Look there
+- `settings.project_roots`: the folders where the user keeps their projects (e.g. `D:/Projects`). Look there
   when the user says "look at my projects".
 - **Inline markup**: `**bold**`, `*italic*`, `[text](link)`. Everything else is literal; the renderer does
   the LaTeX escaping, so never write LaTeX commands in the YAML.
