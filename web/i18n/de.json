@@ -3029,7 +3029,6 @@
  "Write each language its own way rather than translated from another. Write only what the notes, the evidence and the project itself support, and leave notes and evidence alone.": "Schreiben Sie jede Sprache auf ihre eigene Art statt aus einer anderen übersetzt. Schreiben Sie nur, was Notizen, Belege und das Projekt selbst stützen, und lassen Sie Notizen und Belege unverändert.",
  "A field needs a name": "Ein Feld braucht einen Namen",
  "Add a field": "Feld hinzufügen",
- "Asked by {sites}": "Abgefragt von {sites}",
  "Available from": "Verfügbar ab",
  "Choose a company": "Unternehmen auswählen",
  "Current city": "Aktueller Wohnort",
@@ -3070,10 +3069,6 @@
  "Where you heard of the opening": "Wie Sie von der Stelle erfahren haben",
  "e.g. Father": "z. B. Vater",
  "for questions such as “Do you have relatives working at this company?”": "für Fragen wie „Arbeiten Verwandte von Ihnen in diesem Unternehmen?“",
- "{n} field asked by a careers site has no answer yet.": [
-  "{n} von einer Karriereseite abgefragtes Feld ist noch unbeantwortet.",
-  "{n} von Karriereseiten abgefragte Felder sind noch unbeantwortet."
- ],
  "“{name}” is already a field": "„{name}“ ist bereits ein Feld",
  "Not shown to the AI": "Der KI nicht angezeigt",
  "Relative's name": "Name",
@@ -3099,5 +3094,9 @@
  "What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added to its group by itself, for you to answer once.": "Was Karriereseiten über den Lebenslauf hinaus abfragen. Jede Antwort wird einmal gespeichert und auf allen Websites eingetragen; ein abgefragtes Feld, das hier fehlt, wird von selbst seiner Gruppe hinzugefügt, damit Sie es einmal beantworten.",
  "the fields answered on each company's page": "die je Unternehmen beantworteten Felder",
  "Applicant information": "Bewerberangaben",
- "Change it in Applicant information": "In Bewerberangaben ändern"
+ "Change it in Applicant information": "In Bewerberangaben ändern",
+ "{site}: {n} field to fill before pushing": [
+  "{site}: vor dem Hochladen noch {n} Feld auszufüllen",
+  "{site}: vor dem Hochladen noch {n} Felder auszufüllen"
+ ]
 }

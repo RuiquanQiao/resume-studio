@@ -3029,7 +3029,6 @@
  "Write each language its own way rather than translated from another. Write only what the notes, the evidence and the project itself support, and leave notes and evidence alone.": "Escribe cada idioma a su manera y no traducido de otro. Escribe solo lo que respaldan las notas, las evidencias y el propio proyecto, y no toques las notas ni las evidencias.",
  "A field needs a name": "Un campo necesita un nombre",
  "Add a field": "Añadir un campo",
- "Asked by {sites}": "Solicitado por {sites}",
  "Available from": "Disponible desde",
  "Choose a company": "Elegir una empresa",
  "Current city": "Ciudad de residencia",
@@ -3070,10 +3069,6 @@
  "Where you heard of the opening": "Cómo conoció la oferta",
  "e.g. Father": "p. ej., Padre",
  "for questions such as “Do you have relatives working at this company?”": "para preguntas como «¿Tiene familiares que trabajen en esta empresa?»",
- "{n} field asked by a careers site has no answer yet.": [
-  "{n} campo solicitado por un sitio de empleo aún no tiene respuesta.",
-  "{n} campos solicitados por sitios de empleo aún no tienen respuesta."
- ],
  "“{name}” is already a field": "«{name}» ya es un campo",
  "Not shown to the AI": "No se muestra a la IA",
  "Relative's name": "Nombre",
@@ -3099,5 +3094,9 @@
  "What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added to its group by itself, for you to answer once.": "Lo que los sitios de empleo piden además del currículum. Cada respuesta se guarda una vez y se rellena en todos los sitios; un campo que un sitio pida y no esté aquí se añade automáticamente a su grupo, para que lo responda una vez.",
  "the fields answered on each company's page": "los campos respondidos por empresa",
  "Applicant information": "Datos del candidato",
- "Change it in Applicant information": "Cambiarlo en Datos del candidato"
+ "Change it in Applicant information": "Cambiarlo en Datos del candidato",
+ "{site}: {n} field to fill before pushing": [
+  "{site}: falta {n} campo por rellenar antes de enviar",
+  "{site}: faltan {n} campos por rellenar antes de enviar"
+ ]
 }

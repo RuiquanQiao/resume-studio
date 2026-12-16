@@ -2816,7 +2816,6 @@
  "Write each language its own way rather than translated from another. Write only what the notes, the evidence and the project itself support, and leave notes and evidence alone.": "各言語は他の言語からの翻訳ではなく、その言語らしく書いてください。メモ、根拠、プロジェクト自体が裏付ける内容だけを書き、メモと根拠はそのままにしてください。",
  "A field needs a name": "項目名を入力してください",
  "Add a field": "項目を追加",
- "Asked by {sites}": "{sites} で入力を求められた項目",
  "Available from": "入社可能時期",
  "Choose a company": "会社を選択",
  "Current city": "現住所の都市",
@@ -2857,7 +2856,6 @@
  "Where you heard of the opening": "求人情報の入手経路",
  "e.g. Father": "例：父",
  "for questions such as “Do you have relatives working at this company?”": "「当社に勤務する親族はいますか」などの質問に使用",
- "{n} field asked by a careers site has no answer yet.": "採用サイトで求められた {n} 項目が未回答です。",
  "“{name}” is already a field": "「{name}」は既存の項目です",
  "Not shown to the AI": "AI には表示しない",
  "Relative's name": "氏名",
@@ -2880,5 +2878,6 @@
  "What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added to its group by itself, for you to answer once.": "採用サイトが履歴書以外に求める情報です。各項目は一度入力すればすべてのサイトで使われます。ここにない項目をサイトが求めた場合は該当するグループに自動で追加され、一度だけ入力していただきます。",
  "the fields answered on each company's page": "会社ごとに回答する項目",
  "Applicant information": "応募者情報",
- "Change it in Applicant information": "応募者情報で変更"
+ "Change it in Applicant information": "応募者情報で変更",
+ "{site}: {n} field to fill before pushing": "{site}：送信前に入力が必要な項目が {n} 件あります"
 }

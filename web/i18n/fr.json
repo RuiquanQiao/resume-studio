@@ -3029,7 +3029,6 @@
  "Write each language its own way rather than translated from another. Write only what the notes, the evidence and the project itself support, and leave notes and evidence alone.": "Écrivez chaque langue à sa manière plutôt que traduite d’une autre. N’écrivez que ce que les notes, les preuves et le projet lui-même étayent, et laissez les notes et les preuves telles quelles.",
  "A field needs a name": "Un champ doit avoir un nom",
  "Add a field": "Ajouter un champ",
- "Asked by {sites}": "Demandé par {sites}",
  "Available from": "Disponible à partir de",
  "Choose a company": "Choisir une entreprise",
  "Current city": "Ville de résidence",
@@ -3070,10 +3069,6 @@
  "Where you heard of the opening": "Comment vous avez connu l'offre",
  "e.g. Father": "p. ex. Père",
  "for questions such as “Do you have relatives working at this company?”": "pour des questions telles que « Avez-vous des proches travaillant dans cette entreprise ? »",
- "{n} field asked by a careers site has no answer yet.": [
-  "{n} champ demandé par un site carrières est encore sans réponse.",
-  "{n} champs demandés par des sites carrières sont encore sans réponse."
- ],
  "“{name}” is already a field": "« {name} » est déjà un champ",
  "Not shown to the AI": "Non montré à l'IA",
  "Relative's name": "Nom",
@@ -3099,5 +3094,9 @@
  "What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added to its group by itself, for you to answer once.": "Ce que les sites carrières demandent en plus du CV. Chaque réponse est enregistrée une fois et saisie sur tous les sites ; un champ demandé qui ne figure pas ici est ajouté automatiquement à son groupe, pour que vous y répondiez une fois.",
  "the fields answered on each company's page": "les champs répondus par entreprise",
  "Applicant information": "Informations du candidat",
- "Change it in Applicant information": "Modifier dans Informations du candidat"
+ "Change it in Applicant information": "Modifier dans Informations du candidat",
+ "{site}: {n} field to fill before pushing": [
+  "{site} : {n} champ à remplir avant l'envoi",
+  "{site} : {n} champs à remplir avant l'envoi"
+ ]
 }

@@ -3212,15 +3212,53 @@ function repaintFacts() {
   if (W.ws === "resume") renderLibrary();
 }
 
-// fields a site asked that have no answer yet: the outline's count
+// a field a site's form has that has no answer yet: the site's push waits for it (where it came from is kept for this
+// only, never shown: the user fills a field, not its history)
+const factNeeded = (f) => !f.per_company && !f.value && f.seen_on.length > 0;
 function factsWaiting() {
-  return FX.data ? FX.data.fields.filter((f) => !f.per_company && !f.value && f.seen_on.length).length : 0;
+  return FX.data ? FX.data.fields.filter(factNeeded).length : 0;
+}
+// per site, what is still to fill before it can be pushed to: [{site, name, fields}]
+function factsNeededBySite() {
+  const out = new Map();
+  for (const f of FX.data.fields.filter(factNeeded)) {
+    for (const s of f.seen_on) {
+      if (!out.has(s)) out.set(s, { site: s, name: FX.data.sites[s] || s, fields: [] });
+      out.get(s).fields.push(f);
+    }
+  }
+  return [...out.values()];
+}
+function needsBanner() {
+  if (!factsWaiting()) return h("div", { class: "fx-needs-slot" });
+  return h("div", { class: "banner fx-needs fx-needs-slot" }, icon("alert"), h("div", { class: "fx-needs-list" },
+    factsNeededBySite().map((n) => h("button", { type: "button", class: "linkish fx-need", "data-site": n.site, onclick: () => goToNeeded(n.fields) },
+      t("{site}: {n} field to fill before pushing", { site: n.name, n: n.fields.length }, "{site}: {n} fields to fill before pushing")))));
+}
+// after an answer typed in: the reminder and the rings follow, the page is not drawn anew (the typing stays)
+function refreshNeeds() {
+  const slot = document.querySelector("#editor .fx-needs-slot");
+  if (slot) slot.replaceWith(needsBanner());
+  for (const f of FX.data.fields) {
+    const el = document.querySelector(`#editor [data-fact="${CSS.escape(f.id)}"]`);
+    if (el) { el.classList.toggle("fx-needed", factNeeded(f)); el.classList.toggle("fx-empty", !(f.value || f.per_company)); }
+  }
+}
+// to the first of a site's fields still to fill, its box ready to type in
+function goToNeeded(fields) {
+  const el = document.querySelector(`[data-fact="${CSS.escape(fields[0].id)}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const box = el.querySelector("input, .select");
+  if (box) box.focus({ preventScroll: true });
+  el.classList.remove("fx-flash"); void el.offsetWidth; el.classList.add("fx-flash");
+  el.addEventListener("animationend", () => el.classList.remove("fx-flash"), { once: true });
 }
 
 async function factsCall(method, url, body, { repaint = true } = {}) {
   try {
     FX.data = await api(method, url, body);
-    if (repaint) repaintFacts(); else if (W.ws === "resume") renderLibrary();
+    if (repaint) repaintFacts(); else if (W.ws === "resume") { renderLibrary(); refreshNeeds(); }
     return FX.data;
   } catch (e) { toast(e.message, { warn: true }); repaintFacts(); return null; }
 }
@@ -3257,13 +3295,11 @@ function factMenu(f, btn) {
 }
 
 function factField(f) {
-  const names = FX.data.sites;
-  const asked = f.seen_on.map((s) => names[s] || s);
   const nCo = Object.values(FX.data.by_company).filter((a) => a[f.id]).length;
-  const hint = f.sensitive ? t("Not shown to the AI") : asked.length ? t("Asked by {sites}", { sites: asked.join(listSep()) }) : "";
+  const hint = f.sensitive ? t("Not shown to the AI") : "";
   const more = h("button", { type: "button", class: "btn icon sm ghost fx-more", "aria-label": t("Options for “{name}”", { name: factName(f) }),
     onclick: (e) => factMenu(f, e.currentTarget) }, icon("more"));
-  return h("div", { class: "field fx-field" + (f.value || f.per_company ? "" : " fx-empty"), "data-fact": f.id },
+  return h("div", { class: "field fx-field" + (f.value || f.per_company ? "" : " fx-empty") + (factNeeded(f) ? " fx-needed" : ""), "data-fact": f.id },
     h("label", { for: "fact-" + f.id, title: f.sensitive ? t("Typed into sites by Resume Studio itself; never shown to the AI") : null },
       f.sensitive && icon("shield"), h("span", { class: "fx-name" }, factName(f)), hint && h("span", { class: "hint" }, hint), more),
     f.per_company
@@ -3328,7 +3364,6 @@ function relativesCard() {
 // the resume workspace's page (its outline's "Applicant information")
 function detailsForm() {
   if (!FX.data) { loadFacts(); return h("div", { class: "muted" }, t("Loading…")); }
-  const waiting = factsWaiting();
   const cards = FX.data.groups.map((g) => {
     const list = FX.data.fields.filter((f) => f.group === g.id);
     if (!list.length && g.id === "other" && FX.adding !== g.id) return null;
@@ -3342,8 +3377,7 @@ function detailsForm() {
   return [
     h("div", { class: "ed-head" }, h("h1", null, t("Applicant information"))),
     h("p", { class: "muted fx-lead" }, t("What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added to its group by itself, for you to answer once.")),
-    waiting > 0 && h("div", { class: "banner warn" }, icon("alert"), h("span", { class: "nb-text" },
-      t("{n} field asked by a careers site has no answer yet.", { n: waiting }, "{n} fields asked by careers sites have no answer yet."))),
+    needsBanner(),
     cards, relativesCard(),
   ];
 }

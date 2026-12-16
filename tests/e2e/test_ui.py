@@ -4936,3 +4936,25 @@ def test_applicant_details_rows_are_level(page_all, server):
         return [a, b, s, i]; }""")
     pg.set_viewport_size({"width": 1440, "height": 900})
     assert abs(tops[0] - tops[1]) < 1 and abs(tops[2] - tops[3]) < 1, tops
+
+
+def test_a_sites_unanswered_fields_are_one_reminder_that_leads_to_them(page_all, server):
+    """申请人信息 never lists which companies asked a field (the user, 2026-12-17: "记得这些有什么用"); a site whose push
+    waits for answers is one line at the top, "LinkedIn 推送前还需填写 2 项", that goes to the first of them, and
+    those fields carry a quiet ring."""
+    pg = page_all
+    now = {"url": "https://www.linkedin.com/in/alex/", "basics": {"headline": "", "about": ""}, "items": [], "skills": [],
+           "form": {"籍贯": "", "特长爱好": "", "姓名": "Alex"}}
+    assert server.req("POST", "/api/autofill/linkedin/current", now)[0] == 200
+    pg.evaluate("() => openPersonalInfo()")
+    pg.wait_for_selector(".fx-need[data-site=linkedin]")
+    assert pg.inner_text(".fx-need[data-site=linkedin]") == "LinkedIn 推送前还需填写 2 项"
+    assert "曾要求" not in pg.inner_text("#editor")
+    ringed = pg.evaluate("() => [...document.querySelectorAll('.fx-needed')].map((e) => e.dataset.fact)")
+    assert ringed[0] == "native_place" and len(ringed) == 2, ringed
+    pg.click(".fx-need[data-site=linkedin]")
+    wait_until(lambda: pg.evaluate("() => document.activeElement.id") == "fact-native_place", msg="the first one ready to type in")
+    pg.fill("#fact-native_place", "江苏南京")
+    pg.press("#fact-native_place", "Tab")
+    pg.wait_for_selector(".fx-need[data-site=linkedin]:has-text('1 项')")
+    pg.screenshot(path=str(ART / "facts-needed.png"))

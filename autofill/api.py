@@ -399,6 +399,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     # ---- the applicant details (个人信息): one answer per field, for every site --------------------------------
     facts = fill.facts
+    facts.on_change = lambda: app.bus.publish("facts", {})
 
     def facts_view() -> dict:
         cs = fill._companies()

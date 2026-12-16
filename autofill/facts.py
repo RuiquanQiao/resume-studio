@@ -109,6 +109,7 @@ class Facts:
         self.root = root
         self.path = root / "facts.json"
         self.lock = threading.RLock()
+        self.on_change = lambda: None   # the window is told (autofill/api.py): a read takes fields in by itself
 
     # ---- the file ----------------------------------------------------------------------------
     def _raw(self) -> dict:
@@ -219,7 +220,8 @@ class Facts:
             if site_id and site_id not in f["seen_on"]:
                 f["seen_on"].append(site_id)
             self._save_field(f)
-            return f
+        self.on_change()
+        return f
 
     def set(self, fid: str, *, value: str | None = None, name: str | None = None, alias: str | None = None,
             kind: str | None = None, options: list[str] | None = None, sensitive: bool | None = None,

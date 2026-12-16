@@ -2816,7 +2816,6 @@
  "Write each language its own way rather than translated from another. Write only what the notes, the evidence and the project itself support, and leave notes and evidence alone.": "각 언어는 다른 언어에서 번역하지 말고 그 언어답게 쓰세요. 메모, 증거, 프로젝트 자체가 뒷받침하는 내용만 쓰고, 메모와 증거는 그대로 두세요.",
  "A field needs a name": "항목 이름을 입력하십시오",
  "Add a field": "항목 추가",
- "Asked by {sites}": "{sites}에서 요구한 항목",
  "Available from": "입사 가능 시기",
  "Choose a company": "회사 선택",
  "Current city": "현 거주 도시",
@@ -2857,7 +2856,6 @@
  "Where you heard of the opening": "채용 정보 경로",
  "e.g. Father": "예: 아버지",
  "for questions such as “Do you have relatives working at this company?”": "'당사에 재직 중인 친족이 있습니까?' 등의 질문에 사용",
- "{n} field asked by a careers site has no answer yet.": "채용 사이트가 요구한 항목 {n}개가 아직 작성되지 않았습니다.",
  "“{name}” is already a field": "'{name}'은(는) 이미 있는 항목입니다",
  "Not shown to the AI": "AI에 표시하지 않음",
  "Relative's name": "성명",
@@ -2880,5 +2878,6 @@
  "What careers sites ask beyond the resume. Each answer is kept once and filled in on every site; a field a site asks that is not listed here is added to its group by itself, for you to answer once.": "채용 사이트가 이력서 외에 요구하는 정보입니다. 각 항목은 한 번만 작성하면 모든 사이트에 사용됩니다. 사이트가 요구한 항목이 여기에 없으면 해당 그룹에 자동으로 추가되며, 한 번만 작성하시면 됩니다.",
  "the fields answered on each company's page": "회사별로 작성하는 항목",
  "Applicant information": "지원자 정보",
- "Change it in Applicant information": "지원자 정보에서 수정"
+ "Change it in Applicant information": "지원자 정보에서 수정",
+ "{site}: {n} field to fill before pushing": "{site}: 보내기 전에 작성할 항목 {n}개"
 }
