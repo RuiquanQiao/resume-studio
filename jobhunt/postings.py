@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import re
 import threading
@@ -143,8 +144,16 @@ def _keyword(keyword: str) -> tuple | None:
         w = _fold(x)
         if not w:
             return None
-        out.append(re.compile("(?<!" + _WORD + ")" + re.escape(w) + "(?!" + _WORD + ")") if re.fullmatch(r"[a-z]{2,3}", w) else w)
+        if re.fullmatch(r"[a-z]{2,3}", w):
+            rx = re.compile("(?<!" + _WORD + ")" + re.escape(w) + "(?!" + _WORD + ")")
+            _ACRONYM[rx] = w
+            out.append(rx)
+        else:
+            out.append(w)
     return tuple(out)
+
+
+_ACRONYM: dict = {}   # an acronym's whole-word pattern: its letters
 
 
 def _hits(folded: str, keyword: str) -> bool:
@@ -179,24 +188,71 @@ def _any_of(keywords: tuple) -> Callable[[str], bool]:
     return test
 
 
-@functools.lru_cache(maxsize=64)
-def _could_match(keywords: tuple) -> Callable[[str], bool]:
-    """Whether a folded title could be in any of the tracks: it has at least one keyword of one of them (of an
-    "AI+产品", its first part). Most titles are in none, and this one search spares them a search per track (86,000
-    titles and 40 tracks: 3.4 million searches, 6 s, 2026-11-13)."""
-    pats = []
-    for k in keywords:
-        parts = _keyword(k) if k else None
-        if parts:
-            pats.append(parts[0].pattern if not isinstance(parts[0], str) else re.escape(parts[0]))
-    rx = re.compile("|".join(dict.fromkeys(pats))) if pats else None
-    return (lambda folded: rx.search(folded) is not None) if rx is not None else (lambda folded: False)
+class _Index:
+    """Every keyword of a set of tracks, so that a title is searched once whatever the number of tracks (2026-12-17:
+    searched once per track, 90,000 titles took 6.6 s with 100 tracks and grew with each one; now about as long for
+    100 as for 10). One pass finds every keyword part in the title, then a part leads to the keywords it begins
+    and those to their tracks. A part is a folded word, found anywhere in the title, or a 2-3 letter acronym, found as
+    its letters and then checked to be a whole word."""
+
+    def __init__(self, key: tuple):
+        self.ids = [tid for tid, _, _ in key]
+        self.first: dict[tuple, list[tuple[int, bool, tuple]]] = {}   # a keyword's first part: (track, excluded?, parts)
+        acronyms: dict[str, re.Pattern] = {}
+        for i, (_, kws, ex) in enumerate(key):
+            if not kws:
+                continue   # a track with no keywords takes no title
+            for out, words in ((False, kws), (True, ex)):
+                for k in words:
+                    parts = _keyword(k) if k else None
+                    if not parts:
+                        continue
+                    atoms = []
+                    for x in parts:
+                        if isinstance(x, str):
+                            atoms.append(("s", x))
+                        else:
+                            w = _ACRONYM[x]
+                            acronyms[w] = x
+                            atoms.append(("r", w))
+                    self.first.setdefault(atoms[0], []).append((i, out, tuple(atoms)))
+        words = set(acronyms) | {w for refs in self.first.values() for _, _, parts in refs for kind, w in parts if kind == "s"}
+        # a tree of the words, letter by letter (None marks where one ends): each place in a title is looked up in it,
+        # a few steps whatever the number of words (one pattern of them all was tried word by word: 3.6 s for 650)
+        self.tree: dict = {}
+        for w in words:
+            node = self.tree
+            for ch in w:
+                node = node.setdefault(ch, {})
+            node[None] = w
+        self.acronyms = acronyms
+
+    def __call__(self, folded: str) -> tuple[str, ...]:
+        tree, found = self.tree, set()
+        for i in range(len(folded)):
+            node = tree.get(folded[i])
+            j = i + 1
+            while node is not None:
+                if None in node:
+                    found.add(node[None])
+                if j == len(folded):
+                    break
+                node = node.get(folded[j])
+                j += 1
+        if not found:
+            return ()
+        have = {("s", w) for w in found} | {("r", w) for w in found if w in self.acronyms and self.acronyms[w].search(folded)}
+        hit, out = set(), set()
+        for a in have:
+            for i, excluded, parts in self.first.get(a, ()):
+                if (i not in (out if excluded else hit)) and all(p in have for p in parts):
+                    (out if excluded else hit).add(i)
+        return tuple(self.ids[i] for i in sorted(hit - out))
 
 
-@functools.lru_cache(maxsize=64)
-def _could_match_for(key: tuple) -> Callable[[str], bool]:
-    """_could_match for a set of tracks, by its key (_tracks_key): worked out once per set, not once per title."""
-    return _could_match(tuple(k for _, kws, _ in key for k in kws))
+@functools.lru_cache(maxsize=16)
+def _index(key: tuple) -> _Index:
+    return _Index(key)
 
 
 def _matches(folded: str, keywords: Any, exclude: Any) -> bool:
@@ -212,9 +268,20 @@ def matches(title: str, keywords: list[str], exclude: list[str] | None = None) -
     return _matches(_fold(title), keywords, exclude)
 
 
-def _words(v: Any, limit: int = 40) -> list[str]:
+# No cap on how many tracks or keywords the user keeps (2026-12-17: a cap of 40 tracks, then of 12, had no reason
+# behind it, and cut a 43rd track off without a word). These bounds only stop a runaway write, far past any real
+# list, and a write past them is refused with an error: a list is never cut short quietly
+MAX_TRACKS = 1000
+MAX_WORDS = 500
+
+
+def _words(v: Any, strict: bool = False) -> list[str]:
     xs = re.split(r"[,，、;；\n]", v) if isinstance(v, str) else v if isinstance(v, list) else []
-    return [k for k in dict.fromkeys(_text(x, 40) for x in xs) if k][:limit]
+    out = [k for k in dict.fromkeys(_text(x, 40) for x in xs) if k]
+    if strict and len(out) > MAX_WORDS:
+        raise ValueError(t("A track can have at most {n} keywords or excluded words; this one has {count}",
+                           n=MAX_WORDS, count=len(out)))
+    return out
 
 
 # what a track named "（国央企）" means: China's state employers
@@ -227,27 +294,30 @@ def _natures(v: Any) -> list[str]:
     return [k for k in dict.fromkeys(_nature(x) for x in xs) if k]
 
 
-def clean_tracks(v: Any) -> list[dict]:
+def clean_tracks(v: Any, strict: bool = False) -> list[dict]:
     """The kinds of role the user goes for, each its own filter (2026-11-04: someone may go for an engineering and a
     product role at once): {id, name, keywords, exclude, subset, natures}. `subset` is the resume that kind of role goes
     out with; `natures`, when it lists any, the kinds of company the track is for (jobhunt/natures.py: a kind
     takes its every subtype, a subtype only itself): a 国央企 track takes no role of a private company, nor of one
-    whose nature isn't known yet (2026-11-13)."""
+    whose nature isn't known yet (2026-11-13). `strict`, for a write: a list past MAX_TRACKS, or a track past
+    MAX_WORDS, is an error; reading keeps whatever the file holds."""
     rows = [x for x in (v if isinstance(v, list) else []) if isinstance(x, dict)]
+    if strict and len(rows) > MAX_TRACKS:
+        raise ValueError(t("At most {n} tracks can be kept; this list has {count}", n=MAX_TRACKS, count=len(rows)))
     taken = {str(x.get("id")) for x in rows if re.fullmatch(r"T\d+", str(x.get("id") or ""))}
     out, used = [], set()
     for x in rows:
-        name, kws = _text(x.get("name"), 60), _words(x.get("keywords"))
+        name, kws = _text(x.get("name"), 60), _words(x.get("keywords"), strict)
         if not name and not kws:
             continue
         tid = str(x.get("id") or "")
         if not re.fullmatch(r"T\d+", tid) or tid in used:
-            tid = next(f"T{i}" for i in range(1, 999) if f"T{i}" not in used and f"T{i}" not in taken)
+            tid = next(f"T{i}" for i in itertools.count(1) if f"T{i}" not in used and f"T{i}" not in taken)
             taken.add(tid)
         used.add(tid)
-        out.append({"id": tid, "name": name, "keywords": kws, "exclude": _words(x.get("exclude")),
+        out.append({"id": tid, "name": name, "keywords": kws, "exclude": _words(x.get("exclude"), strict),
                     "subset": _text(x.get("subset"), 40), "natures": _natures(x.get("natures"))})
-    return out[:40]   # was 12 (2026-11-13): a student weighing a dozen kinds of role hit the wall
+    return out
 
 
 # 53,000 postings are matched against the tracks on every look at the table (12 s in 2026-11 when each keyword folded
@@ -288,9 +358,7 @@ def _title_tracks(title: str, tracks: list[dict]) -> tuple[tuple[str, ...], dict
                 seen = _TRACKED[key] = {}
     got = seen.get(title)
     if got is None:
-        folded = _fold(title)
-        could = _could_match_for(key)
-        got =tuple(tr["id"] for tr in tracks if tr["keywords"] and _matches(folded, tr["keywords"], tr["exclude"])) if could(folded) else ()
+        got = _index(key)(_fold(title))
         if len(seen) < 200_000:
             seen[title] = got
     return got, only
@@ -472,11 +540,11 @@ class Postings:
         with self.hunt.lock:
             d = self._fresh_scans()
             if tracks is not None:
-                d["tracks"] = clean_tracks(tracks)
+                d["tracks"] = clean_tracks(tracks, strict=True)
             elif keywords is not None:
-                kws = _words(keywords)
+                kws = _words(keywords, strict=True)
                 d["tracks"] = clean_tracks([{**d["tracks"][0], "keywords": kws}, *d["tracks"][1:]] if d["tracks"]
-                                           else [{"keywords": kws}])
+                                           else [{"keywords": kws}], strict=True)
             # every track's keywords together: what older readers of `keywords` (the scan's news) still go by
             d["keywords"] = list(dict.fromkeys(k for tr in d["tracks"] for k in tr["keywords"]))
             if daily is not None:

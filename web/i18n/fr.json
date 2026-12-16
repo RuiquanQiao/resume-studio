@@ -3015,5 +3015,7 @@
  "Is “{name}” already in your companies?": "« {name} » figure-t-il déjà dans vos entreprises ?",
  "Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.": "Vos entreprises comportent un nom proche. Si l’une d’elles est cet employeur, sélectionnez-la : il apparaîtra alors ici comme ajouté. Sinon, ajoutez-le comme autre entreprise.",
  "{name} is now shown as {company} in your companies": "« {name} » est désormais rattaché à « {company} » dans vos entreprises",
- "{company} already has 12 other names: remove one first": "{company} a déjà 12 autres noms : supprimez-en d’abord un"
+ "{company} already has 12 other names: remove one first": "{company} a déjà 12 autres noms : supprimez-en d’abord un",
+ "At most {n} tracks can be kept; this list has {count}": "Au plus {n} pistes peuvent être enregistrées ; cette liste en contient {count}",
+ "A track can have at most {n} keywords or excluded words; this one has {count}": "Une piste peut avoir au plus {n} mots-clés ou mots exclus ; celle-ci en a {count}"
 }

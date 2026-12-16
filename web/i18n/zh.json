@@ -2802,5 +2802,7 @@
  "Is “{name}” already in your companies?": "“{name}”是否已在公司列表中？",
  "Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.": "公司列表中有名称相近的公司。如果其中一家即为此公司，请选择该公司，此处将显示为已添加；否则，请作为另一家公司添加。",
  "{name} is now shown as {company} in your companies": "已将“{name}”记为公司列表中的“{company}”",
- "{company} already has 12 other names: remove one first": "{company} 已有 12 个其他名称，请先删除其中一个"
+ "{company} already has 12 other names: remove one first": "{company} 已有 12 个其他名称，请先删除其中一个",
+ "At most {n} tracks can be kept; this list has {count}": "赛道最多可保存 {n} 条，此列表共 {count} 条",
+ "A track can have at most {n} keywords or excluded words; this one has {count}": "每条赛道的关键词或排除词最多 {n} 个，此赛道共 {count} 个"
 }

@@ -1856,3 +1856,23 @@ def test_a_description_counts_only_the_skills_it_names():
     assert f is not None and {"用户研究", "竞品分析", "Figma"} <= set(f["hit"]) and "Axure" in f["miss"], f
     f = fit("任职要求：熟练掌握Python编程开发，熟悉Linux操作系统", "Python, Linux, Git")
     assert f is None or f["score"] == 100, f
+
+
+def test_every_track_is_kept_past_40_and_a_runaway_list_is_refused_not_cut(live):
+    """2026-12-17: the tracks were cut to 40 without a word (a 43rd track an AI wrote was dropped, and four pairs were
+    merged to make room); a cap of 12 before that had no reason either. Every track is kept, every keyword of one;
+    only a list past any real one is refused, with an error, and the tracks saved before stay as they were."""
+    from jobhunt import postings as P
+    tracks = [{"name": f"Track {i}", "keywords": [f"word{i}", f"词{i}"]} for i in range(1, 101)]
+    code, out = live.req("PUT", "/api/hunt/scan-settings", {"tracks": tracks})
+    assert code == 200 and len(out["tracks"]) == 100, (code, len(out.get("tracks") or []))
+    assert [tr["name"] for tr in live.req("GET", "/api/hunt")[1]["scan"]["tracks"]] == [tr["name"] for tr in tracks]
+    many = [f"k{i}" for i in range(60)]
+    code, out = live.req("PUT", "/api/hunt/scan-settings", {"tracks": [{"name": "Wide", "keywords": many, "exclude": many}]})
+    assert code == 200 and out["tracks"][0]["keywords"] == many and out["tracks"][0]["exclude"] == many
+    # past the bounds: an error that says so, and nothing saved
+    code, out = live.req("PUT", "/api/hunt/scan-settings", {"tracks": [{"name": f"T{i}", "keywords": "x"} for i in range(P.MAX_TRACKS + 1)]})
+    assert code == 400 and str(P.MAX_TRACKS) in out["error"], (code, out)
+    code, out = live.req("PUT", "/api/hunt/scan-settings", {"tracks": [{"name": "Huge", "keywords": [f"k{i}" for i in range(P.MAX_WORDS + 1)]}]})
+    assert code == 400 and str(P.MAX_WORDS) in out["error"], (code, out)
+    assert [tr["name"] for tr in live.req("GET", "/api/hunt")[1]["scan"]["tracks"]] == ["Wide"]
