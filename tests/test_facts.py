@@ -198,3 +198,14 @@ def test_a_field_taken_in_before_its_wording_was_known_is_not_shown_twice(tmp_pa
         {"id": "c3", "name": "照片", "value": ""}, {"id": "c4", "name": "特长爱好", "value": ""}]}, ensure_ascii=False), encoding="utf-8")
     names = [x["name"] for x in Facts(tmp_path).fields() if not x["preset"]]
     assert names == ["特长爱好"]
+
+
+def test_a_field_taken_in_gets_the_kind_its_wording_says(tmp_path):
+    """2026-12-17: every field a site brought in was plain text, though 是否服从岗位调配 is yes/no and a date is a date."""
+    f = Facts(tmp_path)
+    assert (lambda x: (x["kind"], x["options"]))(f.absorb("是否服从岗位调配", "s")) == ("choice", ["是", "否"])
+    assert f.absorb("可到岗日期", "s")["kind"] == "date"
+    assert f.absorb("特长爱好", "s")["kind"] == "text"
+    assert (lambda x: (x["kind"], x["options"]))(f.absorb("学位类型", "s", options=["学术", "专业"])) == ("choice", ["学术", "专业"])
+    x = f.set(f.find("特长爱好")["id"], kind="date")   # the user can change it
+    assert x["kind"] == "date"

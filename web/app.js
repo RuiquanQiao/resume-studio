@@ -179,7 +179,7 @@ const ui = {
   sel: { kind: "profile", id: null },
   eds: new Map(),   // "kind:id" -> the editing state of an item open in the middle (see edFor)
   ed: null,         // the one being edited
-  lastDoc: null,    // {kind, id}: where the document was, for "Back to the document" from a page
+  lastDoc: null,    // {kind, id}: where the document was, for "Back to the resume" from a page
   docOpen: new Set(),   // entries not in the subset, opened as cards anyway
   // the fact layer starts unfolded (user, 2026-11-15); this holds the ones folded by hand
   factClosed: new Set(),
@@ -530,7 +530,7 @@ function renderLibrary() {
   const scroll = lib.scrollTop;
   lib.replaceChildren(h("div", { class: "rail-head" },
     h("span", { class: "t" }, t("Outline")),
-    h("button", { class: "btn icon sm ghost", title: t("Collapse the outline into a strip above the document (it opens on hover)"), "aria-label": t("Collapse the outline"),
+    h("button", { class: "btn icon sm ghost", title: t("Collapse the outline into a strip above the resume (it opens on hover)"), "aria-label": t("Collapse the outline"),
       onclick: () => setOutline(false) }, icon("chevLeft"))), ...outlineRows());
   lib.scrollTop = scroll;
   const pop = Float.cur && Float.cur.panel.classList.contains("outline-pop") ? Float.cur.panel : null;
@@ -551,7 +551,7 @@ function outlineRows({ pop = false } = {}) {
     onclick: () => { if (pop && !["profile", "entry"].includes(kind)) closeFloat(); select(kind, id); } }, icon(ic), label);
   const job = v && v.id !== ALL;
   if (pop) out.push(h("div", { class: "rail-head" }, h("span", { class: "t" }, t("Outline")),
-    h("button", { class: "btn sm ghost", title: t("Keep the outline as a rail beside the document"), onclick: () => setOutline(true) }, icon("chevRight"), t("Pin"))));
+    h("button", { class: "btn sm ghost", title: t("Keep the outline as a rail beside the resume"), onclick: () => setOutline(true) }, icon("chevRight"), t("Pin"))));
   const info = nav("details", t("Applicant information"), "clipboard");
   if (typeof factsWaiting === "function" && factsWaiting()) info.append(h("span", { class: "nav-count warn" }, String(factsWaiting())));
   out.push(nav("profile", t("Profile"), "user"), info, nav("sections", t("Sections & resume settings"), "grid"));
@@ -699,7 +699,7 @@ function paintEditor({ flash = false, keepScroll = true } = {}) {
   const opened = keepScroll ? openFolds(mid) : null;   // the same page drawn anew: what the user opened stays open
   const wrap = h("div", { class: "editor is-page", id: "active" });   // not "page": that is a preview page
   wrap.append(h("div", { class: "page-back" }, h("button", { class: "btn sm ghost", onclick: () => select((ui.lastDoc || {}).kind || "profile", (ui.lastDoc || {}).id ?? null) },
-    icon("chevLeft"), t("Back to the document")), h("span", { class: "spacer" }), previewToggle()));
+    icon("chevLeft"), t("Back to the resume")), h("span", { class: "spacer" }), previewToggle()));
   if (ui.conflict) wrap.append(conflictBanner(ui.ed));
   if (ui.draft == null && ui.sel.kind !== "sections" && !NOT_IN_FILE.has(ui.sel.kind)) wrap.append(h("p", { class: "muted" }, t("Nothing here.")));
   else wrap.append(...[BUILDERS()[ui.sel.kind]()].flat(Infinity).filter(Boolean));
@@ -949,7 +949,7 @@ function setPreview(on) {
 function previewToggle() {
   const on = previewShown();
   return h("button", { class: "btn ghost sm preview-toggle" + (on ? " on" : ""), "aria-pressed": String(on),
-    title: on ? t("Hide the preview (more room for the document)") : t("Show the preview"), onclick: () => setPreview(!previewShown()) },
+    title: on ? t("Hide the preview (more room for the resume)") : t("Show the preview"), onclick: () => setPreview(!previewShown()) },
   icon("panelRight"), h("span", { class: "lbl" }, t("Preview")));
 }
 
@@ -1040,11 +1040,77 @@ function openMonthPicker(anchor, label, value, pick) {
         h("span", { class: "mp-year" }, String(year)),
         h("button", { type: "button", class: "btn icon sm ghost mp-next", "aria-label": t("Next year"), onclick: () => turn(1) }, icon("chevRight"))),
       grid,
-      cur ? h("div", { class: "mp-foot" }, h("button", { type: "button", class: "btn sm ghost", onclick: () => choose("") }, t("Clear"))) : null);
+      ...(cur ? [h("div", { class: "mp-foot" }, h("button", { type: "button", class: "btn sm ghost", onclick: () => choose("") }, t("Clear")))] : []));
     if (focusSel) { const f = panel.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
   };
   draw();
   openFloat(anchor, panel, { focus: panel.querySelector(".mp-m.on") || panel.querySelector(".mp-m") });
+}
+
+// a day picked from a panel, never typed (出生日期): days of a month; its header opens the months of the year, whose
+// header opens twelve years a page, so a date decades back is three clicks, not one per year
+function openDatePicker(anchor, label, value, pick) {
+  const cur = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const today = new Date();
+  let year = cur ? +cur[1] : today.getFullYear(), month = cur ? +cur[2] - 1 : today.getMonth(), view = "days";
+  const lang = document.documentElement.lang || "en";
+  const monthName = new Intl.DateTimeFormat(lang, { month: "short" });
+  const yearMonth = new Intl.DateTimeFormat(lang, { year: "numeric", month: "long" });
+  const wd = new Intl.DateTimeFormat(lang, { weekday: "narrow" });
+  const monday = !/^en-US/.test(lang);   // a week starts on Monday in China, Europe; on Sunday in the US
+  const first = monday ? 1 : 0;
+  const pad = (n) => String(n).padStart(2, "0");
+  const choose = (v) => { pick(v); closeFloat(); anchor.focus({ preventScroll: true }); };
+  const panel = h("div", { class: "month-pop date-pop", role: "dialog", "aria-label": label });
+  const keys = (cells, cols) => (ev) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[ev.key];
+    const i = cells.indexOf(document.activeElement);
+    if (step === undefined || i < 0) return;
+    ev.preventDefault();
+    cells[Math.max(0, Math.min(cells.length - 1, i + step))].focus();
+  };
+  const head = (text, onTitle, prev, next, prevLabel, nextLabel) => h("div", { class: "mp-head" },
+    h("button", { type: "button", class: "btn icon sm ghost mp-prev", "aria-label": prevLabel, onclick: prev }, icon("chevLeft")),
+    onTitle ? h("button", { type: "button", class: "btn sm ghost mp-year dp-title", onclick: onTitle }, text) : h("span", { class: "mp-year" }, text),
+    h("button", { type: "button", class: "btn icon sm ghost mp-next", "aria-label": nextLabel, onclick: next }, icon("chevRight")));
+  const draw = (focusSel) => {
+    let body, title;
+    if (view === "days") {
+      const start = (new Date(year, month, 1).getDay() - first + 7) % 7;
+      const days = new Date(year, month + 1, 0).getDate();
+      const cells = Array.from({ length: days }, (_, i) => {
+        const v = `${year}-${pad(month + 1)}-${pad(i + 1)}`;
+        return h("button", { type: "button", class: "mp-m dp-d" + (value === v ? " on" : "") + (today.getFullYear() === year && today.getMonth() === month && today.getDate() === i + 1 ? " today" : ""),
+          "data-d": i + 1, onclick: () => choose(v) }, String(i + 1));
+      });
+      const grid = h("div", { class: "dp-grid" },
+        Array.from({ length: 7 }, (_, i) => h("span", { class: "dp-wd" }, wd.format(new Date(2024, 0, 7 + first + i)))),
+        Array.from({ length: start }, () => h("span")), cells);
+      grid.onkeydown = keys(cells, 7);
+      const turn = (d) => { month += d; if (month < 0) { month = 11; year -= 1; } if (month > 11) { month = 0; year += 1; } draw(d < 0 ? ".mp-prev" : ".mp-next"); };
+      title = head(yearMonth.format(new Date(year, month, 1)), () => { view = "months"; draw(".dp-title"); }, () => turn(-1), () => turn(1), t("Previous month"), t("Next month"));
+      body = grid;
+    } else if (view === "months") {
+      const cells = Array.from({ length: 12 }, (_, i) => h("button", { type: "button", class: "mp-m" + (i === month ? " on" : ""), "data-m": i,
+        onclick: () => { month = i; view = "days"; draw(".dp-d"); } }, monthName.format(new Date(2000, i, 1))));
+      body = h("div", { class: "mp-grid" }, cells);
+      body.onkeydown = keys(cells, 4);
+      title = head(String(year), () => { view = "years"; draw(".dp-title"); }, () => { year -= 1; draw(".mp-prev"); }, () => { year += 1; draw(".mp-next"); }, t("Previous year"), t("Next year"));
+    } else {
+      const from = year - (((year % 12) + 12) % 12);
+      const cells = Array.from({ length: 12 }, (_, i) => h("button", { type: "button", class: "mp-m" + (from + i === year ? " on" : ""),
+        onclick: () => { year = from + i; view = "months"; draw(".mp-m.on"); } }, String(from + i)));
+      body = h("div", { class: "mp-grid" }, cells);
+      body.onkeydown = keys(cells, 4);
+      title = head(`${from} – ${from + 11}`, null, () => { year -= 12; draw(".mp-prev"); }, () => { year += 12; draw(".mp-next"); }, t("Previous years"), t("Next years"));
+    }
+    panel.replaceChildren(title, body,
+      ...(value ? [h("div", { class: "mp-foot" }, h("button", { type: "button", class: "btn sm ghost", onclick: () => choose("") }, t("Clear")))] : []));
+    const f = focusSel && panel.querySelector(focusSel);
+    if (f) f.focus({ preventScroll: true });
+  };
+  draw();
+  openFloat(anchor, panel, { focus: panel.querySelector(".dp-d.on") || panel.querySelector(".dp-d.today") || panel.querySelector(".dp-d") });
 }
 
 function tfield(label, obj, key, { i18n = false, multiline = false, placeholder = "", rows = 2, hint = "", link = false } = {}) {

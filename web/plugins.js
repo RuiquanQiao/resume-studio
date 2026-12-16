@@ -682,7 +682,7 @@ function openMarket(after) {
     list.removeAttribute("aria-busy");
     const entries = got.plugins || [];
     list.replaceChildren(
-      got.offline ? h("p", { class: "fs-status warn" }, icon("alert"), t("The market can't be reached right now; these come with Resume Studio.")) : null,
+      got.offline ? h("p", { class: "fs-status warn" }, icon("alert"), t("The market can't be reached right now; these come with Resume Studio.")) : "",
       ...entries.map((e) => {
         const busy = h("span");
         const act = e.installed && !e.update && e.on ? h("span", { class: "state-chip pc-green" }, t("Installed"))

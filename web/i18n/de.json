@@ -154,7 +154,6 @@
  "Auto edit": "Auto-Bearbeiten",
  "Autofill needs Google Chrome or Microsoft Edge on this computer. Install one, then come back here.": "Autofill braucht Google Chrome oder Microsoft Edge auf diesem Computer. Installieren Sie einen davon und kommen Sie dann zurück.",
  "Back to now": "Zurück zum aktuellen Stand",
- "Back to the document": "Zurück zum Dokument",
  "Back to the template's colour": "Zurück zur Farbe der Vorlage",
  "Balance of speed and quality": "Ausgewogen zwischen Tempo und Qualität",
  "Basics": "Grunddaten",
@@ -253,7 +252,6 @@
  "Close": "Schließen",
  "Close the browser": "Browser schließen",
  "Collapse the outline": "Gliederung einklappen",
- "Collapse the outline into a strip above the document (it opens on hover)": "Die Gliederung zu einer Leiste über dem Dokument einklappen (sie öffnet sich beim Darüberfahren)",
  "Commands and skills": "Befehle und Skills",
  "Common ones": "Häufige",
  "Compact context": "Kontext komprimieren",
@@ -494,7 +492,6 @@
  "Hide in “{job}”": "In „{job}“ ausblenden",
  "Hide the answers to practise": "Antworten verbergen, um zu üben",
  "Hide the fields": "Felder ausblenden",
- "Hide the preview (more room for the document)": "Vorschau ausblenden (mehr Platz für das Dokument)",
  "High": "Hoch",
  "Hired": "Eingestellt",
  "Hires in": "Stellt ein in",
@@ -567,7 +564,6 @@
  "Keep mine": "Meine Fassung behalten",
  "Keep my version": "Meine behalten",
  "Keep refining…": "Weiter verfeinern…",
- "Keep the outline as a rail beside the document": "Die Gliederung als Leiste neben dem Dokument behalten",
  "Keep track": "Überblick behalten",
  "Keep “{name}” as written": "„{name}“ so übernehmen",
  "Kind of place": "Arbeitsform",
@@ -3098,5 +3094,15 @@
  "{site}: {n} field to fill before pushing": [
   "{site}: vor dem Hochladen noch {n} Feld auszufüllen",
   "{site}: vor dem Hochladen noch {n} Felder auszufüllen"
- ]
+ ],
+ "Back to the resume": "Zurück zum Lebenslauf",
+ "Collapse the outline into a strip above the resume (it opens on hover)": "Gliederung als Leiste über dem Lebenslauf einklappen (öffnet sich beim Darüberfahren)",
+ "Hide the preview (more room for the resume)": "Vorschau ausblenden (mehr Platz für den Lebenslauf)",
+ "Keep the outline as a rail beside the resume": "Gliederung als Leiste neben dem Lebenslauf behalten",
+ "Answer type": "Antworttyp",
+ "Next years": "Nächste Jahre",
+ "Previous years": "Vorherige Jahre",
+ "Pick a date": "Datum wählen",
+ "Text": "Text",
+ "Single choice": "Einfachauswahl"
 }

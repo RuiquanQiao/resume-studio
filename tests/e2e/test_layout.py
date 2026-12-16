@@ -103,6 +103,14 @@ def settle(pg):
 def look(pg, where):
     settle(pg)
     found = pg.evaluate(CHECK, {"skip": list(SKIP)})
+    # a falsy part handed to replaceChildren/append shows as the word itself (the date panel's "null", 2026-12-17)
+    found += pg.evaluate("""() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = w.nextNode());) {
+          const e = n.parentElement;
+          if (/^(null|false|undefined|NaN)$/.test(n.textContent.trim()) && e && e.getClientRects().length && !e.closest("pre, code, textarea, .cm-editor"))
+            out.push({ kind: "stray word", el: e.className || e.tagName, detail: n.textContent.trim() });
+        }
+        return out; }""")
     lines = [f"{where}: {f['kind']}: {f['el']} — {f['detail']}" for f in found]
     if found:
         SHOTS.mkdir(parents=True, exist_ok=True)
@@ -699,7 +707,20 @@ def iv_open(pick=None, sel=None, hidden=False, tab="bank", rec=None, going=False
     return run
 
 
+def site_wants_answers(c):
+    """A careers site whose personal part asks fields with no answer yet, one with a long wording."""
+    form = {"籍贯": "", "是否服从岗位调配": "", "最早可到岗日期": "", "姓名": "Alex",
+            "请说明您在校期间参与过的与所申请岗位相关的科研项目、竞赛经历或社会实践（不少于两百字）": ""}
+    c.server.req("POST", "/api/autofill/linkedin/current", {"url": "https://www.linkedin.com/in/alex/", "basics": {"headline": "", "about": ""},
+                                                            "items": [], "skills": [], "form": form})
+
+
 STATES = [
+    # ---- Resume: applicant information (the fields careers sites ask beyond the resume)
+    State("resume, applicant information with a site waiting for answers", then(js("() => openPersonalInfo()"), wait(".fx-need")),
+          ["#editor .banner.fx-needs.fx-needs-slot", "#library .nav-count.warn", "#editor .fx-needed", "#editor .fx-date"], prepare=site_wants_answers),
+    State("resume, applicant information, a date being picked",
+          then(js("() => openPersonalInfo()"), wait("#fact-birth_date"), click("#fact-birth_date")), [".date-pop .dp-d"]),
     # ---- Resume: the document, its rail and the panes around it
     State("resume, ALL", nothing, ["#library .lib-hint", "#editor .doc-card", "#editor .doc-empty"]),   # the sample has no Experience
     State("resume, a subset", lambda pg, c: choose(pg, "#subset-select", "RES-TECH-EN"), ["#library .lib-hint.job"]),

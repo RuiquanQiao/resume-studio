@@ -433,7 +433,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             raise HttpError(400, t("A field needs a name"))
         if facts.find(name) is not None or facts.derived(name) or facts.is_relatives(name):
             raise HttpError(409, t("“{name}” is already a field", name=name))
-        f = facts_call(lambda: facts.absorb(name, kind=str(b.get("kind") or "text"), options=b.get("options") or None,
+        f = facts_call(lambda: facts.absorb(name, kind=str(b.get("kind") or ""), options=b.get("options") or None,
                                             sensitive=bool(b.get("sensitive")), group=str(b.get("group") or "")))
         facts_changed()
         return {**facts_view(), "id": (f or {}).get("id")}

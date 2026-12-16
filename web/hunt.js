@@ -2457,14 +2457,15 @@ function hfield(label, value, save, { placeholder = "", hint = "", multiline = f
   return h("div", { class: "field" }, h("label", null, label, hint && h("span", { class: "hint" }, hint)), link ? linkOpen(input) : input);
 }
 
-function backTo(tab) {
+// a page's back row: it stays at the top while the page scrolls (user, 2026-12-17), with what else sits beside it
+function backTo(tab, ...beside) {
   const label = { apps: t("All applications"), companies: t("All companies"), platforms: t("All sites") }[tab];
-  return h("button", { class: "btn sm ghost hunt-back", onclick: () => setHuntTab(tab) }, icon("chevLeft"), label);
+  return h("div", { class: "hunt-backbar" }, h("button", { class: "btn sm ghost hunt-back", onclick: () => setHuntTab(tab) }, icon("chevLeft"), label), ...beside);
 }
 // from a company's 网申 profile back to the company it belongs to
 function backToCompany(cid) {
   const c = huntCompany(cid);
-  return h("button", { class: "btn sm ghost hunt-back", onclick: () => openHunt("company", cid) }, icon("chevLeft"), c ? c.name : t("All companies"));
+  return h("div", { class: "hunt-backbar" }, h("button", { class: "btn sm ghost hunt-back", onclick: () => openHunt("company", cid) }, icon("chevLeft"), c ? c.name : t("All companies")));
 }
 
 async function openOnSite(url) {
@@ -2911,7 +2912,7 @@ function appPage(v) {
   const when = h("input", { type: "date", id: "app-note-on", value: draft.on, "aria-label": t("When"),
     oninput: (e) => { draft.on = e.target.value; }, onchange: (e) => { draft.on = e.target.value; } });
   return [
-    h("div", { class: "row" }, backTo("apps"), h("button", { class: "btn sm ghost", onclick: () => openHunt("company", c.id) }, icon("globe"), c.name)),
+    backTo("apps", h("button", { class: "btn sm ghost", onclick: () => openHunt("company", c.id) }, icon("globe"), c.name)),
     h("div", { class: "ed-head" }, h("h1", null, h("span", { class: "co" }, c.name, " / "), h("span", { class: "r" }, a.role)),
       h("span", { class: "ed-acts" }, status.el,
       ivAppButton(a),
@@ -3275,10 +3276,26 @@ function factControl(f, value, onSave) {
       options: [{ value: "", label: t("Not answered") }, ...f.options.map((o) => ({ value: o, label: o }))],
       onChange: (v) => save(v, false) }).el;
   }
-  return h("input", { id, type: "text", value: value || "", spellcheck: "false", autocomplete: "off",
-    placeholder: f.kind === "date" ? "YYYY-MM-DD" : t("Not answered"),
+  if (f.kind === "date") {
+    // picked from a calendar, never typed (the same panel look as the resume's months)
+    const btn = h("button", { type: "button", id, class: "select month-pick fx-date", "aria-haspopup": "dialog", "aria-label": factName(f) });
+    const paint = () => {
+      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+      const text = d ? new Intl.DateTimeFormat(document.documentElement.lang || "en", { dateStyle: "long" }).format(new Date(+d[1], +d[2] - 1, +d[3]))
+        : value || t("Pick a date");
+      btn.replaceChildren(icon("calendar"), h("span", { class: "sel-label" + (value ? "" : " ph") }, text), icon("chev"));
+    };
+    paint();
+    btn.onclick = () => (Float.cur && Float.cur.anchor === btn ? closeFloat()
+      : openDatePicker(btn, factName(f), value || "", (v) => { if (v !== (value || "")) { value = v; paint(); save(v, true); } }));
+    return btn;
+  }
+  return h("input", { id, type: "text", value: value || "", spellcheck: "false", autocomplete: "off", placeholder: t("Not answered"),
     onchange: (e) => { const v = e.target.value.trim(); if (v !== (value || "")) { value = v; save(v, true); } } });
 }
+
+// a field taken in can be told what kind of answer it takes; a preset's kind is fixed
+const factKinds = () => [{ id: "text", label: t("Text"), icon: "text" }, { id: "choice", label: t("Single choice"), icon: "list" }, { id: "date", label: t("Date"), icon: "calendar" }];
 
 function factMenu(f, btn) {
   const groups = FX.data.groups.filter((g) => g.id !== f.group);
@@ -3289,6 +3306,10 @@ function factMenu(f, btn) {
     { label: f.per_company ? t("Answer once for every company") : t("Answer on each company's page"), icon: f.per_company ? "check" : "briefcase",
       tip: t("For questions whose answer differs by company, such as the city or role you want there"),
       onClick: () => setFact(f.id, { per_company: !f.per_company }) },
+    !f.preset && "sep",
+    !f.preset && { header: t("Answer type") },
+    ...(f.preset ? [] : factKinds().map((k) => ({ label: k.label, icon: f.kind === k.id ? "check" : k.icon, disabled: f.kind === k.id,
+      onClick: () => setFact(f.id, { kind: k.id }) }))),
     !f.preset && "sep",
     !f.preset && { label: t("Remove this field"), icon: "trash", danger: true, onClick: () => factsCall("DELETE", "/api/facts/" + encodeURIComponent(f.id)) },
   ], { align: "end" });

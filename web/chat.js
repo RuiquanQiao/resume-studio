@@ -914,7 +914,7 @@ function paintWorking(el) {
       : kind === "control" ? h("span", { class: "wk-status-acts" },
         h("button", { class: "btn sm primary", title: t("The AI continues from the page as you leave it."), onclick: () => control("give") }, t("Hand back to AI")),
         h("button", { class: "btn sm", onclick: () => api("POST", "/api/browser/start", {}).catch((e) => toast(e.message)) }, icon("external"), t("Show the browser")))
-      : null);
+      : "");
   }
 }
 
@@ -1401,9 +1401,9 @@ function renderTasks() {
     h("button", { type: "button", class: "ct-head", "aria-expanded": String(open), onclick: () => { store("tasks-open", open ? "0" : "1"); renderTasks(); } },
       icon("plan"), h("span", { class: "ct-t" }, cur ? cur.active || cur.subject : t("Tasks")), h("span", { class: "ct-n" }, `${done}/${tasks.length}`),
       h("span", { class: "ct-bar" }, h("i", { style: `width:${Math.round((done / tasks.length) * 100)}%` })), icon(open ? "down" : "up")),
-    open && h("ul", { class: "ct-list" }, tasks.map((t) => h("li", { class: "ct-" + t.status },
+    ...(open ? [h("ul", { class: "ct-list" }, tasks.map((t) => h("li", { class: "ct-" + t.status },
       h("span", { class: "ct-ic" }, t.status === "completed" ? icon("check") : t.status === "in_progress" ? h("span", { class: "st running" }) : null),
-      h("span", null, t.subject)))));
+      h("span", null, t.subject))))] : []));
 }
 
 function renderQueue() {

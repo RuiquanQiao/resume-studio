@@ -90,6 +90,20 @@ _GUESS = [("emergency", r"紧急"), ("education", r"排名|绩点|gpa|挂科|英
           ("basic", r"身高|体重|血型|宗教|性别|年龄|出生|民族|婚|健康|政治")]
 
 
+_DATE = re.compile(r"日期|生日|出生年月|年月日|到岗时间|入职时间|可到岗|开始时间|结束时间|date|birthday", re.I)
+_YES_NO = re.compile(r"是否|有无|^(are|do|did|have|has|is|will|can|would)\s+you\b", re.I)
+
+
+def guess_kind(label: str) -> tuple[str, list[str]]:
+    """What kind of answer a field a site asked takes, by its wording: a date (日期, 生日), a yes/no choice (是否…),
+    else text. The user can change it on the field."""
+    if _DATE.search(label):
+        return "date", []
+    if _YES_NO.search(label):
+        return "choice", (["是", "否"] if re.search(r"[\u4e00-\u9fff]", label) else ["Yes", "No"])
+    return "text", []
+
+
 def guess_group(label: str) -> str:
     """The group a field a site asked belongs in, by its wording; "other" when nothing says."""
     n = norm(label)
@@ -211,8 +225,8 @@ class Facts:
                     fid = "c" + str(int(fid[1:]) + 1)
                 f = {"id": fid, "preset": False, "group": group if group in GROUPS else guess_group(label),
                      "per_company": bool(_PER_COMPANY.search(label)),
-                     "name": label, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else "text"),
-                     "options": [str(o) for o in options or []], "sensitive": bool(sensitive), "value": "", "seen_on": [], "at": None}
+                     "name": label, "aliases": [], "kind": kind if kind in KINDS else ("choice" if options else guess_kind(label)[0]),
+                     "options": [str(o) for o in options or []] or (guess_kind(label)[1] if kind not in KINDS else []), "sensitive": bool(sensitive), "value": "", "seen_on": [], "at": None}
             elif options and not f["preset"]:
                 f["options"] = list(dict.fromkeys([*f["options"], *[str(o) for o in options]]))
                 if f["kind"] == "text":

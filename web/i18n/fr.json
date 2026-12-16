@@ -154,7 +154,6 @@
  "Auto edit": "Modif. auto",
  "Autofill needs Google Chrome or Microsoft Edge on this computer. Install one, then come back here.": "Le remplissage auto a besoin de Google Chrome ou Microsoft Edge sur cet ordinateur. Installez l’un des deux, puis revenez ici.",
  "Back to now": "Revenir à maintenant",
- "Back to the document": "Retour au document",
  "Back to the template's colour": "Revenir à la couleur du modèle",
  "Balance of speed and quality": "Équilibre entre vitesse et qualité",
  "Basics": "Informations de base",
@@ -253,7 +252,6 @@
  "Close": "Fermer",
  "Close the browser": "Fermer le navigateur",
  "Collapse the outline": "Replier le plan",
- "Collapse the outline into a strip above the document (it opens on hover)": "Replier le plan en une barre au-dessus du document (il s'ouvre au survol)",
  "Commands and skills": "Commandes et compétences",
  "Common ones": "Les plus courants",
  "Compact context": "Compacter le contexte",
@@ -494,7 +492,6 @@
  "Hide in “{job}”": "Masquer dans « {job} »",
  "Hide the answers to practise": "Masquer les réponses pour s'entraîner",
  "Hide the fields": "Masquer les champs",
- "Hide the preview (more room for the document)": "Masquer l'aperçu (plus de place pour le document)",
  "High": "Élevée",
  "Hired": "Embauché",
  "Hires in": "Recrute à",
@@ -567,7 +564,6 @@
  "Keep mine": "Garder ma version",
  "Keep my version": "Garder la mienne",
  "Keep refining…": "Continuer à affiner…",
- "Keep the outline as a rail beside the document": "Garder le plan en colonne à côté du document",
  "Keep track": "Suivi",
  "Keep “{name}” as written": "Garder « {name} » tel quel",
  "Kind of place": "Mode de travail",
@@ -3098,5 +3094,15 @@
  "{site}: {n} field to fill before pushing": [
   "{site} : {n} champ à remplir avant l'envoi",
   "{site} : {n} champs à remplir avant l'envoi"
- ]
+ ],
+ "Back to the resume": "Retour au CV",
+ "Collapse the outline into a strip above the resume (it opens on hover)": "Replier le plan en bandeau au-dessus du CV (il s'ouvre au survol)",
+ "Hide the preview (more room for the resume)": "Masquer l'aperçu (plus de place pour le CV)",
+ "Keep the outline as a rail beside the resume": "Garder le plan en colonne à côté du CV",
+ "Answer type": "Type de réponse",
+ "Next years": "Années suivantes",
+ "Previous years": "Années précédentes",
+ "Pick a date": "Choisir une date",
+ "Text": "Texte",
+ "Single choice": "Choix unique"
 }

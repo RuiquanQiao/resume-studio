@@ -154,7 +154,6 @@
  "Auto edit": "Edición automática",
  "Autofill needs Google Chrome or Microsoft Edge on this computer. Install one, then come back here.": "El autorrelleno necesita Google Chrome o Microsoft Edge en este equipo. Instala uno y vuelve aquí.",
  "Back to now": "Volver a ahora",
- "Back to the document": "Volver al documento",
  "Back to the template's colour": "Volver al color de la plantilla",
  "Balance of speed and quality": "Equilibrio entre velocidad y calidad",
  "Basics": "Datos básicos",
@@ -253,7 +252,6 @@
  "Close": "Cerrar",
  "Close the browser": "Cerrar el navegador",
  "Collapse the outline": "Contraer el esquema",
- "Collapse the outline into a strip above the document (it opens on hover)": "Contraer el esquema en una barra sobre el documento (se abre al pasar el ratón)",
  "Commands and skills": "Comandos y habilidades",
  "Common ones": "Los habituales",
  "Compact context": "Compactar contexto",
@@ -494,7 +492,6 @@
  "Hide in “{job}”": "Ocultar en «{job}»",
  "Hide the answers to practise": "Ocultar las respuestas para practicar",
  "Hide the fields": "Ocultar los campos",
- "Hide the preview (more room for the document)": "Ocultar la vista previa (más espacio para el documento)",
  "High": "Alta",
  "Hired": "Contratado",
  "Hires in": "Contrata en",
@@ -567,7 +564,6 @@
  "Keep mine": "Conservar lo mío",
  "Keep my version": "Conservar la mía",
  "Keep refining…": "Seguir refinando…",
- "Keep the outline as a rail beside the document": "Mantener el esquema como barra junto al documento",
  "Keep track": "Seguimiento",
  "Keep “{name}” as written": "Dejar «{name}» tal cual",
  "Kind of place": "Modalidad",
@@ -3098,5 +3094,15 @@
  "{site}: {n} field to fill before pushing": [
   "{site}: falta {n} campo por rellenar antes de enviar",
   "{site}: faltan {n} campos por rellenar antes de enviar"
- ]
+ ],
+ "Back to the resume": "Volver al currículum",
+ "Collapse the outline into a strip above the resume (it opens on hover)": "Contraer el esquema en una franja sobre el currículum (se abre al pasar el cursor)",
+ "Hide the preview (more room for the resume)": "Ocultar la vista previa (más espacio para el currículum)",
+ "Keep the outline as a rail beside the resume": "Mantener el esquema como columna junto al currículum",
+ "Answer type": "Tipo de respuesta",
+ "Next years": "Años siguientes",
+ "Previous years": "Años anteriores",
+ "Pick a date": "Elegir una fecha",
+ "Text": "Texto",
+ "Single choice": "Opción única"
 }

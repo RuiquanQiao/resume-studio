@@ -4892,6 +4892,7 @@ def test_personal_information_is_answered_once_for_every_site(page_all, server):
     wait_until(lambda: facts()["relatives"]["checked"], msg="the list marked complete")
     for w in (760, 1440, 2000):
         pg.set_viewport_size({"width": w, "height": 2400})
+        pg.wait_for_timeout(300)   # the panes settle into the new width
         over = pg.evaluate("""() => [...document.querySelectorAll('#editor .fx-card *')].filter((e) => {
             const r = e.getBoundingClientRect(), c = e.closest('.card');
             return r.width && (r.right > c.getBoundingClientRect().right + 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible');
@@ -4958,3 +4959,56 @@ def test_a_sites_unanswered_fields_are_one_reminder_that_leads_to_them(page_all,
     pg.press("#fact-native_place", "Tab")
     pg.wait_for_selector(".fx-need[data-site=linkedin]:has-text('1 项')")
     pg.screenshot(path=str(ART / "facts-needed.png"))
+
+
+def test_a_date_is_picked_from_a_calendar_and_a_fields_kind_can_change(page_all, server):
+    """出生日期 was a text box (user, 2026-12-17): a date is picked like the resume's months, years a page at a
+    time; a field taken in can be made a date or a choice; and the page's back bar stays at the top while it scrolls."""
+    pg = page_all
+    pg.evaluate("() => openPersonalInfo()")
+    pg.wait_for_selector("#fact-birth_date.fx-date")
+    pg.click("#fact-birth_date")
+    pg.wait_for_selector(".date-pop .dp-d")
+    pg.screenshot(path=str(ART / "facts-date-days.png"))
+    pg.click(".date-pop .dp-title")        # months of the year
+    pg.click(".date-pop .dp-title")        # twelve years a page
+    pg.screenshot(path=str(ART / "facts-date-years.png"))
+    assert "null" not in pg.inner_text(".date-pop")
+    while not pg.locator(".date-pop .mp-m:text-is('2003')").count():
+        pg.click(".date-pop .mp-prev")
+    pg.click(".date-pop .mp-m:text-is('2003')")
+    pg.click(".date-pop .mp-m[data-m='4']")
+    pg.click(".date-pop .dp-d[data-d='17']")
+    wait_until(lambda: server.req("GET", "/api/facts")[1]["fields"][[x["id"] for x in server.req("GET", "/api/facts")[1]["fields"]].index("birth_date")]["value"] == "2003-05-17",
+               msg="saved as a date")
+    assert "2003" in pg.inner_text("#fact-birth_date")
+    # a field of the user's own, made a date from its menu
+    pg.click(".fx-add[data-group=intent]")
+    pg.fill("#fx-new", "最早到岗日")
+    pg.press("#fx-new", "Enter")
+    row = "[data-fact]:has(.fx-name:text-is('最早到岗日'))"
+    pg.wait_for_selector(row + " input")
+    pg.hover(row)
+    pg.click(row + " .fx-more")
+    pg.click(".menu-item:has-text('日期')")
+    pg.wait_for_selector(row + " .fx-date")
+    # the back bar stays in view after scrolling to the bottom
+    pg.evaluate("() => { const d = document.querySelector('.doc'); d.scrollTop = d.scrollHeight; }")
+    pg.wait_for_timeout(200)
+    top = pg.evaluate("() => { const b = document.querySelector('.page-back').getBoundingClientRect(), d = document.querySelector('.doc').getBoundingClientRect(); return b.top - d.top; }")
+    assert abs(top) < 2, top
+    assert pg.inner_text(".page-back button").strip() == "返回简历"
+    pg.screenshot(path=str(ART / "facts-date.png"))
+    # a company's page: its back row stays at the top too, the cards' stuck heads under it, not over it
+    co = server.inst.hunt.add_company({"name": "某某集团"})
+    pg.keyboard.press("Control+3")
+    pg.evaluate("(id) => openHunt('company', id)", co["id"])
+    pg.wait_for_selector(".hunt-backbar .hunt-back")
+    pg.set_viewport_size({"width": 1440, "height": 500})
+    pg.evaluate("() => { const d = document.querySelector('.hunt-scroll'); d.scrollTop = d.scrollHeight; }")
+    pg.wait_for_timeout(200)
+    bar = pg.evaluate("""() => { const b = document.querySelector('.hunt-backbar').getBoundingClientRect(), d = document.querySelector('.hunt-scroll').getBoundingClientRect();
+        const heads = [...document.querySelectorAll('.hunt-scroll .card-foldable:not(.folded) > .card-h')].map((e) => e.getBoundingClientRect().top - d.top);
+        return { top: b.top - d.top, bottom: b.bottom - d.top, heads, scrolled: document.querySelector('.hunt-scroll').scrollTop }; }""")
+    pg.screenshot(path=str(ART / "company-backbar.png"))
+    assert abs(bar["top"]) < 2 and not any(-30 < h < bar["bottom"] - 1 for h in bar["heads"]) and bar["bottom"] in [round(h) for h in bar["heads"]], bar
