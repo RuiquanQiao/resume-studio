@@ -5011,6 +5011,51 @@ def test_applicant_details_rows_are_level(page_all, server):
     assert abs(tops[0] - tops[1]) < 1 and abs(tops[2] - tops[3]) < 1, tops
 
 
+def test_supporting_documents_page(page_all, server, tmp_path):
+    """证明材料, the page after 申请人信息 in the resume outline: empty, it says so with the way to add; documents
+    added (here through the API, as the window's picker would) come in at once, one card per kind; a long name wraps
+    inside its card. Edit details waits for Done; Escape on an open list closes the list alone, never the dialog."""
+    pg = page_all
+    rows = [r.strip() for r in pg.locator("#library .nav-row").all_inner_texts()]
+    assert rows.index("证明材料") == rows.index("申请人信息") + 1, rows
+    pg.click(".nav-row:text('证明材料')")
+    pg.wait_for_selector(".mt-empty")
+    assert pg.locator("#mt-add").count() == 1
+    photo = tmp_path / "photo.png"
+    photo.write_bytes(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                                    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"))
+    long = tmp_path / ("第十五届蓝桥杯全国软件和信息技术专业人才大赛江苏赛区Python程序设计大学B组三等奖证书" * 2 + ".pdf")
+    long.write_bytes(b"%PDF-1.4 award")
+    assert server.req("POST", "/api/materials", {"paths": [str(photo)], "kind": "photo"})[0] == 200
+    assert server.req("POST", "/api/materials", {"paths": [str(long)], "kind": "award"})[0] == 200
+    pg.wait_for_selector(".mt-card .mt-row >> nth=1")
+    assert pg.locator(".mt-card").count() == 2 and pg.locator(".mt-empty").count() == 0
+    pg.set_viewport_size({"width": 900, "height": 900})
+    spill = pg.evaluate("""() => [...document.querySelectorAll('.mt-row, .mt-row *')].filter((el) => {
+        const r = el.getBoundingClientRect(), c = el.closest('.card').getBoundingClientRect();
+        return r.width && (r.right > c.right + 1 || r.left < c.left - 1); }).map((el) => el.className)""")
+    assert not spill, spill
+    award = next(m for m in server.req("GET", "/api/materials")[1]["items"] if m["kind"] == "award")
+    pg.click(f"[data-material={award['id']}] .mt-more")
+    pg.click(".float [role=menuitem]:has-text('编辑信息')")
+    pg.wait_for_selector(".mt-dialog")
+    pg.fill("#mt-edit-name", "蓝桥杯省三")
+    pg.click("#mt-edit-entry")
+    pg.wait_for_selector(".float [role=option]")
+    pg.keyboard.press("Escape")
+    pg.wait_for_selector(".float", state="detached")
+    assert pg.locator(".mt-dialog").count() == 1, "Escape on the list closed the dialog"
+    assert server.req("GET", "/api/materials")[1]["items"][1]["name"] != "蓝桥杯省三", "saved before Done"
+    pg.click("#mt-edit-entry")
+    pg.locator(".float [role=option]").nth(1).click()
+    pg.click(".mt-dialog .btn.primary")
+    pg.wait_for_selector(".mt-dialog", state="detached")
+    after = next(m for m in server.req("GET", "/api/materials")[1]["items"] if m["id"] == award["id"])
+    assert after["name"] == "蓝桥杯省三" and after["entry"], after
+    pg.wait_for_selector(f"[data-material={award['id']}] .mt-entry")
+    pg.set_viewport_size({"width": 1440, "height": 900})
+
+
 def test_a_sites_fields_are_matched_to_applicant_information_on_its_page(page_all, server):
     """A site's personal-information fields are listed on its page under 网申 (the copy): which applicant item answers
     each and what goes in. 申请人信息 lists the user's own facts only, never a site's columns (成绩, 分数: user,

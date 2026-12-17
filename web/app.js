@@ -554,7 +554,8 @@ function outlineRows({ pop = false } = {}) {
   if (pop) out.push(h("div", { class: "rail-head" }, h("span", { class: "t" }, t("Outline")),
     h("button", { class: "btn sm ghost", title: t("Keep the outline as a rail beside the resume"), onclick: () => setOutline(true) }, icon("chevRight"), t("Pin"))));
   const info = nav("details", t("Applicant information"), "clipboard");
-  out.push(nav("profile", t("Profile"), "user"), info, nav("sections", t("Sections & resume settings"), "grid"));
+  out.push(nav("profile", t("Profile"), "user"), info, nav("materials", t("Supporting documents"), "clip"),
+    nav("sections", t("Sections & resume settings"), "grid"));
   if (job) {
     const st = versionStatus(v.id) || {};
     const row = nav("versions", t("Versions"), "history", v.id);
@@ -679,8 +680,8 @@ async function select(kind, id = null) {
 }
 
 // "posting" is not part of resume.yaml: an evaluated job posting (jobs.js), opened from Job search or Applying
-const BUILDERS = () => ({ entry: entryForm, profile: profileForm, sections: sectionsForm, subset: subsetForm, posting: postingView, versions: versionsView, details: detailsForm });
-const NOT_IN_FILE = new Set(["posting", "versions", "details"]);   // details: autofill/facts.py keeps it, beside the data file   // editor pages that aren't one item of resume.yaml
+const BUILDERS = () => ({ entry: entryForm, profile: profileForm, sections: sectionsForm, subset: subsetForm, posting: postingView, versions: versionsView, details: detailsForm, materials: materialsPage });
+const NOT_IN_FILE = new Set(["posting", "versions", "details", "materials"]);   // details: autofill/facts.py keeps it, beside the data file   // editor pages that aren't one item of resume.yaml
 
 // the open item again as the file has it (its unsaved edits dropped), painted
 function buildEditor(opts = {}) {
@@ -699,7 +700,7 @@ function paintEditor({ flash = false, keepScroll = true } = {}) {
   const opened = keepScroll ? openFolds(mid) : null;   // the same page drawn anew: what the user opened stays open
   const wrap = h("div", { class: "editor is-page", id: "active" });   // not "page": that is a preview page
   // 简历 › this page, like the Applying pages' breadcrumbs
-  const here = { details: "Applicant information", sections: "Sections & resume settings", profile: "Profile", versions: "Versions", subset: "Subset settings" }[ui.sel.kind];
+  const here = { details: "Applicant information", materials: "Supporting documents", sections: "Sections & resume settings", profile: "Profile", versions: "Versions", subset: "Subset settings" }[ui.sel.kind];
   wrap.append(crumbBar("page-back", [{ label: t("Resume"), go: () => select((ui.lastDoc || {}).kind || "profile", (ui.lastDoc || {}).id ?? null) }, here && t(here)],
     previewToggle()));
   if (ui.conflict) wrap.append(conflictBanner(ui.ed));

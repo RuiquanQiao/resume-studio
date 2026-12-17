@@ -175,6 +175,8 @@ COMPANY_GUIDE = """\
   label), each site field is matched once to the fact that answers it (`map`), and a push fills it from there.
 - An attached resume file (附件简历 / 上传简历) is read as `attachment` (its file name); a push attaches the resume's
   PDF when the plan has an `attachment` change.
+- Any other upload field (照片 / 证件照, 成绩单, 获奖证书, 英语成绩证明, 学生证…): `materials` lists the user's own
+  supporting documents with their paths; upload the one the field asks for. None fits: say which is missing.
 - Never press anything that submits, sends or withdraws an application (投递, 提交申请, 确认投递, 申请职位,
   撤回) or changes the order of preferences (志愿): the user does that on the site."""
 

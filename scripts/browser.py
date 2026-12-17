@@ -9,6 +9,7 @@
     python scripts/browser.py type 16 --fact "政治面貌"   # the user's saved answer (个人信息), typed by Resume Studio
     python scripts/browser.py upload 17 "E:/.../exports/attachments/co-x/张三_简历.pdf"   # a file field
     python scripts/browser.py facts                      # the user's applicant details (申请人信息) and this site's fields
+    python scripts/browser.py materials                  # the user's documents (证件照, 成绩单, 证书) and their paths to upload
     python scripts/browser.py fact "大学英语四级成绩" --value "560"     # save the user's answer to a field of theirs
     python scripts/browser.py fact "大学英语专业四级成绩" --new --group education   # a fact about the user in general
     python scripts/browser.py map "婚恋情况" --to marital               # which fact answers one of the site's fields
@@ -169,6 +170,7 @@ def main() -> int:
     p = sub.add_parser("sign-in-recipe", help="record the clicks that sign in with the password the browser saved; run at once")
     p.add_argument("--stdin", action="store_true"); p.add_argument("--file")
     sub.add_parser("facts", help="the user's applicant details (申请人信息), and which of them answers each of this site's fields")
+    sub.add_parser("materials", help="the user's supporting documents (证明材料: ID photo, transcripts, certificates) and their paths to upload")
     p = sub.add_parser("fact", help="save the user's answer to a field of theirs, or add a field (--new) for a fact about them in general")
     p.add_argument("label", help="the field's id or name (with --new: a name that says what it holds, never a site's column)")
     p.add_argument("--value"); p.add_argument("--new", action="store_true")
@@ -214,6 +216,9 @@ def main() -> int:
         return 0
     if c == "facts":
         show(call(url, "POST", "/api/browser/facts", {}))
+        return 0
+    if c == "materials":
+        show(call(url, "POST", "/api/browser/materials", {}))
         return 0
     if c == "fact":
         show(call(url, "POST", "/api/browser/fact", {"label": args.label, "value": args.value, "new": args.new, "group": args.group,

@@ -4,6 +4,7 @@ what was read belong to the data file."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -25,6 +26,7 @@ from resume.service import Studio
 from . import autologin, profile, prompts, recipe, route, signin
 from . import sites as sites_mod
 from . import facts as facts_mod
+from . import materials as materials_mod
 from .service import Autofill
 from .sites import Site
 
@@ -411,6 +413,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     # ---- the applicant details (个人信息): one answer per field, for every site --------------------------------
     facts = fill.facts
+    materials = materials_mod.Materials(studio.store.state_dir)
     facts.on_change = lambda: app.bus.publish("facts", {})
 
     def facts_view() -> dict:
@@ -495,6 +498,80 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         facts.set_relatives(checked=b.get("checked"), entries=b.get("entries"))
         facts_changed()
         return facts_view()
+
+    # ---- the user's supporting documents (证明材料, autofill/materials.py) --------------------------------
+    def materials_view() -> dict:
+        doc = studio.store.peek()
+        entries = [{"id": str(e.get("id")), "section": str(e.get("section") or ""),
+                    "title": model.tr(e.get("title"), "zh") or model.tr(e.get("title"), "en") or str(e.get("id"))}
+                   for e in doc.get("entries") or [] if e.get("id")]
+        return {"kinds": [{"id": k, "name": v["name"], "sensitive": bool(v.get("sensitive"))} for k, v in materials_mod.KINDS.items()],
+                "items": materials.items(), "folder": str(materials.root), "entries": entries}
+
+    def materials_call(fn: Callable[[], Any]) -> Any:
+        try:
+            out = fn()
+        except KeyError as e:
+            raise HttpError(404, t("No such document: {name}", name=str(e).strip("'\"")))
+        except ValueError as e:
+            raise HttpError(400, str(e))
+        app.bus.publish("materials", {})
+        return out
+
+    @app.route("GET", "/api/materials")
+    def materials_get(req: Request):
+        return materials_view()
+
+    @app.route("POST", "/api/materials")
+    def materials_add(req: Request):
+        """{paths: [...], kind}: copies of files the user picked (the window's own picker), each a document of `kind`."""
+        b = body(req)
+        paths = [str(p) for p in b.get("paths") or [] if str(p).strip()]
+        if not paths:
+            raise HttpError(400, "paths is a list of files")
+        added = [materials_call(lambda p=p: materials.add(p, kind=str(b.get("kind") or "other"))) for p in paths]
+        return {**materials_view(), "added": [m["id"] for m in added]}
+
+    @app.route("PUT", "/api/materials/{mid}")
+    def materials_set(req: Request):
+        b = body(req)
+        materials_call(lambda: materials.set(req.params["mid"], **{k: b.get(k) for k in ("kind", "name", "date", "entry", "note")}))
+        return materials_view()
+
+    @app.route("DELETE", "/api/materials/{mid}")
+    def materials_remove(req: Request):
+        materials_call(lambda: materials.remove(req.params["mid"]))
+        return materials_view()
+
+    @app.route("GET", "/api/materials/{mid}/file")
+    def materials_file(req: Request):
+        """The document itself, for its preview in the window."""
+        m = materials_call(lambda: materials.get(req.params["mid"]))
+        p = materials.path_of(m)
+        if not p.is_file():
+            raise HttpError(404, t("The file is missing"))
+        return FileResponse(p)
+
+    @app.route("POST", "/api/materials/{mid}/open")
+    def materials_open(req: Request):
+        """Opened in the computer's own app for its kind (an image viewer, a PDF reader)."""
+        p = materials.path_of(materials_call(lambda: materials.get(req.params["mid"])))
+        if not p.is_file():
+            raise HttpError(404, t("The file is missing"))
+        if os.name == "nt" and not os.environ.get("STUDIO_NO_SHELL"):
+            os.startfile(str(p))   # noqa: S606 - the user's own document, in the data folder
+        return {"ok": True}
+
+    @app.route("POST", "/api/browser/materials")
+    def materials_for_ai(req: Request):
+        lines = ["The user's supporting documents (证明材料), for a site's upload fields (证件照, 成绩单, 获奖证书…). Upload one with "
+                 "`upload <ref> \"<path>\"`; pick by what the field asks, the newest of a kind when several fit."]
+        for m in materials.for_ai():
+            extra = "".join(f"  {k}: {m[k]}" for k in ("date", "entry", "sensitive") if m.get(k))
+            lines.append(f"- [{m['id']}] {m['kind']} · {m['name']}  path: {m['path']}{extra}")
+        if len(lines) == 1:
+            lines.append("(none yet: the user adds them in the window, 简历 → 证明材料)")
+        return {"text": "\n".join(lines)}
 
     # what the AI reads and saves (`browser.py facts` / `fact` / `map`)
     def chat_site(req: Request) -> Site | None:

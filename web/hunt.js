@@ -191,6 +191,7 @@ async function checkLogo({ token, url }) {
 
 function listenHunt(es) {
   es.addEventListener("facts", () => loadFacts());
+  es.addEventListener("materials", () => { if (MT.data) loadMaterials(); });
   loadFacts();
   es.addEventListener("logo-check", (m) => checkLogo(JSON.parse(m.data)));
   // how far a scan has got: only its block is repainted, nothing reloaded
