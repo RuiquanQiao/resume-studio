@@ -257,6 +257,9 @@ subsets:
    about half a line. Change only the target language.
 10. **Adding a resume language**: append its code to `settings.languages`; the window then fills in the
     default sections' titles in that language. Write entries in it only when the user asks.
+11. **Answer for the whole resume.** Whatever part a task changes, the subset must still be one page with every
+    bullet in range in each language the task touched: run the check for each of them before you stop, fix what
+    the change broke, and name in one line what is wrong elsewhere. Never end with "I didn't check …".
 
 ## Common tasks
 

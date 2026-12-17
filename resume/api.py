@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 import threading
+from contextlib import ExitStack
 from pathlib import Path
 
 from core import agents, session_lifecycle
@@ -119,6 +120,46 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             except KeyError as e:
                 raise HttpError(404, str(e))
         return {"ok": r["ok"], "lang": r["lang"], "lines": r["lines"], "missing": r["missing"]}
+
+    @app.route("POST", "/api/subsets/{vid}/check")
+    def check(req: Request):
+        """After an AI button's chat: is the resume still right in the languages it touched (service.check)?
+        `say` is the one line the window shows; `again`, what goes back to the AI when it is not."""
+        b = body(req)
+        vid = req.params["vid"]
+        doc, _ = studio.store.load()
+        all_langs = [str(l) for l in (doc.get("settings") or {}).get("languages") or ["en"]]
+        langs = [str(l) for l in b.get("langs") or all_langs if str(l) in all_langs] or all_langs
+        ids = [str(i) for i in b["entries"]] if isinstance(b.get("entries"), list) else None
+        try:
+            with ExitStack() as held:
+                for l in langs:
+                    held.enter_context(render_lock(f"{vid}@{l}"))
+                r = studio.check(vid, langs, ids)
+        except KeyError as e:
+            raise HttpError(404, str(e).strip("'\""))
+        if r["ok"] is None:
+            return {**r, "say": "", "again": ""}
+        lo, hi = r["range"]
+        names = {l: prompts.lang_name(l) for l in langs}
+        rows = []
+        for x in r["langs"]:
+            if x["over"]:
+                rows.append(t("{lang}: the resume runs to {n} pages", lang=names[x["lang"]], n=x["pages"]))
+            for bl in x["bullets"]:
+                rows.append(t("{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%",
+                              lang=names[x["lang"]], n=bl["index"] + 1, entry=bl["title"] or "", pct=round(bl["fill"] * 100),
+                              lo=round(lo * 100), hi=round(hi * 100)))
+        if r["ok"]:
+            v = {"langs": t(", ").join(names.values()), "lo": round(lo * 100), "hi": round(hi * 100)}
+            say = (t("Checked in {langs}: every bullet within {lo}–{hi}%", **v) if r["full_set"] else
+                   t("Checked in {langs}: one page, every bullet within {lo}–{hi}%", **v))
+            return {**r, "say": say, "again": ""}
+        found = t("Not done yet. The window checked the resume and found:") + "\n" + "\n".join("- " + x for x in rows)
+        # `shown`: what the chat shows of the message that sends it back, the findings without the instruction
+        return {**r, "say": t("Still wrong after the AI finished: {n} problem", "Still wrong after the AI finished: {n} problems", n=len(rows)),
+                "shown": found,
+                "again": found + "\n" + t("Fix each of these, run the check for every language again, and stop only when it lists nothing.")}
 
     @app.route("GET", "/api/subsets/{vid}/pdf")
     def pdf(req: Request):
@@ -647,6 +688,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             raise HttpError(404, t("No interview “{ref}”", ref=str(b.get("interview_id") or "")))
         iv_name = ((f"{iv_info.get('company') or ''} / {iv_info.get('role') or ''}" if iv_info.get("app") else t("General preparation"))
                    if iv is not None else "")
+        q = None            # the interview question a probe / answer is about
         synced: list = []   # entries whose evidence baseline moves forward when the turn succeeds
         review = None       # (ids, notes) the AI read for the skill levels, marked read when the turn succeeds
 
@@ -799,6 +841,25 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
                     studio.mark_skills_reviewed(*review)
                     app.bus.publish("skills", {})
 
+        # a button's message shows like a slash command: what it is about and what the user added, never the prompt
+        # behind it (user, 2026-12-17: "我已经点了按钮……我需要知道你那个最细节的提示词是怎么写的吗？")
+        # a message the window sends by itself (a check sending work back) may show less than it says to the agent
+        shown = (str(b.get("shown") or "").strip() or text) if action is None else text
+        if action:
+            if action in IV_ACTIONS:
+                subject = iv_name
+            elif entry is not None:
+                subject = name(entry)
+            elif action.startswith("batch_"):
+                subject = model.tr((subset or {}).get("label"), lang) or ""
+            else:
+                subject = ""
+            subject = f"“{subject}”" if subject else ""
+            if action in ("translate", "batch_translate") and b.get("target"):
+                subject = (subject + " → " + prompts.lang_name(str(b["target"]))).strip()
+            if q is not None:
+                subject += " · " + " ".join(str(q.get("q") or "").split())[:80]
+            shown = ": ".join(p for p in (subject, instruction.strip()) if p)
         images, files = attachments(cid, b.get("attachments") or [])
         prompt = text
         others = [f for f in files if not f["image"]]
@@ -808,12 +869,13 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             r = chats.send(cid, prompt, context=context, add_dirs=add_dirs, on_done=done if targets or review else None,
                            meta={"action": action, "polish": action == "polish", "entry_id": b.get("entry_id"),
                                  "entries": [str(e.get("id")) for e in involved]},
-                           images=images, files=files, shown=text if action is None else None, title=title)
+                           images=images, files=files, shown=shown, title=title)
         except KeyError:
             raise HttpError(404, t("Chat not found"))
         except RuntimeError as e:
             raise HttpError(409, str(e))
-        return {"ok": True, "text": text, "files": files, **r}
+        # `text`: what the agent got; `shown`: what the chat shows
+        return {"ok": True, "text": text, "shown": shown, "files": files, **r}
 
     @app.route("POST", "/api/chats/{cid}/cancel")
     def cancel(req: Request):

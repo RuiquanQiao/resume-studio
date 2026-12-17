@@ -808,7 +808,8 @@ function openImage(src, name) {
 
 function messageEl(m, index) {
   if (m.role === "user") {
-    const action = m.meta && (m.meta.action || (m.meta.polish && "polish"));
+    // a button's message: its name as a chip (an internal action id is never shown: "rewrite" was, 2026-12-17)
+    const action = m.meta && [m.meta.action, m.meta.polish && "polish"].find((a) => a && a in AI_LABELS);
     // under the message, like Claude Code: time · copy · rewind · fork
     const tools = index != null && h("div", { class: "msg-tools" },
       m.at && h("span", { class: "mt-time", title: new Date(m.at * 1000).toLocaleString() }, relTime(m.at)),
@@ -817,7 +818,7 @@ function messageEl(m, index) {
       (agentOf().fork || index === 0) && h("button", { type: "button", class: "btn icon sm ghost", title: t("Go back to before this message (rewind): removes it and everything after, so you can edit and resend"), onclick: () => rewindAt(index) }, icon("rewind")),
       (agentOf().fork || index === 0) && h("button", { type: "button", class: "btn icon sm ghost", title: t("Fork: a new chat that stops just before this message; this chat stays as it is"), onclick: () => forkAt(index) }, icon("fork")));
     return h("div", { class: "msg-user-wrap" + (action ? " is-action" : "") },
-      h("div", { class: "msg-user" + (action ? " is-action" : "") }, action ? h("div", { class: "msg-action" }, icon("sparkle"), action in AI_LABELS ? t(AI_LABELS[action]) : action) : null,
+      h("div", { class: "msg-user" + (action ? " is-action" : "") }, action ? h("div", { class: "msg-action" }, icon("sparkle"), t(AI_LABELS[action])) : null,
         filesEl(m.files), m.text ? h("div", { class: "msg-text" }, m.text) : null),
       tools);
   }
@@ -1578,7 +1579,8 @@ async function startChatWith(text, { fresh = false, title = "" } = {}) {
 // fresh: sent by a button (not typed in the chat), so it goes to a new chat when Settings says so (aiNewChat)
 // title: the chat's name if this is its first message, for a button's chat (user, 2026-11-08: "星河科技 添加", not the
 // first 28 characters of its prompt); the server names an editor action's chat itself (resume/api.py chat_title)
-async function sendChat(text, { action = null, entryId = null, target = null, lang = null, path = null, files = [], fresh = false, title = "", all = false, interviewId = null, extra = null } = {}) {
+// shown: what the chat shows of a message the window sends by itself, when the agent is told more (aiCheck)
+async function sendChat(text, { action = null, entryId = null, target = null, lang = null, path = null, files = [], fresh = false, title = "", all = false, interviewId = null, extra = null, shown = "" } = {}) {
   if (!ui.chat.available) { toast(t("The {cmd} command was not found", { cmd: agentOf().exe })); return false; }
   if (!action && !text.trim() && !files.length) return false;
   if (fresh) await freshChatForButton();
@@ -1598,7 +1600,7 @@ async function sendChat(text, { action = null, entryId = null, target = null, la
   const next = ui.chat.nextTitle;
   const named = title || (next && (next.chat === ui.chat.id || next.chat === null) ? next.title : "");   // null: no chat then
   ui.chat.nextTitle = null;
-  const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), ws: W.ws, title: named, all, interview_id: interviewId, ...(extra || {}) };
+  const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), ws: W.ws, title: named, all, interview_id: interviewId, shown: shown || undefined, ...(extra || {}) };
   const queued = ui.chat.running;
   if (named && !queued && !ui.chat.messages.length) nameChatHere(named);   // shown at once; the server keeps the same
   let mine = null;
@@ -1607,7 +1609,7 @@ async function sendChat(text, { action = null, entryId = null, target = null, la
     ui.chat.live = { blocks: [], started_at: Date.now() / 1000 };
     ui.chat.thinking = 0;
     const who = entryId ? `“${display((entryById(entryId) || {}).title) || entryLabel(entryById(entryId))}”` : "";
-    mine = { role: "user", at: Date.now() / 1000, text: action ? `${who}${text ? ": " + text : ""}` || "…" : text, meta: { action },
+    mine = { role: "user", at: Date.now() / 1000, text: action ? `${who}${text ? ": " + text : ""}` || "…" : shown || text, meta: { action },
       files: files.map((f) => ({ name: f.name, path: f.path || "", image: !!f.preview, preview: f.preview })) };
     ui.chat.messages.push(mine);
     renderChat();
@@ -1617,7 +1619,7 @@ async function sendChat(text, { action = null, entryId = null, target = null, la
     const r = await api("POST", `/api/chats/${ui.chat.id}/send`, body);
     if (queued || r.queued) { reloadChat(); return true; }   // queued, or the last reply ended meanwhile: take the server's view
     // the message as the server took it; the chat may have been fetched anew meanwhile (chatCatchUp), with its own copy
-    mine.text = action ? r.text : text;
+    mine.text = r.shown ?? (shown || text);
     mine.files = r.files || [];
     api("GET", "/api/chats").then((l) => { ui.chat.list = l.chats; renderChatSelect(); }).catch(() => {});   // the new title
     return true;
@@ -1695,16 +1697,18 @@ async function aiCheck(chatId, checks) {
     aiAgain.set(miss.key, sent + 1);
     toast(t("Not done yet, so {agent} goes on: {missing}", { agent: agentShortOf(chatId), missing: miss.say }), { ms: 8000 });
     const text = miss.again + " " + t("Don't stop until it is done, or until you have shown it can't be: each way you tried, the exact request and what came back.");
+    // the chat shows what was found (`shown`, when the check gives one), not the instruction to the agent
+    const shown = miss.shown || "";
     // in its own chat, never switching the one the user has open
-    aiRun(miss.key, () => chatId === ui.chat.id ? sendChat(text)
-      : api("POST", `/api/chats/${chatId}/send`, { text, subset_id: ui.subsetId, screen: screenLine(), ws: W.ws }).then(() => ({ chat: { id: chatId } })), miss.check);
+    aiRun(miss.key, () => chatId === ui.chat.id ? sendChat(text, { shown })
+      : api("POST", `/api/chats/${chatId}/send`, { text, shown: shown || undefined, subset_id: ui.subsetId, screen: screenLine(), ws: W.ws }).then(() => ({ chat: { id: chatId } })), miss.check);
     return;
   }
   aiAgain.delete(miss.key);
   toast(miss.say, { ms: 15000, warn: true, action: miss.again && { label: t("Ask again"), fn: async () => {
     if (chatId !== ui.chat.id) await openChat(chatId);
     showChat();
-    aiRun(miss.key, () => sendChat(miss.again), miss.check);
+    aiRun(miss.key, () => sendChat(miss.again, { shown: miss.shown || "" }), miss.check);
   } } });
 }
 

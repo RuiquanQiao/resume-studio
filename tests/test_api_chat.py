@@ -615,12 +615,12 @@ def test_bilingual_and_one_line_actions(server, data_file, fake_claude):
     code, r = send(action="translate", entry_id="EXP-002", target="zh")
     assert code == 200
     t = r["text"]
-    assert "中文版本" in t and "不是逐句翻译" in t and "--lang zh" in t and "RES-TECH-EN" in t
+    assert "简体中文 version" in t and "not a sentence-by-sentence translation" in t and "--lang zh" in t and "RES-TECH-EN" in t
     assert "''" in t                                                   # how to drop a bullet in one language
     server.wait_idle(cid)
 
     code, r = send(action="fit", entry_id="EXP-002", lang="en")
-    assert code == 200 and "第 3 条" in r["text"] and "evaluation harness" in r["text"]
+    assert code == 200 and "bullet 3 (" in r["text"] and "evaluation harness" in r["text"]
     server.wait_idle(cid)
     code, r = send(action="fit", entry_id="EXP-003", lang="en")
     assert code == 409                                                 # already one line each

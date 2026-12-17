@@ -685,7 +685,11 @@ def test_rewrite_in_every_language_from_the_ai_menu(page, server, fake_claude):
     page.click("#polish-box button")
     page.wait_for_selector(".msg-user:has-text('突出架构')")
     first = server.req("GET", f"/api/chats/{page.evaluate('ui.chat.id')}")[1]["messages"][0]
-    assert "--lang zh" in first["text"] and "--lang en" in first["text"] and "git log --oneline --reverse" in first["text"]
+    # shown like a slash command: its name and what was typed; the prompt goes only to the agent (user, 2026-12-17)
+    assert first["text"] == "“QuizLoom”: 突出架构" and page.locator(".msg-user .msg-action").first.inner_text() == "重写全部语言版本"
+    wait_until(lambda: len(calls(fake_claude)) >= 1, msg="claude called")
+    sent = calls(fake_claude)[0]["stdin"]
+    assert "--lang zh" in sent and "--lang en" in sent and "git log --oneline --reverse" in sent
     page.wait_for_function("() => !ui.chat.running && !AI_WORK.size", timeout=15000)
     # the other item puts the box back to polishing the language on screen
     page.click("#active .ai-btn")
@@ -1223,8 +1227,25 @@ def test_translate_button_sends_a_native_rewrite_request(page, server, fake_clau
     page.click("#bullet-notes button:has-text('让 AI 写简体中文版')")
     page.wait_for_selector(".msg-user.is-action .msg-action:text('添加其他语言版本')")
     wait_until(lambda: len(calls(fake_claude)) == 1, msg="claude called")
-    assert "不是逐句翻译" in calls(fake_claude)[0]["stdin"] and "--lang zh" in calls(fake_claude)[0]["stdin"]
+    assert "not a sentence-by-sentence translation" in calls(fake_claude)[0]["stdin"] and "--lang zh" in calls(fake_claude)[0]["stdin"]
     page.wait_for_selector(".card.diff", timeout=15000)                       # every AI action gets diff + undo
+
+
+def test_a_writing_button_is_checked_by_the_window_and_sent_back(page, server, fake_claude):
+    """User, 2026-12-17: a rewrite ended with "I didn't run the one-page check" while bullets were too short. Once a
+    writing button's chat ends the window checks the resume itself; the sample's second QuizLoom bullet is under 70%
+    of a line, so the work goes back to the AI with what is wrong, in the same chat."""
+    open_entry(page, "EXP-002")
+    page.click("#active .ai-btn")
+    page.click(".float .menu-item:has-text('润色')")
+    page.click("#polish-box button")
+    wait_until(lambda: len(calls(fake_claude)) >= 2, timeout=60, msg="sent back")
+    again = calls(fake_claude)[1]["stdin"]
+    assert again.startswith("尚未完成") and "「QuizLoom」第 2 条要点" in again
+    assert "请逐项修正" in again                                                   # the agent is told what to do
+    page.wait_for_selector(".msg-user:has-text('尚未完成')")
+    assert "请逐项修正" not in page.locator(".msg-user", has_text="尚未完成").first.inner_text()   # the chat shows what was found
+    assert len(server.req("GET", "/api/chats")[1]["chats"]) == 1                 # in the same chat
 
 
 # ---------------------------------------------------------------- project folders
@@ -1279,6 +1300,8 @@ def test_project_folder_pick_sync_and_update(page, server, data_file, fake_claud
     assert not page.is_enabled(update)
     sent = calls(fake_claude)[0]["stdin"]                # the range, not the commits: the agent reads them itself
     assert "..HEAD" in sent and "feat: evaluation harness" not in sent and "resume-writing.md" in sent
+    # the window's check sends the work back while the sample's second bullet is still short: let it end first
+    page.wait_for_function("() => !ui.chat.running && !AI_WORK.size", timeout=90000)
     # undoing the AI's rewrite undoes the reading too: the progress is new again and the button is back (2026-11-15)
     page.click("#active .card.diff button:has-text('撤销，恢复到改动前')")
     wait_until(lambda: "Solo developer and maintainer" not in data_file.read_text(encoding="utf-8"), msg="words undone")

@@ -2195,7 +2195,7 @@ async function restoreVersion(n) {
 }
 
 // ================================================================ AI polish (runs in the chat)
-const AI_LABELS = { mock: "Mock interview", probe: "Follow-up", answer: "Answer", iv_predict: "Predict the questions", iv_probe: "Follow-up", iv_answer: "Answer", polish: "Polish", translate: "Another language", fit: "Adjust bullet length", sync: "Update from the project", batch_translate: "Fill in a language", batch_fit: "Adjust bullet length", batch_sync: "Update from the project",
+const AI_LABELS = { mock: "Mock interview", probe: "Follow-up", answer: "Answer", iv_predict: "Predict the questions", iv_probe: "Follow-up", iv_answer: "Answer", iv_mock: "Mock interview", iv_review: "Review", polish: "Polish", rewrite: "Rewrite in every language", skills: "Skill levels: read the fact layer", translate: "Another language", fit: "Adjust bullet length", sync: "Update from the project", batch_translate: "Fill in a language", batch_fit: "Adjust bullet length", batch_sync: "Update from the project",
   autofill_read: "Read a profile", autofill_apply: "Update a profile" };
 
 // Compare individual values instead of treating an entire field as a replacement.
@@ -2401,6 +2401,23 @@ async function undoAi(id, { quiet = false } = {}) {
 
 // one entry: snapshot it first so the result can be compared and undone
 // its AI buttons spin until the reply ends (aiRun)
+// the buttons that write the resume: once the chat ends the window checks the resume itself, in the languages the
+// button wrote (resume/api.py `check`): one page, each bullet within the Layout range; not so, the work goes back to
+// the AI (aiCheck). The rest (interview questions, skill readings) don't change what the resume looks like.
+const RESUME_WRITES = { polish: "lang", fit: "lang", translate: "target", rewrite: "all", sync: "all",
+  batch_translate: "target", batch_fit: "subset", batch_sync: "all" };
+function resumeCheck(action, entryId, extra = {}) {
+  const which = RESUME_WRITES[action];
+  if (!which) return null;
+  const vid = ui.subsetId;
+  const langs = which === "lang" ? [extra.lang || (subset() || {}).lang] : which === "target" ? [extra.target]
+    : which === "subset" ? [(subset() || {}).lang] : null;
+  return async () => {
+    const r = await api("POST", `/api/subsets/${encodeURIComponent(vid)}/check`, { langs: (langs || []).filter(Boolean), entries: entryId ? [entryId] : null });
+    return r.ok == null ? null : { ok: r.ok, say: r.say, again: r.again, shown: r.shown };
+  };
+}
+
 async function aiEntry(action, entryId, extra = {}) {
   await aiRun("entry:" + entryId, async () => {
     await saveDraft();
@@ -2409,7 +2426,7 @@ async function aiEntry(action, entryId, extra = {}) {
     const ok = await sendChat(extra.text || "", { action, entryId, target: extra.target, lang: extra.lang, path: extra.path, fresh: true });
     if (ok) ui.ai[entryId] = { chat: ui.chat.id, action, snapshot, done: false };
     return ok;
-  });
+  }, resumeCheck(action, entryId, extra));
 }
 
 // a whole subset: snapshot every entry; each one Claude touches gets its own diff + undo
@@ -2420,12 +2437,18 @@ async function aiBatch(action, extra = {}) {
     const ok = await sendChat("", { action, target: extra.target, lang: extra.lang, fresh: true });
     if (ok) ui.batch = { chat: ui.chat.id, action, snaps };
     return ok;
-  });
+  }, resumeCheck(action, null, extra));
 }
 
 function finishAi(chatId) {
   const touched = [];
-  for (const [id, a] of Object.entries(ui.ai)) if (a.chat === chatId && !a.done) { a.done = true; a.result = clone(entryById(id) || {}); touched.push(id); }
+  for (const [id, a] of Object.entries(ui.ai)) {
+    if (a.chat !== chatId) continue;
+    const now = clone(entryById(id) || {});
+    // a later turn in the same chat (the window's check sent the work back) moves the result on; undo still goes
+    // back to before the button
+    if (!a.done || JSON.stringify(now) !== JSON.stringify(a.result)) { a.done = true; a.result = now; touched.push(id); }
+  }
   if (ui.batch && ui.batch.chat === chatId) {
     const { snaps, action } = ui.batch;
     ui.batch = null;

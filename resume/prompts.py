@@ -3,13 +3,14 @@
 Kept short on purpose: Claude Code's own system prompt, the user's CLAUDE.md
 and the installed skills do the heavy lifting. This only says where Claude is
 and what the user is looking at, plus the messages the editor's buttons send
-on the user's behalf. No reply language is forced.
+on the user's behalf. No reply language is forced on a typed message.
 """
 from __future__ import annotations
 
 from contextvars import ContextVar
 from pathlib import Path
 
+from core import i18n
 from core.i18n import t
 
 from . import langs
@@ -38,12 +39,26 @@ def range_text() -> str:
     """'70–100% of one line' and what the most means for wrapping."""
     lo, hi = RANGE.get()
     if hi <= 1:
-        return t("between {lo}% and {hi}% of one line (never onto a second line)", lo=_pct(lo), hi=_pct(hi))
-    return t("between {lo}% and {hi}% of one line (it may run onto a second line up to {hi}%)", lo=_pct(lo), hi=_pct(hi))
+        return f"between {_pct(lo)}% and {_pct(hi)}% of one line (never onto a second line)"
+    return f"between {_pct(lo)}% and {_pct(hi)}% of one line (it may run onto a second line up to {_pct(hi)}%)"
 
 
 def render_cmd(subset_id: str, data_path: str, lang: str | None = None) -> str:
     return f'python "{RENDER}" {subset_id}' + (f" --lang {lang}" if lang else "") + f' --data "{data_path}"'
+
+
+# Every task here, typed or a button's, answers for the whole resume (user, 2026-12-17: a rewrite ended with
+# "我没跑一页检查" while 4 bullets were too short: "不管是干哪一部分，都要有全局思维，要负责")
+WHOLE_RESUME = """**You answer for the whole resume, not only the part you were asked to change.** Every task here,
+typed or started by a button, is one piece of the resume the user sends, and when you stop it must still be right in
+every language you touched: a subset on one page (`ALL`, the full set, may run longer) and every bullet within the
+length range the user set under Layout. So after any change to the data file, run the check command below for the
+subset on screen in each language you changed. It prints the pages and every bullet out of range. Fix what your
+change put out of order, within what the task lets you change: the wording you were asked to write, then the
+subset's layout (never drop entries from a subset yourself). Name in one line anything wrong that the task did not
+let you touch. A check you did not run is work not done: never end with "I didn't check X" or "not sure whether Y";
+run it, or show with evidence why it cannot be run. After a button's task the window runs the same check itself and
+sends back whatever is still wrong."""
 
 
 def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_roots: list[str] | None = None,
@@ -78,14 +93,16 @@ def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_
         "makes), say in plain words what it is before you use it, and never by its name in the code. Before you send,",
         "read your reply as the user: any word they would have to ask about is rewritten.",
         "",
+        WHOLE_RESUME,
+        "",
         f"- Resume data file: `{data_path}`. The window watches it: after you edit it, the form and preview",
         "  refresh by themselves, so there is no need to compile or tell the user to reload.",
         f"- Data format, the multilingual rules and the fact-boundary editing rules: `{SKILL_MD}` (the",
         "  resume-studio skill). Read it before your first edit of the data file in this conversation.",
         f"- How to write what a recruiter sees (bullets, subtitles, the tech line, headlines, job-site profiles): `{WRITING}`.",
         "  Read it before you write any of them.",
-        f"- To check pages and which bullets wrap onto a second line: `{render_cmd('<SUBSET-ID>', data_path)}`",
-        "  (add `--lang <code>` to check another resume language with the same template and layout).",
+        f"- The check: `{render_cmd('<SUBSET-ID>', data_path)}` (add `--lang <code>` for each other resume language;",
+        "  same template and layout). It prints the page count and every bullet out of the Layout range.",
     ]
     if project_roots:
         lines.append("- The user's own projects live under: " + ", ".join(f"`{p}`" for p in project_roots)
@@ -112,198 +129,136 @@ def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_
 
 
 # ---- the editor's buttons ----------------------------------------------------
-# These are sent as the user's own message and shown in the chat, so they are in the interface
-# language (t). Codes and commands stay as they are.
-def one_line(cmd: str) -> str:
+# A button's message works like a slash command: the chat shows only its name and what the user typed in the box
+# (resume/api.py `shown`), and this text goes to the agent. So it is written for the agent, in English, short, and
+# leans on the skill (SKILL.md), the writing rules and WHOLE_RESUME above rather than repeating them (user,
+# 2026-12-17: "重写经历，有必要把提示词弄这么长吗？"). The agent replies in the interface language.
+def reply_in() -> str:
+    return f"Reply in {i18n.UI_LANGS.get(i18n.current(), 'English')}."
+
+
+def writing_rules() -> str:
+    return f"Write by the rules in `{WRITING}` (read it first)."
+
+
+def check_line(codes: list[str], subset_id: str, data_path: str) -> str:
+    """The length rule and the check, in the user's own numbers."""
     lo, hi = RANGE.get()
-    return t("Every bullet's length must be {range}, with the current template and layout: the range the user set under "
-             "Layout. It is a range, not a target: never shorter than {lo}%, never longer than {hi}%, and any length "
-             "in between is fine, so leave a bullet that is already in range exactly as it is, and when a long one "
-             "must come down, cut only what brings it under {hi}% rather than down to {lo}%. When done, run {cmd} "
-             "to check: it lists only the bullets out of range. Shorten the ones it lists as too long; lengthen the "
-             "ones it lists as too short with substance from notes / evidence (the scale, the lever or the result) "
-             "or merge two related ones, never with filler words; repeat until none is listed. The percentage is "
-             "how much of one line the text fills, so 112% is 12% more than a full line.",
-             range=range_text(), lo=_pct(lo), hi=_pct(hi), cmd=cmd)
+    cmds = ", ".join(f"`{render_cmd(subset_id, data_path, c)}`" for c in (codes or [None]))
+    return (f"Every bullet must fill {range_text()}: a range, not a target, so leave a bullet already in range as it is,"
+            f" bring a long one just under {_pct(hi)}% rather than down to {_pct(lo)}%, and lengthen a short one with"
+            f" substance from the notes / evidence (scale, the lever, the result) or by merging two related ones, never"
+            f" with filler. Check with {cmds} and repeat until it lists no bullet and one page.")
 
 
 def lang_independent() -> str:
     """The languages tell one story, not the same sentences (user, 2026-11-15)."""
-    return t("The languages are not paired bullet by bullet: they cover the same story overall, but plan each "
-             "language's bullets by its own line length (Chinese says the same in fewer characters, so its "
-             "bullets carry more per line or there are fewer of them). Bullets are stored by position, so a "
-             "bullet only one language has keeps '' in the others.")
+    return ("The languages are not paired bullet by bullet: they tell the same story overall, but each language's "
+            "bullets are planned by its own line length (Chinese says the same in fewer characters, so its bullets "
+            "carry more per line or there are fewer of them). Bullets are stored by position: a bullet only one "
+            "language has keeps '' in the others.")
 
 
 def writing_style(lang: str) -> str:
     """How a resume reads natively in `lang`."""
     if lang == "en":
-        return t("English resume style: start with a strong past-tense verb, no pronouns, quantify where the facts "
-                 "allow, keep each bullet tight; rebuild other languages' phrasing into natural English, not word by word.")
+        return ("English style: a strong past-tense verb first, no pronouns, numbers where the facts allow, "
+                "rebuilt as natural English rather than translated word by word.")
     if langs.script(lang) in ("zh", "zh-tw"):
-        return t("Chinese resume style: start with a verb (主导, 搭建, 设计, 优化, 实现, 定位…), never \"I\"; drop articles, "
-                 "clauses and filler from other languages and keep the information dense; keep technical terms, product "
-                 "names and numbers as they are (don't force-translate words like LLM or React); Chinese is shorter, so "
-                 "never translate an English bullet line for line: give each Chinese bullet a full line's substance, "
-                 "merge two into one, and leave out one that doesn't matter for the job.")
-    return t("{lang} resume style: write it the way a native {lang} resume reads (verbs, tense, formality and length "
-             "as local recruiters expect), keep technical terms, product names and numbers as they are, and rebuild "
-             "the phrasing instead of translating word by word.", lang=lang_name(lang))
-
-
-def writing_rules() -> str:
-    return t("Write by the rules in `{path}` (read it first).", path=WRITING)
+        return ("Chinese style: a verb first (主导, 搭建, 设计, 优化, 实现, 定位…), never \"I\", dense, technical terms, "
+                "product names and numbers kept as they are; never translate an English bullet line for line: give "
+                "each Chinese bullet a full line's substance, merge two into one, leave out one that doesn't matter.")
+    return (f"{lang_name(lang)} style: as a native {lang_name(lang)} resume reads (verbs, tense, formality, length), "
+            "technical terms, product names and numbers kept as they are, rebuilt rather than translated.")
 
 
 def _extra(instruction: str) -> str:
-    return "\n" + t("Also: {text}", text=instruction.strip()) if instruction.strip() else ""
+    return f"\nThe user adds: {instruction.strip()}" if instruction.strip() else ""
+
+
+def _end(instruction: str = "") -> str:
+    return _extra(instruction) + "\n" + reply_in()
 
 
 def polish_message(name: str, instruction: str, lang: str | None = None, subset_id: str | None = None,
                    data_path: str = "") -> str:
     """Polish: rewrite the visible layer from the facts, in the language being edited."""
-    msg = (t("Using the fact layer (notes and evidence; read the project's code and README when needed), polish the "
-             "visible layer of the entry “{name}” ({lang}). Change only this entry and leave notes and evidence alone.",
-             name=name, lang=lang_name(lang)) if lang else
-           t("Using the fact layer (notes and evidence; read the project's code and README when needed), polish the "
-             "visible layer of the entry “{name}”. Change only this entry and leave notes and evidence alone.", name=name))
-    msg += " " + writing_rules()
+    msg = (f"Polish the visible layer of the entry “{name}”" + (f" in {lang_name(lang)} (`{lang}`)" if lang else "")
+           + " from its fact layer (notes, evidence; the project's code and README when needed). Change only this "
+           "entry" + (" and this language" if lang else "") + "; leave notes and evidence alone. " + writing_rules())
     if subset_id and data_path:
-        msg += "\n" + one_line(f"`{render_cmd(subset_id, data_path, lang)}`")
-    return msg + _extra(instruction)
-
-
-def _translate_rules(target: str, others: list[str], subset_id: str, data_path: str) -> str:
-    keep = ", ".join(f"`{o}`" for o in others) or "`en`"
-    return ("- " + t("This is not a sentence-by-sentence translation.") + " " + writing_style(target) + " "
-            + writing_rules() + "\n"
-            "- " + lang_independent() + " " + t("Each bullet is a map like {example}. When a bullet isn't needed in the "
-                     "{lang} version, set its `{code}` to an empty string '' and it shows only in the other languages; "
-                     "when the {lang} version needs an extra bullet, add one and set the other languages to ''.",
-                     example="{" + ", ".join(f"{c}: ..." for c in [*others, target]) + "}",
-                     lang=lang_name(target), code=target) + "\n"
-            "- " + t("Don't change {keep}, notes or evidence; the fact boundary stays: write only what notes / evidence "
-                     "support.", keep=keep) + "\n"
-            "- " + one_line(f"`{render_cmd(subset_id, data_path, target)}`"))
+        msg += "\n" + check_line([lang] if lang else [], subset_id, data_path)
+    return msg + _end(instruction)
 
 
 def translate_message(name: str, target: str, others: list[str], subset_id: str, data_path: str,
                       instruction: str = "") -> str:
     """Write another language's version: a native rewrite, not a translation."""
-    msg = (t("Write the {lang} version of “{name}”: from its existing text and the fact layer (notes, evidence), fill "
-             "in or rewrite `{code}` in every text field of this entry.", lang=lang_name(target), name=name, code=target)
-           + "\n" + _translate_rules(target, others, subset_id, data_path))
-    return msg + _extra(instruction)
+    keep = ", ".join(f"`{o}`" for o in others) or "`en`"
+    return (f"Write the {lang_name(target)} version of “{name}”: fill in or rewrite `{target}` in every text field of "
+            f"this entry, from its existing text and its fact layer. This is not a sentence-by-sentence translation. "
+            f"{writing_style(target)} {writing_rules()}\n{lang_independent()} A bullet the {lang_name(target)} version "
+            f"doesn't need gets `{target}: ''`; an extra one it needs gets '' in the other languages. Don't change "
+            f"{keep}, notes or evidence; write only what the fact layer supports.\n"
+            + check_line([target], subset_id, data_path) + _end(instruction))
 
 
 def fit_message(name: str, lang: str, subset_id: str, data_path: str, bullets: list[dict]) -> str:
     """Bring the bullets out of the user's range back into it, and touch nothing else."""
-    lo, hi = RANGE.get()
     def listed(rows: list[dict]) -> str:
-        return "\n".join("  - " + t("bullet {n} ({lines} lines, the text fills {pct}% of a line): {text}",
-                                    n=b["index"] + 1, lines=b["lines"], pct=round(b["fill"] * 100), text=b["text"])
-                         for b in rows)
+        return "\n".join(f"  - bullet {b['index'] + 1} ({b['lines']} lines, the text fills {round(b['fill'] * 100)}% "
+                         f"of a line): {b['text']}" for b in rows)
+    lo, hi = RANGE.get()
     long = [b for b in bullets if not b.get("short")]
     short = [b for b in bullets if b.get("short")]
     parts = []
     if long:
-        parts.append(t("These {lang} bullets of “{name}” are longer than {hi}% of a line:", lang=lang_name(lang), name=name,
-                       hi=_pct(hi)) + "\n" + listed(long))
+        parts.append(f"These {lang_name(lang)} bullets of “{name}” are longer than {_pct(hi)}% of a line:\n" + listed(long))
     if short:
-        parts.append(t("These {lang} bullets of “{name}” are shorter than {lo}% of a line:", lang=lang_name(lang), name=name,
-                       lo=_pct(lo)) + "\n" + listed(short))
-    return ("\n".join(parts) + "\n"
-            + t("Change only `{code}` of this entry, and only the listed bullets: bring each one {range}. Trim a long "
-                "one just under {hi}% (keep its action and result; don't cut it down to the shortest allowed); give a "
-                "short one more substance from the fact layer (notes, evidence) or merge it with a related bullet. "
-                "Don't change the facts, and don't touch the bullets already in range, other languages or other entries.",
-                code=lang, range=range_text(), hi=_pct(hi)) + " "
-            + lang_independent() + " " + one_line(f"`{render_cmd(subset_id, data_path, lang)}`"))
-
-
-def interview_rules(lang: str) -> str:
-    """How every mock-interview answer is written."""
-    return t("Answers are what the user would say out loud, in the first person, about a minute each; behavioural "
-             "questions in STAR order (situation, task, action, result). Every fact, number and decision in an answer "
-             "must come from this entry's bullets, notes or evidence (read the project's code and README when "
-             "needed); where the facts run out, write a 【to fill in: …】 placeholder saying what the user must "
-             "supply, never invent it. Write in {lang}. Change only this entry's `interview` (the format is in the "
-             "skill): leave the bullets, notes and evidence alone, and keep the questions already there and the "
-             "user's own answers as they are.", lang=lang_name(lang))
-
-
-def mock_message(name: str, lang: str, instruction: str = "") -> str:
-    """Mock interview: predict the questions about one entry, with answers and follow-ups."""
-    return (t("Predict the questions an interviewer is most likely to ask about the entry “{name}”. Start from what "
-              "the resume claims (every bullet, number and technology is something they can drill into), then the "
-              "reasons behind the decisions, the hardest problem, what you'd do differently, and the basics of the "
-              "technology it names. Add about 8 new questions to its `interview`, most likely first, each with an "
-              "answer and the one or two follow-ups an interviewer would ask after hearing that answer (with answers "
-              "too).", name=name) + " " + t("Start with the questions the bullets were written to invite (the "
-                                             "“Hooks” part of {path}).", path=WRITING)
-            + "\n" + interview_rules(lang) + _extra(instruction))
-
-
-def probe_message(name: str, question: str, path: str, lang: str, instruction: str = "") -> str:
-    """Follow-up: what the interviewer asks after hearing one answer."""
-    return (t("In the entry “{name}”, the interviewer has just heard the answer to “{question}” (`{path}`). Add 2 or "
-              "3 follow-ups they would ask next to its `follow_ups`, each digging into that answer (why this way, what "
-              "the alternatives were, how you know it worked, what went wrong), with answers.",
-              name=name, question=question, path=path) + "\n" + interview_rules(lang) + _extra(instruction))
-
-
-def answer_message(name: str, question: str, path: str, lang: str, instruction: str = "") -> str:
-    """The user wrote a question themselves: Claude answers it."""
-    return (t("In the entry “{name}”, write the answer to the interview question “{question}” (`{path}`), which "
-              "has none yet.", name=name, question=question, path=path) + "\n" + interview_rules(lang)
-            + _extra(instruction))
+        parts.append(f"These {lang_name(lang)} bullets of “{name}” are shorter than {_pct(lo)}% of a line:\n" + listed(short))
+    return ("\n".join(parts) + f"\nChange only `{lang}` of this entry, and only the listed bullets; don't change the "
+            "facts, and don't touch the bullets already in range, other languages or other entries. "
+            + lang_independent() + "\n" + check_line([lang], subset_id, data_path) + _end())
 
 
 def read_project() -> str:
     """How an entry's project is read before its bullets are written: all of it, not the latest commits
     (user, 2026-12-17: a rewrite that followed the new commits wrote about the small things)."""
-    return t("Read the whole project before you write, the way a technical interviewer would size it up: its README "
-             "and docs, how the code is laid out and what each main part does, its tests and CI, how it is built and "
-             "released, the git history from the first commit in outline (`git log --oneline --reverse`), and the "
-             "entry's notes and evidence. Then rank everything the project shows by how much it would count for "
-             "this kind of role, and build the visible layer from the top of that ranking.")
+    return ("Read the whole project first, as a technical interviewer sizing it up: README and docs, the code's layout "
+            "and what each main part does, tests and CI, build and release, the git history in outline from the first "
+            "commit (`git log --oneline --reverse`), and the entry's notes and evidence. Rank what it shows by how much "
+            "it counts for this kind of role, and build the visible layer from the top of that ranking.")
 
 
-def _check_all(codes: list[str], subset_id: str, data_path: str) -> str:
-    return one_line(", ".join(f"`{render_cmd(subset_id, data_path, c)}`" for c in codes))
+def _every_language(codes: list[str]) -> str:
+    return (f"Rewrite the visible layer (subtitle, bullets, tech line) in every resume language "
+            f"({', '.join(lang_name(c) for c in codes)}), each written its own way rather than translated from another, "
+            "and only what the notes, the evidence and the project itself support; leave notes and evidence alone.")
 
 
 def sync_rules(codes: list[str], subset_id: str, data_path: str) -> str:
-    names = ", ".join(lang_name(c) for c in codes)
-    return (t("What changed is only where to look first, never the whole story: read the new commits and the files "
-              "they touched, then the project as a whole.") + " " + read_project() + " "
-            + t("Recent work earns a place only if it beats what is there, so never just add the newest change, and "
-                "never let it crowd out what matters more. Rewrite the visible layer (subtitle, bullets, tech) in every "
-                "language ({langs}), each written its own way rather than translated from another. If nothing changes "
-                "the picture, change nothing and tell me why. Leave notes and evidence alone.", langs=names)
-            + " " + writing_rules() + "\n" + lang_independent() + "\n" + _check_all(codes, subset_id, data_path))
+    return ("What changed is where to look first, never the whole story: read the new commits and the files they "
+            "touched, then the project as a whole. " + read_project() + " Recent work earns a place only if it beats "
+            "what is there: never just add the newest change. " + _every_language(codes) + " If nothing changes the "
+            "picture, change nothing and say why. " + writing_rules() + "\n" + lang_independent() + "\n"
+            + check_line(codes, subset_id, data_path))
 
 
 def rewrite_message(name: str, codes: list[str], subset_id: str, data_path: str, instruction: str = "",
                     change_text: str = "") -> str:
     """Rewrite one entry in every resume language at once: the languages are not paired bullet by bullet, so
     rewriting one means planning them all again (user, 2026-12-17)."""
-    names = ", ".join(lang_name(c) for c in codes)
-    msg = (t("Rewrite the entry “{name}”: its subtitle, bullets and tech line, in every resume language ({langs}).",
-             name=name, langs=names) + " " + read_project() + " "
-           + t("Write each language its own way rather than translated from another. Write only what the notes, the "
-               "evidence and the project itself support, and leave notes and evidence alone.") + " " + writing_rules()
-           + "\n" + lang_independent() + "\n" + _check_all(codes, subset_id, data_path))
+    msg = (f"Rewrite the entry “{name}”. " + read_project() + " " + _every_language(codes) + " " + writing_rules()
+           + "\n" + lang_independent() + "\n" + check_line(codes, subset_id, data_path))
     if change_text:
-        msg += "\n\n" + t("For reference, what changed in its folders since the AI last read them (a pointer, not the "
-                          "subject):") + "\n" + change_text
-    return msg + _extra(instruction)
+        msg += "\n\nFor reference, what changed in its folders since the AI last read them (a pointer, not the subject):\n" + change_text
+    return msg + _end(instruction)
 
 
 def sync_message(name: str, change_text: str, codes: list[str], subset_id: str, data_path: str) -> str:
     """Update from the project: the folder changed since Claude last read it."""
-    return (t("The project folder of “{name}” changed since the last sync:", name=name) + f"\n{change_text}\n\n"
-            + sync_rules(codes, subset_id, data_path))
+    return (f"The project folder of “{name}” changed since the last sync:\n{change_text}\n\n"
+            + sync_rules(codes, subset_id, data_path) + _end())
 
 
 def batch_message(kind: str, subset: dict, data_path: str, names: list[str], target: str | None = None,
@@ -313,41 +268,74 @@ def batch_message(kind: str, subset: dict, data_path: str, names: list[str], tar
     job = subset.get("label") or vid
     lst = ", ".join(f"“{n}”" for n in names)
     if kind == "translate":
-        return (t("Write the {lang} version of these entries in the current subset ({job}): {list}. One at a time, each "
-                  "following these rules:", lang=lang_name(target), job=job, list=lst) + "\n"
-                + _translate_rules(target, others or [], vid, data_path))
+        keep = ", ".join(f"`{o}`" for o in others or []) or "`en`"
+        return (f"Write the {lang_name(target)} version of these entries in the subset {job}, one at a time: {lst}. "
+                f"Fill in or rewrite `{target}` in every text field; not a sentence-by-sentence translation. "
+                f"{writing_style(target)} {writing_rules()}\n{lang_independent()} Don't change {keep}, notes or "
+                f"evidence.\n" + check_line([target], vid, data_path) + _end())
     if kind == "fit":
-        return (t("These entries in the current subset ({job}) have bullets out of the length range the user set: "
-                  "{list}. Bring each such bullet {range}, entry by entry, without changing facts, the bullets "
-                  "already in range or other languages.", job=job, list=lst, range=range_text())
-                + " " + one_line(f"`{render_cmd(vid, data_path)}`"))
+        return (f"These entries in the subset {job} have bullets out of the length range the user set: {lst}. Bring "
+                "each such bullet into range, entry by entry, without changing facts, the bullets already in range or "
+                "other languages.\n" + check_line([], vid, data_path) + _end())
     raise ValueError(kind)
 
 
 def batch_sync_message(parts: list[str], codes: list[str], subset_id: str, data_path: str) -> str:
-    return (t("The project folders of these entries changed since the last sync; handle them one by one:") + "\n\n"
-            + "\n\n".join(parts) + "\n\n" + sync_rules(codes, subset_id, data_path))
+    return ("The project folders of these entries changed since the last sync; handle them one by one:\n\n"
+            + "\n\n".join(parts) + "\n\n" + sync_rules(codes, subset_id, data_path) + _end())
 
 
 def skills_message(names: list[str], data_path: str) -> str:
     """Read the fact layer for how well the user really has each skill; the user accepts each reading in the window."""
     lst = ", ".join(f"“{n}”" for n in names)
-    return (t("The fact layer of these changed since you last read it for my skill levels: {list}. Read their `notes` "
-              "(and `profile.notes`; the evidence folders when the notes leave it open) and work out how well I really have "
-              "each skill they name in `tech` or talk about.", list=lst) + "\n"
-            "- " + t("Four levels, judged by one question: how would a written test or interview on the skill go? "
-                     "`expert` (holds up at any depth, a senior practitioner's level; almost never a student or recent "
-                     "graduate), `strong` (holds up under a normal one: I do common tasks alone without references, a "
-                     "junior practitioner's level), `working` (does not hold up: I get it done with references open, but "
-                     "without them or when questioned further it shows, the level of a student who barely passed the "
-                     "course) or `none` (not started: I know what it is for and can mention it, but can't answer a "
-                     "follow-up; AI or someone else wrote that part).") + "\n"
-            "- " + t("Write each reading as `{example}` on the skill's record in the top-level `skills:` "
-                     "list of `{path}` (format in the skill; add a record `- name: …` when the skill has none). `why` is one "
-                     "short line quoting where the notes say so. Never write `level`, `by` or `why` themselves: I accept or "
-                     "dismiss each reading in the window.", example="suggest: {level: …, why: …}", path=data_path) + "\n"
-            "- " + t("Only where the notes say something about the skill: no reading for a skill the notes are silent on, "
-                     "and none that repeats the level a skill already has. Leave every other part of the file alone."))
+    return (f"The fact layer of these changed since you last read it for my skill levels: {lst}. Read their `notes` "
+            "(and `profile.notes`; the evidence folders when the notes leave it open) and work out how well I really "
+            "have each skill they name in `tech` or talk about.\n"
+            "- Four levels, judged by how a written test or interview on the skill would go: `expert` (holds up at any "
+            "depth, a senior practitioner; almost never a student or recent graduate), `strong` (holds up under a "
+            "normal one: common tasks alone without references, a junior practitioner), `working` (gets it done with "
+            "references open, but it shows when questioned further; a student who barely passed the course) or "
+            "`none` (knows what it is for, can't answer a follow-up; AI or someone else wrote that part).\n"
+            f"- Write each reading as `suggest: {{level: …, why: …}}` on the skill's record in the top-level `skills:` "
+            f"list of `{data_path}` (format in the skill; add `- name: …` when the skill has none). `why` is one short "
+            "line quoting where the notes say so. Never write `level`, `by` or `why` themselves: I accept or dismiss "
+            "each reading in the window.\n"
+            "- Only where the notes say something about the skill, and none that repeats the level it already has. "
+            "Leave every other part of the file alone." + _end())
+
+
+def interview_rules(lang: str) -> str:
+    """How every mock-interview answer is written."""
+    return ("Answers are what the user would say out loud, in the first person, about a minute each; behavioural "
+            "questions in STAR order. Every fact, number and decision in an answer must come from this entry's "
+            "bullets, notes or evidence (the project's code and README when needed); where the facts run out, write "
+            f"a placeholder such as 【待补充：…】 saying what the user must supply, never invent it. Write in "
+            f"{lang_name(lang)}. Change only this entry's `interview` (format in the skill): leave the bullets, notes "
+            "and evidence alone, and keep the questions already there and the user's own answers.")
+
+
+def mock_message(name: str, lang: str, instruction: str = "") -> str:
+    """Mock interview: predict the questions about one entry, with answers and follow-ups."""
+    return (f"Predict the questions an interviewer is most likely to ask about the entry “{name}”: first what the "
+            "resume claims (every bullet, number and technology can be drilled into; start with the questions the "
+            f"bullets were written to invite, the “Hooks” part of `{WRITING}`), then the reasons behind the decisions, "
+            "the hardest problem, what you'd do differently, and the basics of the technology it names. Add about 8 "
+            "new questions to its `interview`, most likely first, each with an answer and the one or two follow-ups "
+            "an interviewer would ask next (with answers).\n" + interview_rules(lang) + _end(instruction))
+
+
+def probe_message(name: str, question: str, path: str, lang: str, instruction: str = "") -> str:
+    """Follow-up: what the interviewer asks after hearing one answer."""
+    return (f"In the entry “{name}”, the interviewer has just heard the answer to “{question}” (`{path}`). Add 2 or 3 "
+            "follow-ups they would ask next to its `follow_ups`, each digging into that answer (why this way, the "
+            "alternatives, how you know it worked, what went wrong), with answers.\n" + interview_rules(lang)
+            + _end(instruction))
+
+
+def answer_message(name: str, question: str, path: str, lang: str, instruction: str = "") -> str:
+    """The user wrote a question themselves: Claude answers it."""
+    return (f"In the entry “{name}”, write the answer to the interview question “{question}” (`{path}`), which has "
+            "none yet.\n" + interview_rules(lang) + _end(instruction))
 
 
 def _where(app: dict, report: str) -> str:

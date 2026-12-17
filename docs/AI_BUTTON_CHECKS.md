@@ -18,7 +18,7 @@ of sight, toasts "{agent} is done; see the chat". It never looks at the result.
 | Ask AI to write it in {lang} (company) | rewrite the description in its language | yes | yes: the language bar stays while it is still in the wrong language |
 | Ask AI to read it (role, after its page failed) | read the JD, location, apply-by | yes | **wrong**: the "Its page didn't read" bar stays even after the AI filled the JD (the error lives in memory in `jobhunt/api.py` `reading`, cleared only by a later successful read by the program) |
 | 让 AI 挑项目 (resume, no entries yet) | suggest projects, change nothing | n/a | not needed: advice only |
-| Entry / subset actions (resume) | polish, translate, tailor… | fixed server prompts (`action`) | yes: snapshot before, diff + undo after (`finishAi`) |
+| Entry / subset actions (resume) | polish, translate, tailor… | fixed server prompts (`action`) | yes: snapshot before, diff + undo after (`finishAi`); the writing ones are also checked for one page and bullet lengths (below) |
 | career-ops actions (Applying) | career-ops modes | career-ops' own | career-ops' own; out of scope (career-ops is being removed) |
 
 ## Fix (done 2026-11-03)
@@ -49,3 +49,17 @@ another company's.
 - A company's own site under another domain than its homepage's (else its main careers site's) needs `owner` and
   `owner_source` in `fill`, or `fill` refuses it; one without (added by the user, or by an older fill) is named on
   its row and in the Fill check (`postings.owner_missing`).
+
+## The resume buttons answer for the whole resume (2026-12-17)
+
+A rewrite ended with "I didn't run the one-page check" while four bullets were too short. Now:
+
+- Every chat is told it answers for the whole resume (`resume/prompts.py` `WHOLE_RESUME`, SKILL.md rule 11): after any
+  change, the subset is still one page and every bullet within the Layout range in each language it touched.
+- The writing buttons (polish, rewrite, another language, bullet length, update from the project, and their
+  whole-subset versions) are checked once their chat ends: `POST /api/subsets/{id}/check` renders the subset in the
+  languages the button wrote (`Studio.check`) and lists pages over one and the button's entry's bullets out of range.
+  Not right: sent back to the AI by `aiCheck`, the chat showing only what was found (`shown`).
+- A button's message shows like a slash command: its name as a chip and the entry plus what the user typed; the
+  prompt behind it goes only to the agent (`shown` in `resume/api.py`). Those prompts are English and ask for a reply
+  in the interface language.

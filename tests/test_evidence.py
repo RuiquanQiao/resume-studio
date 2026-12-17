@@ -172,7 +172,7 @@ def test_update_from_project_flow(server, data_file, fake_claude, repo):
     assert "--lang zh" in r["text"] and "--lang en" in r["text"]       # both languages get checked
     # the new commits only point where to look: the whole project is read and ranked (user, 2026-12-17: an update
     # that followed the new commits wrote about the small things)
-    assert "并非全貌" in r["text"] and "git log --oneline --reverse" in r["text"] and "切勿只是追加最新的改动" in r["text"]
+    assert "never the whole story" in r["text"] and "git log --oneline --reverse" in r["text"] and "never just add the newest change" in r["text"]
     server.wait_idle(chat["id"])
     assert server.req("GET", "/api/evidence?force=1")[1]["status"]["EXP-002"]["state"] == "same"   # Claude read it
     # the user undid the AI's rewrite: the progress is new again, and "Update from progress" is back (2026-11-15:
@@ -183,7 +183,8 @@ def test_update_from_project_flow(server, data_file, fake_claude, repo):
     assert code == 200
     # the languages are written each on its own, every bullet filling 70-100% of a line (2026-11-15: the Chinese
     # bullets, translated from full English lines, came out at half a line)
-    assert "不逐条对应" in r["text"] and "70%–100%" in r["text"]              # the suite's window speaks Chinese
+    assert "not paired bullet by bullet" in r["text"] and "between 70% and 100% of one line" in r["text"]
+    assert r["text"].rstrip().endswith("Reply in 简体中文.")               # the suite's window speaks Chinese
 
 
 @needs_git
@@ -202,8 +203,8 @@ def test_rewrite_writes_every_language_from_the_whole_project(server, data_file,
     code, r = server.req("POST", f"/api/chats/{chat['id']}/send", send)
     assert code == 200                                                  # nothing changed: still a rewrite
     assert "--lang zh" in r["text"] and "--lang en" in r["text"]       # every language, not the one on screen
-    assert "git log --oneline --reverse" in r["text"] and "不逐条对应" in r["text"] and "突出架构" in r["text"]
-    assert "供参考" not in r["text"]
+    assert "git log --oneline --reverse" in r["text"] and "not paired bullet by bullet" in r["text"] and "突出架构" in r["text"]
+    assert "For reference" not in r["text"]
     server.wait_idle(chat["id"])
     assert server.req("GET", f"/api/chats/{chat['id']}")[1]["chat"]["title"].endswith("重写全部语言版本")
 
@@ -213,8 +214,8 @@ def test_rewrite_writes_every_language_from_the_whole_project(server, data_file,
     assert server.req("GET", "/api/evidence?force=1")[1]["status"]["EXP-002"]["state"] == "changed"
     chat = server.req("POST", "/api/chats")[1]
     code, r = server.req("POST", f"/api/chats/{chat['id']}/send", send)
-    assert code == 200 and "供参考" in r["text"] and "..HEAD" in r["text"]
-    assert r["text"].index("git log --oneline --reverse") < r["text"].index("供参考")   # the whole project comes first
+    assert code == 200 and "For reference" in r["text"] and "..HEAD" in r["text"]
+    assert r["text"].index("git log --oneline --reverse") < r["text"].index("For reference")   # the whole project comes first
     server.wait_idle(chat["id"])
     assert server.req("GET", "/api/evidence?force=1")[1]["status"]["EXP-002"]["state"] == "same"
 

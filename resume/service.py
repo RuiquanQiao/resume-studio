@@ -377,6 +377,33 @@ class Studio:
                                 "text": model.bullet_text(b, result["lang"])})
         return out
 
+    def check(self, subset_id: str, langs: list[str], entry_ids: list[str] | None = None) -> dict:
+        """What the window checks once an AI button's chat ends, never taking the AI's word for it (user, 2026-12-17:
+        a rewrite ended with "I didn't run the one-page check" and 4 bullets too short). In each language: the subset
+        on one page (`ALL` may run longer) and, in `entry_ids` (every entry when None), each bullet within the
+        Layout range. A bullet with no text in that language is shown in another one and is not counted.
+        {"ok", "langs": [{lang, pages, bullets: [{id, title, index, fill, short}]}]}; ok None when a render failed."""
+        doc, _ = self.store.load()
+        subset = model.get_subset(doc, subset_id)
+        if subset is None:
+            raise KeyError(t("Subset {id} doesn't exist", id=subset_id))
+        out, ok = [], True
+        for lang in langs:
+            r = self.render(subset_id, lang=lang, pdf=False)
+            if not r["ok"]:
+                return {"ok": None, "langs": []}
+            bad = []
+            for b in self.bullet_report(r, short=True):
+                e = model.get_item(doc, "entry", b["id"])
+                if (entry_ids is None or b["id"] in entry_ids) and b["index"] not in set(model.missing_text(e, lang).get("bullets", [])):
+                    bad.append({k: b[k] for k in ("id", "title", "index", "fill", "short")})
+            pages = int(r.get("pages") or 0)
+            over = pages > 1 and not model.is_all(subset)
+            ok = ok and not over and not bad
+            out.append({"lang": lang, "pages": pages, "over": over, "bullets": bad})
+        lo, hi = model.bullet_range(subset.get("layout"))
+        return {"ok": ok, "langs": out, "range": [lo, hi], "full_set": model.is_all(subset)}
+
     def pdf_path(self, subset_id: str, n: int | None = None) -> Path:
         return self.build_root / (self._version_build(subset_id, n) if n else self._safe(subset_id)) / "main.pdf"
 
