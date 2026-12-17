@@ -2937,5 +2937,7 @@
  "These files are already in the list": "選択したファイルはすべて一覧にあります",
  "Transcripts and rankings": "成績証明書・順位",
  "upload only; the AI never reads their content": "アップロード専用。AI は内容を読みません",
- "{n} document added": "{n} 件の書類を追加しました"
+ "{n} document added": "{n} 件の書類を追加しました",
+ "The file can't be read: {error}": "ファイルを読み込めません：{error}",
+ "The window checked the resume after this reply and found:": "この返信の後、ウィンドウが履歴書ファイルを確認し、次の問題が見つかりました："
 }

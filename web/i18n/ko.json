@@ -2937,5 +2937,7 @@
  "These files are already in the list": "선택한 파일이 이미 모두 목록에 있습니다",
  "Transcripts and rankings": "성적증명서·석차",
  "upload only; the AI never reads their content": "업로드 전용. AI는 내용을 읽지 않습니다",
- "{n} document added": "서류 {n}건을 추가했습니다"
+ "{n} document added": "서류 {n}건을 추가했습니다",
+ "The file can't be read: {error}": "파일을 읽을 수 없습니다: {error}",
+ "The window checked the resume after this reply and found:": "이 답변 이후 창에서 이력서 파일을 확인한 결과 다음 문제가 발견되었습니다:"
 }

@@ -3162,5 +3162,7 @@
  "These files are already in the list": "Estos archivos ya están en la lista",
  "Transcripts and rankings": "Expedientes y clasificaciones",
  "upload only; the AI never reads their content": "solo para subir; la IA nunca lee su contenido",
- "{n} document added": "{n} documento(s) añadido(s)"
+ "{n} document added": "{n} documento(s) añadido(s)",
+ "The file can't be read: {error}": "No se puede leer el archivo: {error}",
+ "The window checked the resume after this reply and found:": "Tras esta respuesta, la ventana revisó el currículum y encontró:"
 }

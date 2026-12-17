@@ -28,7 +28,7 @@ from plugins import api as plugins_api
 from studyplan import api as plan_api
 from interview import api as interview_api
 
-from . import api, datafolder, prompts
+from . import api, datafolder, prompts, turncheck
 from .evidence import EvidenceTracker
 from .render.fonts import catalog as font_catalog
 from .service import Studio
@@ -167,7 +167,8 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
         if agent_id == "claude" or info.agent.installed():
             info.refresh_async(lambda a=agent_id: app.bus.publish("claude.info", {"agent": a}))
     api.register(app, studio, chats, tracker, hub, prefs=inst.prefs)
-    identity = {"app": "resume-studio", "data": str(studio.store.path)}
+    turncheck.watch(studio, chats)   # a reply that broke the data file is sent back to fix it
+    identity ={"app": "resume-studio", "data": str(studio.store.path)}
     inst.studio, inst.chats, inst.identity, inst.agents = studio, chats, identity, hub
     window = inst.window
 
@@ -369,8 +370,10 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
             webbrowser.open(url)
         return {"ok": True}
 
+    # a change the window didn't write (an AI's edit) keeps the text before it in history, as a save does
     inst.watcher = FileWatcher(studio.store.path, studio.store.digest_text,
-                               lambda digest: app.bus.publish("file", {"digest": digest}), interval=watch_interval)
+                               lambda digest: app.bus.publish("file", {"digest": digest}), interval=watch_interval,
+                               before=studio.store.keep_outside)
     inst.watcher.start()
 
     # ---- the job-posting tool: chats in its folder, its tracker and reports in the Applications tab ----

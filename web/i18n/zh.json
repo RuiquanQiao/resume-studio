@@ -2937,5 +2937,7 @@
  "These files are already in the list": "所选文件均已在列表中",
  "Transcripts and rankings": "成绩单与排名",
  "upload only; the AI never reads their content": "仅用于上传，AI 不读取其内容",
- "{n} document added": "已添加 {n} 份材料"
+ "{n} document added": "已添加 {n} 份材料",
+ "The file can't be read: {error}": "无法读取该文件：{error}",
+ "The window checked the resume after this reply and found:": "此次回复结束后，窗口检查简历文件，发现以下问题："
 }

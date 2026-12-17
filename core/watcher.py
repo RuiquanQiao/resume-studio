@@ -12,13 +12,18 @@ from typing import Callable
 
 class FileWatcher:
     def __init__(self, path: Path, digest: Callable[[str], str],
-                 on_change: Callable[[str], None], interval: float = 0.5):
+                 on_change: Callable[[str], None], interval: float = 0.5,
+                 before: Callable[[str, str], None] | None = None):
+        """`before(old_text, new_digest)`, when given, hears the text the file had until this change, ahead of
+        on_change: the one moment it can still be kept (core/store.py keep_outside)."""
         self.path = path
         self.digest = digest
         self.on_change = on_change
+        self.before = before
         self.interval = interval
         self._last_stat: tuple[int, int] | None = None
         self._last_digest: str | None = None
+        self._last_text: str | None = None
         self._stop = threading.Event()
 
     def _check(self) -> None:
@@ -37,8 +42,15 @@ class FileWatcher:
         d = self.digest(text)
         if d != self._last_digest:
             first = self._last_digest is None
+            old = self._last_text
             self._last_digest = d
+            self._last_text = text
             if not first:
+                if self.before is not None and old is not None:
+                    try:
+                        self.before(old, d)
+                    except Exception:  # noqa: BLE001 - keeping a copy must never stop the window hearing the change
+                        pass
                 self.on_change(d)
 
     def start(self) -> None:

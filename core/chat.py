@@ -303,6 +303,9 @@ class ChatRunner:
         # A workspace whose page shows a chat's state follows it here, not only the reply it started itself (国聘's
         # page said "the AI is reading" after a second message in the read chat ended, 2026-11-15).
         self.on_turn: list[Any] = []
+        # callable(chat_id, ok: bool, cancelled: bool): every reply that ends, before on_turn hears it, so a follow-up
+        # (resume/app.py's check of the data file) can tell a reply the user stopped from one that finished
+        self.on_end: list[Any] = []
         self.limits: dict[str, dict] = {}   # agent id -> its plan's usage windows
         self.default_agent: Any = lambda: agents.DEFAULT   # callable() -> the agent a new chat runs on
         # the app's own code is read-only to every chat (core/codeguard.py); None in tests that don't need it
@@ -595,6 +598,11 @@ class ChatRunner:
         if turn.on_done:
             try:
                 turn.on_done(ok)
+            except Exception:  # noqa: BLE001 - a follow-up must never break the chat
+                pass
+        for fn in list(self.on_end):
+            try:
+                fn(turn.chat_id, ok, bool(turn.cancelled))
             except Exception:  # noqa: BLE001 - a follow-up must never break the chat
                 pass
         self._turned(turn.chat_id, False)

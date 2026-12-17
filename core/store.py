@@ -112,7 +112,7 @@ def merge_into(target: Any, new: Any) -> Any:
 
 
 class YamlStore:
-    def __init__(self, path: str | os.PathLike, history_keep: int = 50, upgrade=None):
+    def __init__(self, path: str | os.PathLike, history_keep: int = 100, upgrade=None):
         self.path = Path(path).resolve()
         self.upgrade = upgrade  # brings an older document up to date in memory, on every read
         self.state_dir, self.cache_dir = data_dirs(self.path)
@@ -125,6 +125,7 @@ class YamlStore:
         self._yaml.indent(mapping=2, sequence=4, offset=2)
         self._yaml.allow_unicode = True
         self._parsed: tuple[str, Any] | None = None   # (digest, document) of the text parsed last; never handed out
+        self._wrote: set[str] = set()   # digests of the texts this store wrote lately: a change to one is its own
 
     # ---- reading -------------------------------------------------------
     def exists(self) -> bool:
@@ -191,20 +192,26 @@ class YamlStore:
     # ---- writing -------------------------------------------------------
     def save(self, doc: Any) -> str:
         with self.lock:
-            text = self.dump(doc)
-            self._snapshot()
-            tmp = self.path.with_name(self.path.name + ".tmp")
-            tmp.write_text(text, encoding="utf-8", newline="\n")
-            self._replace(tmp)
-            return self.digest_text(text)
+            return self.write_text(self.dump(doc))
 
     def write_text(self, text: str) -> str:
         with self.lock:
             self._snapshot()
+            digest = self.digest_text(text)
+            self._wrote = (self._wrote | {digest}) if len(self._wrote) < 64 else {digest}
             tmp = self.path.with_name(self.path.name + ".tmp")
             tmp.write_text(text, encoding="utf-8", newline="\n")
             self._replace(tmp)
-            return self.digest_text(text)
+            return digest
+
+    def keep_outside(self, old_text: str, new_digest: str) -> None:
+        """The file changed and the window didn't write it (an AI's edit, an editor): keep the text it had until
+        then, as a save keeps the one before it. Without this, fifteen days of AI edits left no copy to go back
+        to, and one that wrote seven entries twice could not be undone (2026-12-17)."""
+        with self.lock:
+            if new_digest in self._wrote or not old_text.strip():
+                return
+            self._snapshot(old_text.encode("utf-8"), "-outside")
 
     def _replace(self, tmp: Path) -> None:
         """Move the new text into place. On Windows a reader that has the file open for a moment (the
@@ -217,12 +224,14 @@ class YamlStore:
                 time.sleep(wait)
         os.replace(tmp, self.path)
 
-    def _snapshot(self) -> None:
-        if not self.path.exists():
-            return
+    def _snapshot(self, data: bytes | None = None, tag: str = "") -> None:
+        if data is None:
+            if not self.path.exists():
+                return
+            data = self.path.read_bytes()
         self.history_dir.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
-        (self.history_dir / f"{stamp}.yaml").write_bytes(self.path.read_bytes())
+        (self.history_dir / f"{stamp}{tag}.yaml").write_bytes(data)
         snaps = sorted(self.history_dir.glob("*.yaml"))
         for old in snaps[: max(0, len(snaps) - self.history_keep)]:
             try:
