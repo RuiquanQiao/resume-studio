@@ -172,13 +172,19 @@ def reexec_in_venv(windowed: bool = False, detach: bool = False) -> None:
     sys.exit(subprocess.call(cmd))
 
 
-DEFAULT_DATA = ROOT / "resume.yaml"   # git-ignored; never somewhere outside the skill by surprise
+# the user's data in one folder of its own inside the skill (git-ignored; never somewhere outside the skill by
+# surprise): the data file, resume-studio-data/ and exports/. Before 2026-12-17 they lay loose in the skill's folder,
+# among the code (LEGACY_DATA); the window moves them in on its next start (scripts/studio.py settle_data).
+DATA_HOME = ROOT / "data"
+DEFAULT_DATA = DATA_HOME / "resume.yaml"
+LEGACY_DATA = ROOT / "resume.yaml"
 # the app's own preferences (interface language, last data file); a trial run points this elsewhere
 PREFS_DIR = Path(os.environ.get("RESUME_STUDIO_PREFS") or LOCAL)
 
 
 def resolve_data(arg: str | None) -> Path:
-    """--data > $RESUME_STUDIO_DATA > the file last opened in the window's Settings > <skill>/resume.yaml"""
+    """--data > $RESUME_STUDIO_DATA > the file last opened in the window's Settings > <skill>/data/resume.yaml
+    (<skill>/resume.yaml while the data still lies loose there, until the window moves it into data/)"""
     if arg:
         return Path(arg).expanduser().resolve()
     env = os.environ.get("RESUME_STUDIO_DATA")
@@ -190,6 +196,14 @@ def resolve_data(arg: str | None) -> Path:
         saved = None
     if saved and Path(saved).is_file():
         return Path(saved)
+    return default_data()
+
+
+def default_data() -> Path:
+    """The data file when none was chosen: data/resume.yaml, or the loose one an older version left in the skill's
+    folder while it is still there (and data/ isn't)."""
+    if not DEFAULT_DATA.is_file() and LEGACY_DATA.is_file():
+        return LEGACY_DATA
     return DEFAULT_DATA
 
 

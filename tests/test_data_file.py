@@ -80,12 +80,12 @@ def test_launch_opens_the_remembered_file(tmp_path, monkeypatch):
     saved.write_text("{}", encoding="utf-8")
     monkeypatch.delenv("RESUME_STUDIO_DATA", raising=False)
     monkeypatch.setattr(_bootstrap, "PREFS_DIR", tmp_path)
-    assert _bootstrap.resolve_data(None) == _bootstrap.DEFAULT_DATA
+    assert _bootstrap.resolve_data(None) == _bootstrap.default_data()
     (tmp_path / "prefs.json").write_text(json.dumps({"data": str(saved)}), encoding="utf-8")
     assert _bootstrap.resolve_data(None) == saved
     assert _bootstrap.resolve_data(str(tmp_path / "x.yaml")) == (tmp_path / "x.yaml").resolve()   # --data wins
     saved.unlink()
-    assert _bootstrap.resolve_data(None) == _bootstrap.DEFAULT_DATA                  # gone: back to the default
+    assert _bootstrap.resolve_data(None) == _bootstrap.default_data()                  # gone: back to the default
 
 
 def test_old_studio_folder_becomes_the_data_folder(tmp_path):
@@ -166,3 +166,69 @@ def test_move_takes_everything_and_keeps_working(server, data_file, tmp_path, mo
     assert server.req("GET", "/api/state")[1]["data_path"] == str(dest / "resume.yaml")
     prefs = json.loads((data_file.parent / "local" / "prefs.json").read_text(encoding="utf-8"))
     assert prefs["data"] == str(dest / "resume.yaml")
+
+
+def test_loose_data_moves_into_its_own_folder_once_no_window_has_it(tmp_path, monkeypatch):
+    """2026-12-17: the data file, resume-studio-data/ and exports/ lay loose in the skill's folder among its code.
+    The next start moves them into <skill>/data as they are (caches too, nothing copied), chats pointed at the new
+    place; a window still open on the old place keeps it until it closes."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import _bootstrap
+    import studio as launcher
+
+    skill = tmp_path / "skill"
+    skill.mkdir()
+    loose = skill / "resume.yaml"
+    loose.write_text(SAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    rec = skill / "resume-studio-data"
+    (rec / "hunt").mkdir(parents=True)
+    (rec / "hunt" / "companies.json").write_text('{"next": 1, "companies": []}', encoding="utf-8")
+    (rec / ".cache").mkdir()
+    (rec / ".cache" / "claude-info.json").write_text("{}", encoding="utf-8")
+    (rec / "chats").mkdir()
+    (rec / "chats" / "c1.json").write_text(json.dumps({"files": [str(rec / "hunt" / "x.png")]}), encoding="utf-8")
+    (skill / "exports").mkdir()
+    (skill / "exports" / "ALL.pdf").write_bytes(b"%PDF")
+    monkeypatch.setattr(_bootstrap, "LEGACY_DATA", loose)
+    monkeypatch.setattr(_bootstrap, "DATA_HOME", skill / "data")
+    monkeypatch.setattr(_bootstrap, "DEFAULT_DATA", skill / "data" / "resume.yaml")
+
+    # a window still has it open: it stays
+    assert launcher.settle_data(loose, lambda state, expect: "http://127.0.0.1:1/") == loose
+    assert loose.is_file() and not (skill / "data").exists()
+
+    new = launcher.settle_data(loose, lambda state, expect: None)
+    home = skill / "data"
+    assert new == home / "resume.yaml" and new.is_file()
+    assert sorted(p.name for p in skill.iterdir()) == ["data"]                   # nothing of the user's left among the code
+    assert sorted(p.name for p in home.iterdir()) == ["exports", "resume-studio-data", "resume.yaml"]
+    assert (home / "resume-studio-data" / "hunt" / "companies.json").is_file()
+    assert (home / "resume-studio-data" / ".cache" / "claude-info.json").is_file()   # moved, not rebuilt
+    assert (home / "exports" / "ALL.pdf").read_bytes() == b"%PDF"
+    chat = json.loads((home / "resume-studio-data" / "chats" / "c1.json").read_text(encoding="utf-8"))
+    assert chat["files"] == [str(home / "resume-studio-data" / "hunt" / "x.png")]
+    assert launcher.settle_data(new, lambda state, expect: None) == new        # once: data/ is home now
+
+
+def test_a_move_that_cannot_finish_leaves_the_data_where_it_was(tmp_path, monkeypatch):
+    from resume import datafolder
+
+    loose = tmp_path / "resume.yaml"
+    loose.write_text(SAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "resume-studio-data" / "plan").mkdir(parents=True)
+    (tmp_path / "exports").mkdir()
+    real = type(loose).rename
+
+    def held(self, target):   # exports/ is held open by another program
+        if self.name == "exports":
+            raise PermissionError("in use")
+        return real(self, target)
+
+    monkeypatch.setattr(type(loose), "rename", held)
+    try:
+        datafolder.move_home(loose, tmp_path / "data")
+        raise AssertionError("the move should have failed")
+    except PermissionError:
+        pass
+    assert loose.is_file() and (tmp_path / "resume-studio-data" / "plan").is_dir() and (tmp_path / "exports").is_dir()
+    assert not (tmp_path / "data" / "resume.yaml").exists()

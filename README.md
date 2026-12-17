@@ -14,8 +14,9 @@ It is also a first attempt at "skills with a UI": `core/` knows nothing about re
 - Or, inside Claude Code: `/resume-studio`.
 - Or from a shell: `python scripts/studio.py [--window] [--data other/resume.yaml]`.
 
-Your data is `resume.yaml` plus the `resume-studio-data/` folder next to it (companies, applications,
-the plan, subsets' versions, chats, history), and `exports/` for the PDFs. Inside the data folder,
+Your data lives in one folder of its own, `data/` (git-ignored): `resume.yaml` plus the `resume-studio-data/`
+folder next to it (companies, applications, the plan, subsets' versions, chats, history), and `exports/` for the
+PDFs. Inside the data folder,
 `.cache/` is only what the app rebuilds by itself (LaTeX builds, screenshots); it is safe to delete.
 All of it is git-ignored, so pulling updates never touches it. Settings (the gear, Ctrl+,) shows the
 data file and can open or start another one anywhere, move your data to another folder, or export all

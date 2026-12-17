@@ -544,8 +544,9 @@ python <skill>/scripts/browser.py push <site> <id> [--dry]   # make an approved 
 
 - `Resume Studio.exe`: double-click to open the window (source in `launcher/`, icon in `assets/`, rebuilt
   with `scripts/build_launcher.py`).
-- `resume.yaml`, `resume-studio-data/`, `exports/`: the user's data, chats, history and exported PDFs;
-  all git-ignored. `resume-studio-data/.cache/` is what the app rebuilds itself (builds, screenshots,
+- `data/`: the user's data in one folder of its own, git-ignored: `data/resume.yaml`, `data/resume-studio-data/`
+  (records, chats, history) and `data/exports/` (PDFs). Before 2026-12-17 the three lay loose in the skill's
+  folder; the window moves them into `data/` on its next start (`scripts/studio.py` `settle_data`). `resume-studio-data/.cache/` is what the app rebuilds itself (builds, screenshots,
   agents' info, the open window's address): never the user's work. An old `.studio/` becomes
   `resume-studio-data/` on the next start.
 - `core/`: the resume-independent "skill + window" layer: YAML store, file watcher, SSE, HTTP server,

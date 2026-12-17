@@ -102,6 +102,36 @@ def move(studio: Studio, folder: Path) -> tuple[Path, list[str]]:
     return folder / studio.store.path.name, left
 
 
+def move_home(old_file: Path, folder: Path) -> Path:
+    """The data an older version left loose in the app's folder, among its code (the data file, resume-studio-data/,
+    exports/), goes into a folder of its own, as it is: renamed on the same disk, so its caches go along and nothing
+    is copied. All or nothing: what moved goes back when one piece can't (a file held open). Returns the new data
+    file; raises OSError (or ValueError when `folder` already holds one of the pieces) and leaves the old place as it
+    was. Only while no window has the data open."""
+    studio = Studio(old_file)
+    pieces = parts(studio)
+    folder.mkdir(parents=True, exist_ok=True)
+    taken = [name for _, name in pieces if (folder / name).exists()]
+    if taken:
+        raise ValueError(f"{folder} already has {', '.join(taken)}")
+    done: list[tuple[Path, Path]] = []
+    try:
+        for src, name in pieces:
+            dst = folder / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            src.rename(dst)
+            done.append((src, dst))
+    except OSError:
+        for src, dst in reversed(done):
+            try:
+                dst.rename(src)
+            except OSError:
+                pass
+        raise
+    _repoint_chats(folder / DATA_DIR / "chats", studio.store.state_dir, folder / DATA_DIR)
+    return folder / old_file.name
+
+
 def _repoint_chats(chats: Path, old: Path, new: Path) -> None:
     """Attachments are named by their full path in the chats' records: point them at the new place."""
     pairs = [(json.dumps(str(old), ensure_ascii=False)[1:-1], json.dumps(str(new), ensure_ascii=False)[1:-1]),

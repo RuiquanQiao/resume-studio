@@ -4,7 +4,7 @@
     python scripts/studio.py                                          # in the browser
     python scripts/studio.py --data path/to/resume.yaml --port 9000 --no-browser
 
-The data file defaults to <skill>/resume.yaml (git-ignored).
+The data file defaults to <skill>/data/resume.yaml (git-ignored), with everything else of the user's beside it.
 Only one UI runs per data file: launching again brings the existing one to front.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ import threading
 import urllib.request
 import webbrowser
 
+import _bootstrap
 from _bootstrap import LOCAL, PREFS_DIR, ROOT, reexec_in_venv, resolve_data, splash_done
 
 ICON = ROOT / "assets" / "icon.ico"
@@ -80,6 +81,27 @@ def give_way(url: str, still_there) -> bool:
     return False
 
 
+def settle_data(data, running_instance):
+    """Data an older version left loose in the skill's folder (resume.yaml, resume-studio-data/, exports/ among the
+    code) moves into <skill>/data/ before the window opens on it. Not while a window has it open (that one keeps it;
+    the next start moves it), and not when the move fails: then it stays where it is, and still opens."""
+    from resume.datafolder import move_home
+    from resume.service import Studio
+
+    if data != _bootstrap.LEGACY_DATA or _bootstrap.DEFAULT_DATA.exists():
+        return data
+    store = Studio(data).store
+    if running_instance(store.cache_dir / "server.json", {"app": "resume-studio", "data": str(store.path)}):
+        return data
+    try:
+        new = move_home(data, _bootstrap.DATA_HOME)
+    except (OSError, ValueError) as e:
+        print(f"  the data stays in {data.parent}: moving it into {_bootstrap.DATA_HOME} failed ({e})")
+        return data
+    print(f"  the data moved into its own folder: {_bootstrap.DATA_HOME}")
+    return new
+
+
 def main() -> None:
     args = parse_args()
     reexec_in_venv(windowed=args.window, detach=args.window)
@@ -89,6 +111,8 @@ def main() -> None:
     from resume.service import Studio
 
     data = resolve_data(args.data)
+    if not args.data and not os.environ.get("RESUME_STUDIO_DATA"):
+        data = settle_data(data, running_instance)
     probe = Studio(data)
     state_file = probe.store.cache_dir / "server.json"
     expect = {"app": "resume-studio", "data": str(probe.store.path)}

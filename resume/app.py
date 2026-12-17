@@ -159,7 +159,9 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
     # the app's own code is read-only to every chat; what inside its folder is data stays writable
     local = inst.prefs.path.parent if inst.prefs else LOCAL
     chats.guard = CodeGuard(ROOT, lambda: [studio.store.state_dir, studio.store.path, studio.store.cache_dir,
-                                           local, ROOT / ".local", ROOT / ".cache"])
+                                           local, ROOT / ".local", ROOT / ".cache",
+                                           # the data's own folder (<skill>/data): exports and the rest beside the file
+                                           *([studio.data_dir] if studio.data_dir != ROOT else [])])
     tracker = EvidenceTracker(studio.store.state_dir)
     for agent_id, info in hub.infos.items():
         if agent_id == "claude" or info.agent.installed():
