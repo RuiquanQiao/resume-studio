@@ -243,14 +243,14 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         """Show the site in the browser (the user signs in there, or looks)."""
         site = site_of(req)
         st = fill.load(site.id)
-        url = str((st.get("current") or {}).get("url") or "") or site.home
+        url = site.open_url(str((st.get("current") or {}).get("url") or ""))
         if site.plain_window:
             # a site whose security check refuses a controlled browser: a plain window on the same profile (signed in
             # as before), for the user to look around in; the window's own work closes it first (leave_browse)
-            bro(lambda: browser.sign_in(url if site.owns(url) else site.home, purpose="browse"))
+            bro(lambda: browser.sign_in(url, purpose="browse"))
             return {"url": browser.signin_url, "signed_out": bool(st.get("signed_out")), "browser": browser.status()}
         bro(lambda: browser.ensure(window=True))           # opened where the user sees it, not first without a window
-        here = bro(lambda: browser.open(url if site.owns(url) else site.home))
+        here = bro(lambda: browser.open(url))
         bro(browser.front)
         browser.claim()                                    # the user's now: it stays until they close it
         said, _ = judge(site, str(here.get("url") or ""))

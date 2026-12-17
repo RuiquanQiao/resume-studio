@@ -56,6 +56,21 @@ class Site:
     # controlled one: the site's security check sees a driven browser and never lets it through (BOSS直聘, 2026-11-24:
     # 职位 went to /web/passport/zp/security.html and back, over and over)
     plain_window: bool = False
+    # the user's own account page on the site, where all their resumes are listed (个人中心 / 简历管理), recorded by a
+    # read: "Open {site}" goes there. Never a single resume's edit page: that address carries one resume's id, and
+    # once that resume is gone the page says 简历不存在 and saves nothing (立讯精密 on HotJob, 2026-12-17: the user
+    # filled a whole form there for nothing)
+    account: str = ""
+
+    def open_url(self, last_read: str = "") -> str:
+        """Where "Open {site}" goes: the account page when one is recorded; a company's careers site, else its home
+        page (a 网申 page last read is one resume's edit page, never the way in); a platform's page last read (its
+        profile), else its home."""
+        if self.account and self.owns(self.account):
+            return self.account
+        if self.kind != "company" and last_read and self.owns(last_read):
+            return last_read
+        return self.home
 
     def forbids(self, name: str) -> str:
         """The rule a control's name breaks ("" for none): applying, messaging, a job-seeking status, paying."""
@@ -70,7 +85,7 @@ class Site:
                 "basics": self.basics, "limits": self.limits, "preset": self.preset, "notes": self.notes,
                 "learned": self.learned, "kind": self.kind, "company": self.company, "system": self.system,
                 "learned_from": self.learned_from, "app_store": self.app_store, "plain_window": self.plain_window,
-                "fields": {s: self.fields(s) for s in self.sections if s in FIELDS}}
+                "account": self.account, "fields": {s: self.fields(s) for s in self.sections if s in FIELDS}}
 
     def owns(self, url: str) -> bool:
         host = (urlparse(url).hostname or "").lower()
@@ -149,6 +164,9 @@ COMPANY_GUIDE = """\
 - This is {company}'s own careers site (网申): the user's profile here is the online resume {company} reads with
   every application made on this site. Start at the address above; the online resume is usually under 个人中心,
   我的简历, 简历管理 or 在线简历, or it is the sign-up form itself. Find it and remember its address for the chat.
+- Send the address of the user's account page there, the one that lists all of their resumes (个人中心 / 简历管理),
+  as `site.account` with the route or profile: "Open {company}" goes there. Never a single resume's edit page (an
+  address with a resume's id in it, like resumeId=…): once that resume is gone, the page saves nothing.
 - Map the site's sections: 实习经历 / 工作经历 = experience, 项目经历 = projects, 教育经历 = education,
   获奖经历 / 荣誉奖励 = awards, 技能 / 专业技能 = skills, 自我评价 / 个人优势 = about.
 - Careers sites also ask for personal information a resume doesn't carry: 政治面貌, 民族, 证件号码, 家庭住址, 期望薪资,
@@ -188,7 +206,8 @@ def company_site(rec: dict, company: dict) -> Site | None:
     return Site(id=str(rec["id"]), name=name, home=home, domains=domains, lang=str(rec.get("lang") or ""),
                 sections=sections, basics=basics, limits=limits, lacks=lacks, guide=guide, notes=str(rec.get("notes") or ""),
                 learned=bool(rec.get("learned")), kind="company", company=str(company.get("id") or ""),
-                system="" if own_system(system) else system, learned_from=str(rec.get("learned_from") or ""))
+                system="" if own_system(system) else system, learned_from=str(rec.get("learned_from") or ""),
+                account=str(rec.get("account") or ""))
 
 
 # an address that is a sign-in page, on any site: /login, /signin, /passport/…, /sso, /auth/… (国聘 sent a signed-out
@@ -240,7 +259,7 @@ def build(rec: dict, companies: dict[str, dict] | None = None) -> Site | None:
         c = (companies or {}).get(str(rec.get("company") or ""))
         return company_site(rec, c) if c else None
     base = PRESETS.get(str(rec.get("preset") or ""))
-    over = {k: str(rec[k]) for k in ("name", "home", "lang", "notes") if rec.get(k)}
+    over = {k: str(rec[k]) for k in ("name", "home", "lang", "notes", "account") if rec.get(k)}
     if base is not None:
         site = dataclasses.replace(base, id=sid, **over)
         if site.home != base.home and domain_of(site.home) not in base.domains:
@@ -255,4 +274,5 @@ def build(rec: dict, companies: dict[str, dict] | None = None) -> Site | None:
     lacks = {s: [f for f in fs if f in FIELDS.get(s, [])] for s, fs in (rec.get("lacks") or {}).items() if s in FIELDS}
     return Site(id=sid, name=over.get("name") or domain_of(home), home=home, domains=[domain_of(home)],
                 lang=over.get("lang", ""), sections=sections, basics=basics, limits=limits, lacks=lacks,
-                guide=GENERIC_GUIDE, notes=over.get("notes", ""), learned=bool(rec.get("learned")))
+                guide=GENERIC_GUIDE, notes=over.get("notes", ""), learned=bool(rec.get("learned")),
+                account=over.get("account", ""))

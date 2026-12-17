@@ -153,7 +153,7 @@ Resume Studio then runs by itself every time, without you. {why} Change nothing 
 {guide(site)}
 
 ## What to do
-1. `{b} open {site.home}`. If it lands on a sign-in page, run `{b} signed-out {site.id}`, tell the user in one
+1. `{b} open {site.account or site.home}`. If it lands on a sign-in page, run `{b} signed-out {site.id}`, tell the user in one
    line to sign in in the browser window, and run `{b} wait-signed-in {site.id}`: it returns once they have
    (run it again while it says "not signed in yet"), and you go on in the same reply. Don't end the reply to
    ask them to tell you. Note the real profile address it ends on.
@@ -231,6 +231,8 @@ def apply_context(site: Site, data_path: str, items: list[dict], current_url: st
                 "now_on_site": i.get("site_label") or (i["label"] if i["op"] != "add" else None),
                 "set": {f["name"]: f["to"] for f in i["fields"]} if i["op"] != "remove" else None}
     plan = [one(i) for i in items]
+    account_line = (f"\n  If it no longer shows the resume (简历不存在, an empty form, an error), start from the user's account page "
+                    f"{site.account} and open the resume from there." if site.account and site.account != current_url else "")
     return f"""\
 # Resume Studio · update the {site.name} profile
 
@@ -275,7 +277,7 @@ A field the site doesn't have: leave it out and say so in the report note.
 ```
 
 ## How
-- The profile was read at {current_url or site.home}: open that page directly.
+- The profile was read at {current_url or site.home}: open that page directly.{account_line}
 - Before each change: `{cli(data_path)} report {site.id} <id> doing`. After it is saved and you checked
   the page shows it: `report {site.id} <id> done`. If it can't be done: `report {site.id} <id> failed
   --note "why"` and go on with the next one. The window shows each one's state live.

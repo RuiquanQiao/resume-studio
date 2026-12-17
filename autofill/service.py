@@ -22,6 +22,8 @@ from core.store import fingerprint
 
 APPLY_STATES = ("doing", "done", "failed", "skipped")
 SITE_FIELDS = ("name", "home", "lang", "notes")   # what the user can change on any site in the list
+# an address that names one resume (resumeId=…, cvId=…): never a site's account page (sites.py `Site.account`)
+ACCOUNT_ID = re.compile(r"[?&#/](resume_?id|cv_?id|resume_?no)=", re.I)
 
 
 class Autofill:
@@ -244,6 +246,12 @@ class Autofill:
         lacks = shape.get("lacks") or {}
         if not isinstance(lacks, dict) or not all(s in profile.FIELDS and isinstance(fs, list) for s, fs in lacks.items()):
             errs.append("`site.lacks` must map a section to the fields it has no place for")
+        account = str(shape.get("account") or "").strip()
+        if account and not (sites.valid_home(account) and site.owns(account)):
+            errs.append("`site.account` must be an address on this site: the page that lists the user's resumes")
+        elif account and ACCOUNT_ID.search(account):
+            errs.append("`site.account` is one resume's own page (its address names the resume): send the page that "
+                        "lists all of the user's resumes (个人中心 / 简历管理)")
         if errs:
             return site, errs
         with self.lock:
@@ -253,6 +261,8 @@ class Autofill:
                 return site, []
             rec.update(sections=secs, basics=basics, limits={str(k): v for k, v in limits.items()},
                        lacks={s: [str(f) for f in fs] for s, fs in lacks.items()}, learned=True)
+            if account:
+                rec["account"] = account
             rec.pop("learned_from", None)   # read on the site itself now
             self._write_records(recs)
             out = sites.build(rec, self._companies() if rec.get("kind") == "company" else None) or site
