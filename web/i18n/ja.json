@@ -2891,5 +2891,19 @@
  "Not done yet. The window checked the resume and found:": "まだ完了していません。ウィンドウが履歴書を確認し、次の問題が見つかりました：",
  "Still wrong after the AI finished: {n} problem": "AI の完了後も {n} 件の問題が残っています",
  "{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%": "{lang}：「{entry}」の箇条書き {n} は 1 行の {pct}% で、{lo}–{hi}% の範囲外です",
- "{lang}: the resume runs to {n} pages": "{lang}：履歴書が {n} ページになっています"
+ "{lang}: the resume runs to {n} pages": "{lang}：履歴書が {n} ページになっています",
+ "Line under the title": "タイトル下の行",
+ "Subtitle and tech line": "サブタイトルと技術キーワードの行",
+ "The subtitle and tech keywords share one line: it is {pct}% of a line and must fill {lo}–100%, never onto a second line": "サブタイトルと技術キーワードは同じ行にあります：現在 1 行の {pct}% で、{lo}–100% に収め、改行しないでください",
+ "This line is {pct}% of a line and must stay on one line": "この行は 1 行の {pct}% で、改行してはいけません",
+ "over one line": "1 行を超えています",
+ "too short (under {lo}%)": "短すぎます（{lo}% 未満）",
+ "{lang} lines under a title out of range (the subtitle and tech line: {lo}–100% of one line)": "{lang}：タイトル下の行が範囲外です（サブタイトルと技術キーワードの行：1 行の {lo}–100%）",
+ "{lang}: a line under the title of “{entry}” runs past one line ({pct}% of a line)": "{lang}：「{entry}」のタイトル下の行が 1 行を超えています（{pct}%）",
+ "{lang}: the subtitle and tech line of “{entry}” fills {pct}% of a line, under {lo}%": "{lang}：「{entry}」のサブタイトルと技術キーワードの行が 1 行の {pct}% で、{lo}% 未満です",
+ "{lang}: the subtitle and tech line of “{entry}” runs past one line ({pct}% of a line)": "{lang}：「{entry}」のサブタイトルと技術キーワードの行が 1 行を超えています（{pct}%）",
+ "{line}: {state}": "{line}：{state}",
+ "{n} line under a title out of range": "タイトル下の {n} 行が範囲外です",
+ "Bullets and the subtitle and tech line in this section are held to the length range under Layout. Select to stop": "このセクションの箇条書きとサブタイトル・技術キーワードの行は、レイアウトの行長範囲に従います。選択すると解除します",
+ "This section is not held to the length range (education, awards and the like are short by nature). Select to hold it": "このセクションは行長範囲の対象外です（学歴・受賞歴などは本来短いため）。選択すると適用します"
 }

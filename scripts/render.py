@@ -84,6 +84,17 @@ def main() -> int:
                       f"text is {round(b['fill'] * 100)}% of one line: {b['text']}")
         if not long and not short:
             print(f"    every bullet is within {lo}-{hi}% of a line (the range set under Layout)")
+        subs = studio.meta_report(r)
+        r["meta_lines"] = subs
+        if subs:
+            print(f"    {len(subs)} line(s) under an entry's title out of order. The line with the tech keywords (Classic: "
+                  f"subtitle | tech) must fill {lo}-100% of one line; any other line under the title must fit on one line. "
+                  "Change the subtitle or the tech keywords, by the writing rules (no trivial keywords as filler):")
+            for s in subs:
+                what = "subtitle + tech line" if s["kind"] == "tech" else f"{s['kind']} line"
+                state = "too short" if s["short"] else f"{s['lines']} line(s)"
+                print(f"    - {s['id']} \"{s['title']}\" {what}: {state}, {round(s['fill'] * 100)}% of one line; "
+                      f"subtitle: {s['text']}")
         for m in r.get("missing") or []:
             parts = list(m.get("fields") or []) + ([f"bullets {m['bullets']}"] if m.get("bullets") else [])
             print(f"    missing {r['lang']} text (falls back to another language): {m['id']} {', '.join(parts)}")

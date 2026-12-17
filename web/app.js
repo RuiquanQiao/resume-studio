@@ -191,6 +191,7 @@ const ui = {
   layoutOpen: false,
   ai: {},        // entryId -> {chat, action, snapshot, done}: what Claude was asked to change, for the diff + undo
   lines: {},     // lang -> {entryId: {bulletIndex: {n, fill}}}: measured by the last render in that language
+  meta: {},      // lang -> {entryId: {kind: {n, fill}}}: the lines under each title (resume/render/latex.py _meta_lines)
   linesFor: {},  // lang -> subset id the measurement belongs to
   missing: [],   // entries lacking text in the previewed language (from the last render)
   evidence: {},  // entryId -> {state, paths: [...]}: have the project folders changed since Claude read them
@@ -1181,7 +1182,7 @@ function pickerField(kind, { value = "", label, placeholder, cls = "", id } = {}
   return btn;
 }
 
-function tfield(label, obj, key, { i18n = false, multiline = false, placeholder = "", rows = 2, hint = "", link = false } = {}) {
+function tfield(label, obj, key, { i18n = false, multiline = false, placeholder = "", rows = 2, hint = "", link = false, extra = null } = {}) {
   const val = i18n ? getT(obj[key], ui.editLang) : (obj[key] ?? "");
   const onInput = (ev) => { obj[key] = i18n ? setT(obj[key], ui.editLang, ev.target.value) : ev.target.value; touch(); };
   const attrs = { placeholder, oninput: onInput, "data-key": key, spellcheck: "false" };
@@ -1190,7 +1191,7 @@ function tfield(label, obj, key, { i18n = false, multiline = false, placeholder 
   const tag = i18n && langs().length > 1
     ? h("span", { class: "lang-tag" + (neutral ? " neutral" : ""), title: neutral ? t("Every language shares this text for now; once edited, each language keeps its own") : "" }, neutral ? t("Shared") : langShort(ui.editLang))
     : null;
-  return h("div", { class: "field" }, h("label", null, label, tag, hint && h("span", { class: "hint" }, hint)), link ? linkOpen(input) : input);
+  return h("div", { class: "field" }, h("label", null, label, tag, hint && h("span", { class: "hint" }, hint), extra), link ? linkOpen(input) : input);
 }
 
 function entryForm(e = ui.draft, { out = false } = {}) {
@@ -1223,7 +1224,7 @@ function entryForm(e = ui.draft, { out = false } = {}) {
   ];
   if (!isList) {
     basics.push(
-      h("div", { class: "grid2" }, tfield(t("Subtitle"), e, "subtitle", { i18n: true, placeholder: t("Position / degree / role") }), tfield(t("Location"), e, "location", { i18n: true })),
+      h("div", { class: "grid2" }, tfield(t("Subtitle"), e, "subtitle", { i18n: true, placeholder: t("Position / degree / role"), extra: metaChip(e.id) }), tfield(t("Location"), e, "location", { i18n: true })),
       h("div", { class: "grid2 month-dates" }, monthField(t("Start"), e, "start"), monthField(t("End"), e, "end")),
       tfield(t("Link"), e, "link", { placeholder: "https://…", link: true }));
   }
@@ -1289,8 +1290,9 @@ function bulletNotes(e) {
   const m = measuredFor(e.id, L);
   // only bullets written in this language: an untranslated one is flagged as missing instead
   const off = entryOffLine(e, m, L);
-  if (off.length) {
-    out.push(noteBar("compress", offLineText(off),
+  const metaOffs = metaProblems(L).filter((x) => x.id === e.id);   // the subtitle and tech line too: the button covers it
+  if (off.length || metaOffs.length) {
+    out.push(noteBar("compress", [off.length && offLineText(off), ...metaOffs.map((x) => t("{line}: {state}", { line: metaName(x.kind), state: x.off === "short" ? t("too short (under {lo}%)", { lo: pctOf(lineRange()[0]) }) : t("over one line") }))].filter(Boolean).join(t(", ")),
       ui.chat.available && h("button", { class: "btn sm", "data-ai": "entry:" + e.id, onclick: () => aiEntry("fit", e.id, { lang: L }) }, icon("sparkle"), t("Let AI adjust the length")), "warn"));
   } else if (m === null && e.bullets.some((b) => getT(b, L))) {
     out.push(h("div", { class: "note-line" }, icon("alert"), isAll() ? t("This entry's section is hidden, so it isn't in the preview and its lines can't be measured.") : t("This entry isn't ticked in “{job}”, so it isn't in the preview and its lines can't be measured.", { job: subsetName(subset()) })));
@@ -1912,8 +1914,10 @@ function sectionsForm() {
         }).then(buildEditorKeepDraft) }),
       h("input", { value: s.id, title: t("Section ID (the section field of entries)"), spellcheck: "false", oninput: (ev) => { s.id = ev.target.value; touch(); } }),
       h("input", { value: getT(s.title, ui.editLang), placeholder: t("Title shown"), oninput: (ev) => { s.title = setT(s.title, ui.editLang, ev.target.value); touch(); } }),
-      uiSeg([{ value: "timeline", label: t("Timeline"), tip: t("Title + dates + bullets") }, { value: "list", label: t("List"), tip: t("“Category: items”, one per line, good for skills") }],
-        s.kind || "timeline", (kind) => { s.kind = kind; touch(); buildEditorKeepDraft(); }, { cls: "sm", label: t("Section type") }),
+      h("div", { class: "sec-kind" },
+        uiSeg([{ value: "timeline", label: t("Timeline"), tip: t("Title + dates + bullets") }, { value: "list", label: t("List"), tip: t("“Category: items”, one per line, good for skills") }],
+          s.kind || "timeline", (kind) => { s.kind = kind; touch(); buildEditorKeepDraft(); }, { cls: "sm", label: t("Section type") }),
+        (s.kind || "timeline") === "timeline" && fitToggle(s)),
       h("button", { class: "btn icon sm ghost danger", disabled: used, title: used ? t("Some entries are still in this section") : t("Delete section"), onclick: () => { list.splice(i, 1); touch(); buildEditorKeepDraft(); } }, icon("x"))));
   });
   rows.append(h("button", { class: "btn sm", onclick: () => { list.push({ id: `section-${list.length + 1}`, title: t("New section"), kind: "timeline" }); touch(); buildEditorKeepDraft(); } }, icon("plus"), t("Add section")));
@@ -2531,6 +2535,61 @@ function longBullets(lang = (subset() || {}).lang) {
   }
   return out;
 }
+// The lines under an entry's title (resume/service.py meta_report; user, 2026-12-17: "副标题+技术关键词一行"): the line
+// with the tech keywords (Classic: subtitle | tech) fills the range's least to 100% of one line; any other only
+// stays on one line. kind: "tech" | "sub" | "link".
+// Which sections the length range holds (resume/model.py section_fits; user, 2026-12-17: "长度要求是只约束实习经历和
+// 项目经历的"): experience, internships and projects by default; the section's own switch wins.
+const FIT_SECTIONS = ["experience", "internship", "internships", "work", "projects"];
+const sectionFits = (s) => s.fit ?? FIT_SECTIONS.includes(String(s.id));
+function fitToggle(s) {
+  const on = sectionFits(s);
+  return h("button", { class: "btn icon sm ghost fit-toggle" + (on ? " on" : ""), "aria-pressed": String(on),
+    title: on ? t("Bullets and the subtitle and tech line in this section are held to the length range under Layout. Select to stop")
+      : t("This section is not held to the length range (education, awards and the like are short by nature). Select to hold it"),
+    onclick: () => { s.fit = !on; touch(); buildEditorKeepDraft(); } }, icon("compress"));
+}
+
+function metaOff(x, kind) {
+  if (!x) return null;
+  if (x.n > 1 || x.fill > 1 + 1e-9) return "long";
+  return kind === "tech" && x.fill < lineRange()[0] - 1e-9 ? "short" : null;
+}
+function metaMeasured(id, lang) {
+  if (ui.linesFor[lang] !== ui.subsetId || !inPreview(id)) return null;
+  return (ui.meta[lang] || {})[id] || null;
+}
+// the line the Subtitle field sits on: in Classic the one with the tech keywords, elsewhere the title line
+function subtitleLine(id, lang) {
+  const m = metaMeasured(id, lang);
+  if (!m) return null;
+  const kind = m.sub ? "sub" : m.tech ? "tech" : null;
+  return kind && { kind, ...m[kind] };
+}
+function metaProblems(lang = (subset() || {}).lang) {
+  if (ui.linesFor[lang] !== ui.subsetId) return [];
+  const out = [];
+  for (const [id, kinds] of Object.entries(ui.meta[lang] || {})) {
+    const e = entryById(id);
+    if (!e || lacks(e.subtitle, lang)) continue;   // shown in another language for now: flagged as missing instead
+    for (const [kind, x] of Object.entries(kinds)) { const off = metaOff(x, kind); if (off) out.push({ id, kind, off, ...x }); }
+  }
+  return out;
+}
+const metaName = (kind) => kind === "tech" ? t("Subtitle and tech line") : t("Line under the title");
+function metaChip(id) {
+  const x = subtitleLine(id, ui.editLang);
+  if (!x) return h("span", { class: "line-chip meta-chip none", "data-meta": id });
+  const pct = Math.round(x.fill * 100), lo = pctOf(lineRange()[0]);
+  const off = metaOff(x, x.kind);
+  const tip = x.kind === "tech"
+    ? t("The subtitle and tech keywords share one line: it is {pct}% of a line and must fill {lo}–100%, never onto a second line", { pct, lo })
+    : t("This line is {pct}% of a line and must stay on one line", { pct });
+  if (off === "long") return h("span", { class: "line-chip meta-chip long", "data-meta": id, title: tip }, x.n > 1 ? t("{n} line", { n: x.n }, "{n} lines") : t("Too long"));
+  if (off === "short") return h("span", { class: "line-chip meta-chip short", "data-meta": id, title: tip }, t("Short"));
+  return h("span", { class: "line-chip meta-chip ok", "data-meta": id, title: tip }, t("{n} line", { n: 1 }, "{n} lines"));
+}
+
 // "2 bullets too long (over 100%), 1 too short (under 70%)": what the measurement found, in one phrase
 function offLineText(list) {
   const long = list.filter((b) => !b.short).length, short = list.length - long;
@@ -2551,6 +2610,7 @@ function paintLines() {
       const i = +chip.dataset.line;
       chip.replaceWith(lineChip(i, m, bulletState(e.bullets[i], L)));
     }
+    for (const chip of card.querySelectorAll(".meta-chip")) chip.replaceWith(metaChip(e.id));
     const notes = card.querySelector(".bullet-notes");
     if (notes) notes.replaceChildren(...bulletNotes(e));
   }
@@ -2751,7 +2811,7 @@ async function doRender() {
     clearTimeout(busyTimer);
     if (vid === ui.subsetId && !(VS.viewing && VS.viewing.subset === vid)) {
       r.last = res;
-      if (res.ok) { ui.lines[res.lang] = res.lines || {}; ui.linesFor[res.lang] = vid; ui.missing = res.missing || []; }
+      if (res.ok) { ui.lines[res.lang] = res.lines || {}; ui.meta[res.lang] = res.meta || {}; ui.linesFor[res.lang] = vid; ui.missing = res.missing || []; }
       await showPages(res);
       setBadge(res);
       paintLines();
@@ -2774,7 +2834,7 @@ async function measureEditLang(vid) {
   if (!v || v.id !== vid || langs().length < 2 || L === v.lang) return;
   try {
     const res = await api("POST", `/api/subsets/${encodeURIComponent(vid)}/measure`, { lang: L });
-    if (vid === ui.subsetId && res.ok) { ui.lines[L] = res.lines || {}; ui.linesFor[L] = vid; paintLines(); }
+    if (vid === ui.subsetId && res.ok) { ui.lines[L] = res.lines || {}; ui.meta[L] = res.meta || {}; ui.linesFor[L] = vid; paintLines(); }
   } catch (_) { /* the preview's own errors are shown already */ }
 }
 
@@ -2785,16 +2845,20 @@ function renderIssues() {
   if (!v || !S || (VS.viewing && VS.viewing.subset === v.id)) { box.classList.add("hidden"); return; }   // they're about now, not a kept version
   const lang = v.lang;
   const long = longBullets(lang);
+  const metas = metaProblems(lang);
   const missing = (ui.missing || []).filter((m) => entryById(m.id));
   const items = [];
-  if (long.length) {
+  if (long.length || metas.length) {
+    const offHint = (x, short) => `${short ? t("Short") : x.n > 1 ? t("{n} line", { n: x.n }, "{n} lines") : t("Too long")} · ${Math.round(x.fill * 100)}%`;
     items.push(h("button", { class: "issue warn", "aria-haspopup": "menu", onclick: (ev) => openMenu(ev.currentTarget, [
-      { header: t("{lang} bullets out of the length range ({lo}–{hi}% of a line)", { lang: langName(lang), lo: pctOf(lineRange()[0]), hi: pctOf(lineRange()[1]) }) },
-      ...long.map((b) => { const e = entryById(b.id); return { label: t("{name} · bullet {n}", { name: display(e.title) || entryLabel(e), n: b.index + 1 }), hint: `${b.short ? t("Short") : b.n > 1 ? t("{n} line", { n: b.n }, "{n} lines") : t("Too long")} · ${Math.round(b.fill * 100)}%`, icon: "compress", onClick: () => jumpToBullet(b.id, b.index, lang) }; }),
+      long.length && { header: t("{lang} bullets out of the length range ({lo}–{hi}% of a line)", { lang: langName(lang), lo: pctOf(lineRange()[0]), hi: pctOf(lineRange()[1]) }) },
+      ...long.map((b) => { const e = entryById(b.id); return { label: t("{name} · bullet {n}", { name: display(e.title) || entryLabel(e), n: b.index + 1 }), hint: offHint(b, b.short), icon: "compress", onClick: () => jumpToBullet(b.id, b.index, lang) }; }),
+      metas.length && { header: t("{lang} lines under a title out of range (the subtitle and tech line: {lo}–100% of one line)", { lang: langName(lang), lo: pctOf(lineRange()[0]) }) },
+      ...metas.map((m) => { const e = entryById(m.id); return { label: `${display(e.title) || entryLabel(e)} · ${metaName(m.kind)}`, hint: offHint(m, m.off === "short"), icon: "compress", onClick: () => jumpToSubtitle(m.id, lang) }; }),
       "sep",
       { label: t("Let AI adjust them all"), icon: "sparkle", disabled: !ui.chat.available, onClick: () => aiBatch("batch_fit") },
       { label: t("Change the range…"), hint: t("Layout"), icon: "sliders", onClick: openLengthRange },
-    ], { minWidth: 280 }) }, icon("compress"), offLineText(long)));
+    ].filter((x) => x), { minWidth: 280 }) }, icon("compress"), [offLineText(long), metas.length && t("{n} line under a title out of range", { n: metas.length }, "{n} lines under a title out of range")].filter(Boolean).join(t(", "))));
   }
   if (missing.length && langs().length > 1) {
     items.push(h("button", { class: "issue", "aria-haspopup": "menu", onclick: (ev) => openMenu(ev.currentTarget, [
@@ -2806,6 +2870,14 @@ function renderIssues() {
   }
   box.replaceChildren(...items);
   box.classList.toggle("hidden", !items.length);
+}
+
+async function jumpToSubtitle(id, lang) {
+  if (langs().includes(lang) && ui.editLang !== lang) { ui.editLang = lang; if (docMode()) paintDocument(); }
+  await select("entry", id);
+  const card = document.querySelector(`#editor .doc-card[data-key="entry:${CSS.escape(id)}"]`) || document;
+  const input = card.querySelector('input[data-key="subtitle"]');
+  if (input) { input.scrollIntoView({ block: "center", behavior: "smooth" }); input.focus(); }
 }
 
 async function jumpToBullet(id, index, lang) {

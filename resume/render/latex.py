@@ -121,7 +121,8 @@ class LatexRenderer(Renderer):
             if last and last[0] == tex and (not want_pdf or (last[2].pdf and last[2].pdf.exists())):
                 prev = last[2]
                 return RenderResult(True, pages=prev.pages, pdf=prev.pdf, source=prev.source,
-                                    seconds=prev.seconds, lines=_bullet_lines(last[1], view), cached=True)
+                                    seconds=prev.seconds, lines=_bullet_lines(last[1], view),
+                                    meta=_meta_lines(last[1], view), cached=True)
             self._last.pop(str(build_dir), None)
             src = build_dir / "main.tex"
             src.write_text(tex, encoding="utf-8")
@@ -159,7 +160,7 @@ class LatexRenderer(Renderer):
                     pass
             result = RenderResult(ok=not errors, pages=pages, pdf=out if want_pdf and out.exists() else None,
                                   source=src, seconds=time.time() - t0, errors=errors,
-                                  lines=_bullet_lines(log, view))
+                                  lines=_bullet_lines(log, view), meta=_meta_lines(log, view))
             if result.ok:
                 self._last[str(build_dir)] = (tex, log, result)
             return result
@@ -168,9 +169,15 @@ class LatexRenderer(Renderer):
 _RSLINE_RE = re.compile(r"^RSLINE (\d+)\.(\d+) (\d+) ([\d.]+)pt ([\d.]+)pt", re.M)
 
 
+def _fit_refs(view: dict) -> dict:
+    """{ref: entry id} of the entries held to the length range: only those in a section that fits (model.section_fits:
+    experience, internships, projects by default). The others are not measured at all, so nothing flags them."""
+    return {e["ref"]: e["id"] for s in view.get("sections", []) if s.get("fit", True) for e in s.get("entries", [])}
+
+
 def _bullet_lines(log: str, view: dict) -> dict:
     """Read what \\rsitem wrote to the log: lines per bullet and how full the text is."""
-    ids = {e["ref"]: e["id"] for s in view.get("sections", []) for e in s.get("entries", [])}
+    ids = _fit_refs(view)
     out: dict = {}
     for m in _RSLINE_RE.finditer(log):
         eid = ids.get(int(m.group(1)))
@@ -178,4 +185,20 @@ def _bullet_lines(log: str, view: dict) -> dict:
             continue
         width, line = float(m.group(4)), float(m.group(5))
         out.setdefault(eid, {})[m.group(2)] = {"n": int(m.group(3)), "fill": round(width / line, 3) if line else 0}
+    return out
+
+
+_RSMETA_RE = re.compile(r"^RSMETA (\d+) (\w+) (\d+) ([\d.]+)pt ([\d.]+)pt", re.M)
+
+
+def _meta_lines(log: str, view: dict) -> dict:
+    """Read what \\rsmeta wrote: each entry's lines under its title, {entry_id: {kind: {n, fill}}} (kind `tech`: the
+    line with the tech keywords, `sub`: a subtitle line without them, `link`: a link line)."""
+    ids = _fit_refs(view)
+    out: dict = {}
+    for m in _RSMETA_RE.finditer(log):
+        eid = ids.get(int(m.group(1)))
+        if eid is not None:
+            width, line = float(m.group(4)), float(m.group(5))
+            out.setdefault(eid, {})[m.group(2)] = {"n": int(m.group(3)), "fill": round(width / line, 3) if line else 0}
     return out

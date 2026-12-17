@@ -3113,5 +3113,22 @@
   "Nach dem Abschluss der KI noch fehlerhaft: {n} Probleme"
  ],
  "{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%": "{lang}: Punkt {n} von „{entry}“ füllt {pct} % einer Zeile, außerhalb von {lo}–{hi} %",
- "{lang}: the resume runs to {n} pages": "{lang}: Der Lebenslauf umfasst {n} Seiten"
+ "{lang}: the resume runs to {n} pages": "{lang}: Der Lebenslauf umfasst {n} Seiten",
+ "Line under the title": "Zeile unter dem Titel",
+ "Subtitle and tech line": "Untertitel- und Technikzeile",
+ "The subtitle and tech keywords share one line: it is {pct}% of a line and must fill {lo}–100%, never onto a second line": "Untertitel und Technik-Stichwörter teilen sich eine Zeile: Sie füllt {pct} % und muss {lo}–100 % füllen, ohne in eine zweite Zeile umzubrechen",
+ "This line is {pct}% of a line and must stay on one line": "Diese Zeile füllt {pct} % einer Zeile und darf nicht umbrechen",
+ "over one line": "länger als eine Zeile",
+ "too short (under {lo}%)": "zu kurz (unter {lo} %)",
+ "{lang} lines under a title out of range (the subtitle and tech line: {lo}–100% of one line)": "{lang}: Zeilen unter einem Titel außerhalb des Bereichs (Untertitel- und Technikzeile: {lo}–100 % einer Zeile)",
+ "{lang}: a line under the title of “{entry}” runs past one line ({pct}% of a line)": "{lang}: Eine Zeile unter dem Titel von „{entry}“ bricht um ({pct} % einer Zeile)",
+ "{lang}: the subtitle and tech line of “{entry}” fills {pct}% of a line, under {lo}%": "{lang}: Die Untertitel- und Technikzeile von „{entry}“ füllt {pct} % einer Zeile, unter {lo} %",
+ "{lang}: the subtitle and tech line of “{entry}” runs past one line ({pct}% of a line)": "{lang}: Die Untertitel- und Technikzeile von „{entry}“ bricht um ({pct} % einer Zeile)",
+ "{line}: {state}": "{line}: {state}",
+ "{n} line under a title out of range": [
+  "{n} Zeile unter einem Titel außerhalb des Bereichs",
+  "{n} Zeilen unter einem Titel außerhalb des Bereichs"
+ ],
+ "Bullets and the subtitle and tech line in this section are held to the length range under Layout. Select to stop": "Stichpunkte sowie Untertitel- und Technikzeile dieses Abschnitts unterliegen dem Längenbereich unter Layout. Zum Aufheben auswählen",
+ "This section is not held to the length range (education, awards and the like are short by nature). Select to hold it": "Dieser Abschnitt unterliegt nicht dem Längenbereich (Ausbildung, Auszeichnungen und Ähnliches sind naturgemäß kurz). Zum Anwenden auswählen"
 }

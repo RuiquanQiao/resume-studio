@@ -622,8 +622,8 @@ def test_bilingual_and_one_line_actions(server, data_file, fake_claude):
     code, r = send(action="fit", entry_id="EXP-002", lang="en")
     assert code == 200 and "bullet 3 (" in r["text"] and "evaluation harness" in r["text"]
     server.wait_idle(cid)
-    code, r = send(action="fit", entry_id="EXP-003", lang="en")
-    assert code == 409                                                 # already one line each
+    code, r = send(action="fit", entry_id="EXP-001", lang="en")
+    assert code == 409                                                 # education: the range does not hold it
 
     code, r = send(action="batch_translate", target="zh")
     assert code == 200 and "QuizLoom" in r["text"]                   # the entry lacking Chinese is listed

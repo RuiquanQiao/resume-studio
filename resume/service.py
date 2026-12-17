@@ -377,6 +377,28 @@ class Studio:
                                 "text": model.bullet_text(b, result["lang"])})
         return out
 
+    def meta_report(self, result: dict) -> list[dict]:
+        """Entries whose lines under the title are out of order (user, 2026-12-17: "副标题+技术关键词一行"). The line
+        with the tech keywords (Classic: subtitle | tech; Modern, Timeline: tech · link) is held like a bullet: at
+        least the Layout range's least and never past one line, whatever the range's most. Any other such line (a
+        subtitle beside the title and dates, a link line) only never runs past one line: an education entry's
+        subtitle is short by nature. An entry whose subtitle has no text in this language is not counted."""
+        doc, _ = self.store.load()
+        lo, _hi = result.get("range") or (model.LINE_MIN, model.LINE_MAX)
+        out = []
+        for eid, kinds in (result.get("meta") or {}).items():
+            e = model.get_item(doc, "entry", eid)
+            if e is None or "subtitle" in model.missing_text(e, result["lang"]).get("fields", []):
+                continue
+            for kind, m in kinds.items():
+                long = m["n"] > 1 or m["fill"] > 1 + 1e-9
+                short = kind == "tech" and m["fill"] < lo - 1e-9
+                if long or short:
+                    out.append({"id": eid, "title": model.tr(e.get("title"), result["lang"]), "kind": kind,
+                                "lines": m["n"], "fill": m["fill"], "short": short and not long,
+                                "text": model.tr(e.get("subtitle"), result["lang"]) or ""})
+        return out
+
     def check(self, subset_id: str, langs: list[str], entry_ids: list[str] | None = None) -> dict:
         """What the window checks once an AI button's chat ends, never taking the AI's word for it (user, 2026-12-17:
         a rewrite ended with "I didn't run the one-page check" and 4 bullets too short). In each language: the subset
@@ -397,10 +419,12 @@ class Studio:
                 e = model.get_item(doc, "entry", b["id"])
                 if (entry_ids is None or b["id"] in entry_ids) and b["index"] not in set(model.missing_text(e, lang).get("bullets", [])):
                     bad.append({k: b[k] for k in ("id", "title", "index", "fill", "short")})
+            subs = [{k: x[k] for k in ("id", "title", "kind", "lines", "fill", "short")} for x in self.meta_report(r)
+                    if entry_ids is None or x["id"] in entry_ids]
             pages = int(r.get("pages") or 0)
             over = pages > 1 and not model.is_all(subset)
-            ok = ok and not over and not bad
-            out.append({"lang": lang, "pages": pages, "over": over, "bullets": bad})
+            ok = ok and not over and not bad and not subs
+            out.append({"lang": lang, "pages": pages, "over": over, "bullets": bad, "meta": subs})
         lo, hi = model.bullet_range(subset.get("layout"))
         return {"ok": ok, "langs": out, "range": [lo, hi], "full_set": model.is_all(subset)}
 

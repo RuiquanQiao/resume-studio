@@ -16,12 +16,14 @@ class RenderResult:
     # per bullet: {entry_id: {bullet_index: {"n": lines, "fill": natural width / line width}}}
     lines: dict = field(default_factory=dict)
     cached: bool = False             # same source as the last build: the compiler did not run
+    # each entry's lines under its title: {entry_id: {kind: {"n": lines, "fill": ...}}} (latex.py _meta_lines)
+    meta: dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return {"ok": self.ok, "pages": self.pages, "seconds": round(self.seconds, 2),
                 "pdf": str(self.pdf) if self.pdf else None,
                 "source": str(self.source) if self.source else None, "errors": self.errors,
-                "lines": self.lines, "cached": self.cached}
+                "lines": self.lines, "meta": self.meta, "cached": self.cached}
 
 
 class Renderer(ABC):

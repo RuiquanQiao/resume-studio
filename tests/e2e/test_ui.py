@@ -1195,7 +1195,8 @@ def test_line_chips_and_issue_strip(page, server):
     wait_until(lambda: subset(server)["layout"].get("bullet_max") == 150 and subset(server)["layout"].get("bullet_min") == 60, msg="range saved")
     page.wait_for_function("() => !document.querySelector('#bullets .line-chip.long, #bullets .line-chip.short')")
     assert page.locator("#bullets .line-chip").all_inner_texts() == ["1 行", "1 行", "2 行"]
-    assert not page.query_selector("#issues .issue.warn") and "过长" not in page.inner_text("#bullet-notes")
+    # no bullet left in the strip (the sample's subtitle and tech lines are under even 60%, and stay listed)
+    assert "条要点" not in page.inner_text("#issues") and "过长" not in page.inner_text("#bullet-notes")
     page.click("#layout-panel [data-reset='bullet_min,bullet_max']")             # back to 70-100%
     page.wait_for_selector("#bullets .line-chip.long")
     assert "bullet_max" not in subset(server)["layout"]
@@ -5131,3 +5132,34 @@ def test_a_date_is_picked_from_a_calendar_and_a_fields_kind_can_change(page_all,
     pg.wait_for_timeout(200)
     assert_crumbs_aligned(pg, ".hunt-backbar", ".hunt-wrap .ed-head")
     assert abs(bar["top"]) < 2 and not any(-30 < h < bar["bottom"] - 1 for h in bar["heads"]) and bar["bottom"] in [round(h) for h in bar["heads"]], bar
+
+
+@needs_tex
+def test_the_subtitle_and_tech_line_is_measured_only_where_the_range_holds(page, server):
+    # (user, 2026-12-17: "副标题+技术关键词一行" not shorter than the range's least, never past one line;
+    # "长度要求是只约束实习经历和项目经历的")
+    open_entry(page, "EXP-002")                                    # QuizLoom: "Solo developer | Next.js, Prisma, SQLite"
+    page.wait_for_selector("#active .meta-chip.short")
+    assert "过短" in page.inner_text("#active .meta-chip")
+    assert "副标题与技术关键词行" in page.inner_text("#bullet-notes")
+    page.click("#issues .issue.warn")
+    page.wait_for_selector(".float [role=menuitem]:has-text('副标题与技术关键词行')")
+    page.screenshot(path=str(ART / "subtitle-line-menu.png"))
+    page.keyboard.press("Escape")
+    page.locator("#active").screenshot(path=str(ART / "subtitle-line-chip.png"))
+
+    open_entry(page, "EXP-001")                                    # education: the range does not hold it
+    assert page.locator("#active .meta-chip.none").count() == 1 and page.locator("#active .line-chip:not(.none)").count() == 0
+
+    page.click(".nav-row:text('板块与简历设置')")
+    card = page.locator(".card:has(h3:text-is('板块'))")
+    rows = card.locator(".lr")
+    ids = [rows.nth(i).locator("input").first.input_value() for i in range(rows.count())]
+    row = lambda sid: rows.nth(ids.index(sid))  # noqa: E731
+    assert row("projects").locator(".fit-toggle").get_attribute("aria-pressed") == "true"
+    assert row("education").locator(".fit-toggle").get_attribute("aria-pressed") == "false"
+    assert row("skills").locator(".fit-toggle").count() == 0      # a list has no bullets to measure
+    card.screenshot(path=str(ART / "sections-fit-toggle.png"))
+    row("education").locator(".fit-toggle").click()
+    wait_until(lambda: next(s for s in state(server)["doc"]["sections"] if s["id"] == "education").get("fit") is True,
+               msg="education held to the range")

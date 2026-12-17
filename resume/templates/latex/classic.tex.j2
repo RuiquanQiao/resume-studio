@@ -26,7 +26,7 @@
 ((* for e in s.entries *))
 \textbf{((( e.title|tex )))}((* if e.link *)) {\small\enspace{}\href{((( e.link|url )))}{((( (e.link|bare)|tex )))}}((* endif *))\hfill{\small ((( e.dates|tex )))}\par
 ((* if e.subtitle or e.location or e.tech *))
-{\small\rsit{((( e.subtitle|tex )))}((* if e.tech *))((* if e.subtitle *))\enspace{}|\enspace{}((* endif *))((( e.tech|map('tex')|join(', ') )))((* endif *))\hfill\rsit{((( e.location|tex )))}}\par
+\rsmeta{((( e.ref )))}{((* if e.tech *))tech((* else *))sub((* endif *))}{{\small\rsit{((( e.subtitle|tex )))}((* if e.tech *))((* if e.subtitle *))\enspace{}|\enspace{}((* endif *))((( e.tech|map('tex')|join(', ') )))((* endif *))\hfill\rsit{((( e.location|tex )))}}}
 ((* endif *))
 ((* if e.bullets *))
 \begin{itemize}

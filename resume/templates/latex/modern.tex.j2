@@ -22,9 +22,9 @@
 ((* endfor *))
 ((* else *))
 ((* for e in s.entries *))
-\textbf{((( e.title|tex )))}((* if e.subtitle *))\enspace{}{\color{black!65}((( e.subtitle|tex )))}((* endif *))\hfill{\small\color{accent}((( e.dates|tex )))}\par
+\rsmeta{((( e.ref )))}{sub}{\textbf{((( e.title|tex )))}((* if e.subtitle *))\enspace{}{\color{black!65}((( e.subtitle|tex )))}((* endif *))\hfill{\small\color{accent}((( e.dates|tex )))}}
 ((* if e.location or e.tech or e.link *))
-{\small\color{black!60}((( e.tech|map('tex')|join(' · ') )))((* if e.link *))((* if e.tech *))\enspace{}\textbullet{}\enspace{}((* endif *))\href{((( e.link|url )))}{((( (e.link|bare)|tex )))}((* endif *))\hfill ((( e.location|tex )))}\par
+\rsmeta{((( e.ref )))}{((* if e.tech *))tech((* else *))link((* endif *))}{{\small\color{black!60}((( e.tech|map('tex')|join(' · ') )))((* if e.link *))((* if e.tech *))\enspace{}\textbullet{}\enspace{}((* endif *))\href{((( e.link|url )))}{((( (e.link|bare)|tex )))}((* endif *))\hfill ((( e.location|tex )))}}
 ((* endif *))
 ((* if e.bullets *))
 \begin{itemize}

@@ -2891,5 +2891,19 @@
  "Not done yet. The window checked the resume and found:": "尚未完成。程序检查简历后发现以下问题：",
  "Still wrong after the AI finished: {n} problem": "AI 完成后仍有 {n} 个问题",
  "{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%": "{lang}：「{entry}」第 {n} 条要点占一行的 {pct}%，不在 {lo}%–{hi}% 范围内",
- "{lang}: the resume runs to {n} pages": "{lang}：简历共 {n} 页，超过一页"
+ "{lang}: the resume runs to {n} pages": "{lang}：简历共 {n} 页，超过一页",
+ "Line under the title": "标题下的行",
+ "Subtitle and tech line": "副标题与技术关键词行",
+ "The subtitle and tech keywords share one line: it is {pct}% of a line and must fill {lo}–100%, never onto a second line": "副标题与技术关键词同处一行：目前占一行的 {pct}%，须在 {lo}%–100% 之间，不得换行",
+ "This line is {pct}% of a line and must stay on one line": "此行占一行的 {pct}%，不得换行",
+ "over one line": "超出一行",
+ "too short (under {lo}%)": "过短（不足 {lo}%）",
+ "{lang} lines under a title out of range (the subtitle and tech line: {lo}–100% of one line)": "{lang}中标题下的行超出范围（副标题与技术关键词行：一行的 {lo}%–100%）",
+ "{lang}: a line under the title of “{entry}” runs past one line ({pct}% of a line)": "{lang}：「{entry}」标题下的一行超出一行（占一行的 {pct}%）",
+ "{lang}: the subtitle and tech line of “{entry}” fills {pct}% of a line, under {lo}%": "{lang}：「{entry}」的副标题与技术关键词行占一行的 {pct}%，不足 {lo}%",
+ "{lang}: the subtitle and tech line of “{entry}” runs past one line ({pct}% of a line)": "{lang}：「{entry}」的副标题与技术关键词行超出一行（占一行的 {pct}%）",
+ "{line}: {state}": "{line}：{state}",
+ "{n} line under a title out of range": "标题下有 {n} 行超出范围",
+ "Bullets and the subtitle and tech line in this section are held to the length range under Layout. Select to stop": "此栏目的要点与副标题技术关键词行受「版面」中的行长范围约束。点击以取消",
+ "This section is not held to the length range (education, awards and the like are short by nature). Select to hold it": "此栏目不受行长范围约束（教育经历、奖项等内容本身较短）。点击以启用"
 }

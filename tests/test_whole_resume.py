@@ -53,7 +53,7 @@ def test_every_chat_is_told_it_answers_for_the_whole_resume():
     ctx = prompts.ui_context("E:/x/resume.yaml", {"id": "RES-1", "lang": "en"}, None)
     assert "You answer for the whole resume" in ctx and "one page" in ctx and "Layout" in ctx
     assert "never end with \"I didn't check X\"" in ctx and "the window runs the same check itself" in ctx
-    assert "prints the page count and every bullet out of the Layout range" in ctx
+    assert "prints the page count, every bullet out of the Layout range" in ctx and "subtitle and tech line" in ctx
 
 
 def test_a_button_prompt_is_short_and_asks_for_a_reply_in_the_interface_language():
@@ -88,3 +88,88 @@ def test_the_window_checks_pages_and_bullets_after_a_writing_button(server):
     assert code == 200 and r["ok"] is False and r["langs"][0]["over"] and r["langs"][0]["pages"] > 1
     assert str(r["langs"][0]["pages"]) in r["again"]
     assert server.req("POST", "/api/subsets/NOPE/check", {})[0] == 404
+
+
+# ---------------------------------------------------------------- the subtitle and tech line
+# (user, 2026-12-17: "副标题也应该是不短于百分之七十的行长度，不超过一行" — "副标题+技术关键词一行")
+
+def _put_entry(server, eid, **fields):
+    s, e = _entry(server, eid)
+    e.update(fields)
+    code, r = server.req("PUT", "/api/item", {"kind": "entry", "id": eid, "data": e, "base": s["hashes"]["entry"][eid]})
+    assert code == 200, r
+
+
+def _meta(server, eid, lang="en"):
+    code, r = server.req("POST", "/api/subsets/RES-TECH-EN/measure", {"lang": lang})
+    assert code == 200 and r["ok"], r
+    return r["meta"].get(eid) or {}
+
+
+@needs_tex
+@pytest.mark.parametrize("template", ["classic", "modern", "timeline"])
+def test_every_template_measures_the_line_with_the_tech_keywords(server, template):
+    s = server.req("GET", "/api/state")[1]
+    sub = next(x for x in s["doc"]["subsets"] if x["id"] == "RES-TECH-EN")
+    sub["template"] = template
+    assert server.req("PUT", "/api/item", {"kind": "subset", "id": "RES-TECH-EN", "data": sub,
+                                           "base": s["hashes"]["subset"]["RES-TECH-EN"]})[0] == 200
+    m = _meta(server, "EXP-002")                                  # QuizLoom: Next.js, Prisma, SQLite
+    assert m["tech"]["n"] == 1 and 0 < m["tech"]["fill"] < 1
+    if template != "classic":
+        assert m["sub"]["n"] == 1                                 # the title line, with the subtitle and dates
+
+
+@needs_tex
+def test_the_check_flags_a_subtitle_and_tech_line_too_short_or_onto_a_second_line(server):
+    check = lambda eid: server.req("POST", "/api/subsets/RES-TECH-EN/check", {"langs": ["en"], "entries": [eid]})[1]  # noqa: E731
+    r = check("EXP-002")                                          # "Solo developer | Next.js, Prisma, SQLite": short
+    line = [x for x in r["langs"][0]["meta"] if x["kind"] == "tech"]
+    assert r["ok"] is False and line and line[0]["short"] and line[0]["id"] == "EXP-002"
+    assert "QuizLoom" in r["again"] and "副标题与技术关键词行" in r["again"]
+
+    _put_entry(server, "EXP-002", subtitle={"en": "Solo developer and maintainer of the whole product", "zh": "独立开发"},
+               tech=["Next.js", "Prisma", "SQLite", "PostgreSQL", "Playwright", "Tailwind CSS", "Docker", "Vitest"])
+    line = [x for x in check("EXP-002")["langs"][0]["meta"] if x["kind"] == "tech"]
+    assert line and not line[0]["short"] and (line[0]["lines"] > 1 or line[0]["fill"] > 1)   # runs past one line
+
+    _put_entry(server, "EXP-002", subtitle={"en": "Solo developer and maintainer", "zh": "独立开发"},
+               tech=["Next.js", "Prisma", "SQLite", "PostgreSQL", "Playwright", "Tailwind CSS"])
+    m = _meta(server, "EXP-002")["tech"]
+    assert m["n"] == 1 and m["fill"] >= 0.7, m                   # within 70–100%: not flagged
+    assert not [x for x in check("EXP-002")["langs"][0]["meta"] if x["kind"] == "tech"]
+
+
+@needs_tex
+def test_a_short_education_subtitle_beside_the_title_is_fine(server):
+    s = server.req("GET", "/api/state")[1]
+    sub = next(x for x in s["doc"]["subsets"] if x["id"] == "RES-TECH-EN")
+    sub["template"] = "modern"
+    server.req("PUT", "/api/item", {"kind": "subset", "id": "RES-TECH-EN", "data": sub, "base": s["hashes"]["subset"]["RES-TECH-EN"]})
+    flagged = server.req("POST", "/api/subsets/RES-TECH-EN/check", {"langs": ["en"], "entries": None})[1]["langs"][0]["meta"]
+    assert not [x for x in flagged if x["kind"] != "tech"]        # only the tech line has a least
+
+
+def test_the_fit_button_also_brings_the_subtitle_and_tech_line_into_range():
+    text = prompts.fit_message("QuizLoom", "en", "RES-1", "E:/x/resume.yaml", [],
+                               [{"kind": "tech", "short": True, "lines": 1, "fill": 0.41}])
+    assert "subtitle and tech keywords" in text and "41%" in text and "no trivial keywords as filler" in text
+
+
+@needs_tex
+def test_the_range_holds_experience_and_projects_never_education_unless_switched_on(server):
+    # (user, 2026-12-17: "长度要求是只约束实习经历和项目经历的！！！…教育经历什么的不该受这个约束")
+    code, r = server.req("POST", "/api/subsets/RES-TECH-EN/measure", {"lang": "en"})
+    assert "EXP-001" not in r["lines"] and "EXP-001" not in r["meta"]     # education: not held, not flagged
+    assert "EXP-002" in r["lines"] and "EXP-002" in r["meta"]             # a project: held
+    _put_entry(server, "EXP-001", bullets=[{"en": "GPA 6.5", "zh": "GPA 6.5"}])   # far under 70%: still fine
+    c = server.req("POST", "/api/subsets/RES-TECH-EN/check", {"langs": ["en"], "entries": ["EXP-001"]})[1]
+    assert c["ok"] is True, c
+
+    s = server.req("GET", "/api/state")[1]
+    secs = s["doc"]["sections"]
+    next(x for x in secs if x["id"] == "education")["fit"] = True             # the section's own switch wins
+    assert server.req("PUT", "/api/item", {"kind": "sections", "data": secs, "base": s["hashes"]["sections"]})[0] == 200
+    r = server.req("POST", "/api/subsets/RES-TECH-EN/measure", {"lang": "en"})[1]
+    assert "EXP-001" in r["lines"]
+    assert server.req("POST", "/api/subsets/RES-TECH-EN/check", {"langs": ["en"], "entries": ["EXP-001"]})[1]["ok"] is False

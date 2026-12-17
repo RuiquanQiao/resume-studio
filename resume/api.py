@@ -119,7 +119,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
                 r = studio.render(req.params["vid"], lang=lang, pdf=False)
             except KeyError as e:
                 raise HttpError(404, str(e))
-        return {"ok": r["ok"], "lang": r["lang"], "lines": r["lines"], "missing": r["missing"]}
+        return {"ok": r["ok"], "lang": r["lang"], "lines": r["lines"], "meta": r.get("meta") or {}, "missing": r["missing"]}
 
     @app.route("POST", "/api/subsets/{vid}/check")
     def check(req: Request):
@@ -146,6 +146,14 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         for x in r["langs"]:
             if x["over"]:
                 rows.append(t("{lang}: the resume runs to {n} pages", lang=names[x["lang"]], n=x["pages"]))
+            for sb in x.get("meta") or []:
+                v = {"lang": names[x["lang"]], "entry": sb["title"] or "", "pct": round(sb["fill"] * 100), "lo": round(lo * 100)}
+                if sb["short"]:
+                    rows.append(t("{lang}: the subtitle and tech line of “{entry}” fills {pct}% of a line, under {lo}%", **v))
+                elif sb["kind"] == "tech":
+                    rows.append(t("{lang}: the subtitle and tech line of “{entry}” runs past one line ({pct}% of a line)", **v))
+                else:
+                    rows.append(t("{lang}: a line under the title of “{entry}” runs past one line ({pct}% of a line)", **v))
             for bl in x["bullets"]:
                 rows.append(t("{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%",
                               lang=names[x["lang"]], n=bl["index"] + 1, entry=bl["title"] or "", pct=round(bl["fill"] * 100),
@@ -615,13 +623,14 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         by_id = {str(e.get("id")): e for e in doc.get("entries") or []}
         return [by_id[str(i)] for i in subset.get("entries") or [] if str(i) in by_id]
 
-    def long_bullets(subset_id: str, lang: str) -> list[dict]:
-        """The bullets out of the subset's length range (model.bullet_range): too long or too short."""
+    def off_range(subset_id: str, lang: str) -> tuple[list[dict], list[dict]]:
+        """The bullets out of the subset's length range (model.bullet_range), too long or too short, and the lines
+        under a title out of order (service.meta_report: the subtitle and tech line among them)."""
         with render_lock(f"{subset_id}@{lang}"):
             r = studio.render(subset_id, lang=lang, pdf=False)
         if not r["ok"]:
             raise HttpError(409, t("Rendering failed; see the error above the preview first"))
-        return studio.bullet_report(r, short=True)
+        return studio.bullet_report(r, short=True), studio.meta_report(r)
 
     ACTIONS = ("polish", "rewrite", "translate", "fit", "sync", "mock", "probe", "answer", "batch_translate", "batch_fit", "batch_sync",
                "skills", "iv_predict", "iv_probe", "iv_answer", "iv_mock", "iv_review")
@@ -709,10 +718,12 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
             text = prompts.translate_message(name(entry), target, [x for x in langs if x != target], vid, data_path, instruction)
         elif action == "fit":
             untranslated = set(model.missing_text(entry, lang).get("bullets", []))   # shown in the other language
-            mine = [x for x in long_bullets(vid, lang) if x["id"] == str(entry.get("id")) and x["index"] not in untranslated]
-            if not mine:
+            bullets, metas = off_range(vid, lang)
+            mine = [x for x in bullets if x["id"] == str(entry.get("id")) and x["index"] not in untranslated]
+            lines = [x for x in metas if x["id"] == str(entry.get("id"))]
+            if not mine and not lines:
                 raise HttpError(409, t("Every bullet of this entry is already within the length range in the current preview"))
-            text = prompts.fit_message(name(entry), lang, vid, data_path, mine)
+            text = prompts.fit_message(name(entry), lang, vid, data_path, mine, lines)
         elif action == "sync":
             st = tracker.status([entry], force=True).get(str(entry.get("id")))
             rows = [r for r in (st or {}).get("paths", []) if r["state"] in ("changed", "new")]
@@ -777,7 +788,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
                                          [x for x in langs if x != target])
         elif action == "batch_fit":
             ids = []
-            for x in long_bullets(vid, vlang):
+            bullets, metas = off_range(vid, vlang)
+            for x in bullets + metas:
                 if x["id"] not in ids:
                     ids.append(x["id"])
             involved = [model.get_item(doc, "entry", i) for i in ids]

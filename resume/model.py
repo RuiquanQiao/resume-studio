@@ -102,6 +102,17 @@ def section_title(section_id: str, lang: str) -> str | None:
     return titles.get(section_id)
 
 
+# The sections whose bullets and subtitle-and-tech line are held to the length range (user, 2026-12-17: "长度要求是只
+# 约束实习经历和项目经历的"): education, awards and the like are short by nature. A section's own `fit: true/false`
+# (switched on the section's row in the window) wins over this default.
+FIT_SECTIONS = ("experience", "internship", "internships", "work", "projects")
+
+
+def section_fits(s: dict) -> bool:
+    v = s.get("fit")
+    return bool(v) if v is not None else str(s.get("id")) in FIT_SECTIONS
+
+
 def default_sections(languages: list[str]) -> list[dict]:
     out = []
     for s in DEFAULT_SECTIONS:
@@ -470,7 +481,7 @@ def build_view(doc: Any, subset: dict) -> dict:
             ref += 1
         if items:
             out_sections.append({"id": sid, "title": tr(s.get("title"), lang),
-                                 "kind": str(s.get("kind") or "timeline"), "entries": items})
+                                 "kind": str(s.get("kind") or "timeline"), "fit": section_fits(s), "entries": items})
 
     missing = []
     for e in chosen:

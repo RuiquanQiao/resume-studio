@@ -3113,5 +3113,22 @@
   "Encore incorrect une fois l'IA terminée : {n} problèmes"
  ],
  "{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%": "{lang} : la puce {n} de « {entry} » occupe {pct} % d'une ligne, hors de {lo}–{hi} %",
- "{lang}: the resume runs to {n} pages": "{lang} : le CV fait {n} pages"
+ "{lang}: the resume runs to {n} pages": "{lang} : le CV fait {n} pages",
+ "Line under the title": "Ligne sous le titre",
+ "Subtitle and tech line": "Ligne du sous-titre et des technologies",
+ "The subtitle and tech keywords share one line: it is {pct}% of a line and must fill {lo}–100%, never onto a second line": "Le sous-titre et les mots-clés techniques partagent une ligne : elle occupe {pct} % et doit occuper de {lo} % à 100 %, sans passer à la ligne",
+ "This line is {pct}% of a line and must stay on one line": "Cette ligne occupe {pct} % d'une ligne et doit tenir sur une seule",
+ "over one line": "plus d'une ligne",
+ "too short (under {lo}%)": "trop courte (moins de {lo} %)",
+ "{lang} lines under a title out of range (the subtitle and tech line: {lo}–100% of one line)": "{lang} : lignes sous un titre hors limites (ligne du sous-titre et des technologies : {lo}–100 % d'une ligne)",
+ "{lang}: a line under the title of “{entry}” runs past one line ({pct}% of a line)": "{lang} : une ligne sous le titre de « {entry} » dépasse une ligne ({pct} %)",
+ "{lang}: the subtitle and tech line of “{entry}” fills {pct}% of a line, under {lo}%": "{lang} : la ligne du sous-titre et des technologies de « {entry} » occupe {pct} % d'une ligne, moins de {lo} %",
+ "{lang}: the subtitle and tech line of “{entry}” runs past one line ({pct}% of a line)": "{lang} : la ligne du sous-titre et des technologies de « {entry} » dépasse une ligne ({pct} %)",
+ "{line}: {state}": "{line} : {state}",
+ "{n} line under a title out of range": [
+  "{n} ligne sous un titre hors limites",
+  "{n} lignes sous un titre hors limites"
+ ],
+ "Bullets and the subtitle and tech line in this section are held to the length range under Layout. Select to stop": "Les puces et la ligne du sous-titre et des technologies de cette section respectent la plage de longueur de Mise en page. Sélectionnez pour l'annuler",
+ "This section is not held to the length range (education, awards and the like are short by nature). Select to hold it": "Cette section ne respecte pas la plage de longueur (formation, distinctions et autres sont courtes par nature). Sélectionnez pour l'appliquer"
 }

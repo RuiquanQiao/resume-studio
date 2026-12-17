@@ -51,9 +51,13 @@ def render_cmd(subset_id: str, data_path: str, lang: str | None = None) -> str:
 # "我没跑一页检查" while 4 bullets were too short: "不管是干哪一部分，都要有全局思维，要负责")
 WHOLE_RESUME = """**You answer for the whole resume, not only the part you were asked to change.** Every task here,
 typed or started by a button, is one piece of the resume the user sends, and when you stop it must still be right in
-every language you touched: a subset on one page (`ALL`, the full set, may run longer) and every bullet within the
-length range the user set under Layout. So after any change to the data file, run the check command below for the
-subset on screen in each language you changed. It prints the pages and every bullet out of range. Fix what your
+every language you touched: a subset on one page (`ALL`, the full set, may run longer), every bullet within the
+length range the user set under Layout, and the line with the subtitle and tech keywords (in Classic; the tech line
+in other templates) filling at least that range's least and never past one line. The range holds experience,
+internship and project entries (sections that fit, per section); education, awards and the like are short by
+nature and are never padded to reach it. So after any change to the data
+file, run the check command below for the subset on screen in each language you changed. It prints the pages and
+every bullet or line under a title out of range. Fix what your
 change put out of order, within what the task lets you change: the wording you were asked to write, then the
 subset's layout (never drop entries from a subset yourself). Name in one line anything wrong that the task did not
 let you touch. A check you did not run is work not done: never end with "I didn't check X" or "not sure whether Y";
@@ -102,7 +106,8 @@ def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_
         f"- How to write what a recruiter sees (bullets, subtitles, the tech line, headlines, job-site profiles): `{WRITING}`.",
         "  Read it before you write any of them.",
         f"- The check: `{render_cmd('<SUBSET-ID>', data_path)}` (add `--lang <code>` for each other resume language;",
-        "  same template and layout). It prints the page count and every bullet out of the Layout range.",
+        "  same template and layout). It prints the page count, every bullet out of the Layout range and every",
+        "  line under a title out of order (the subtitle and tech line among them).",
     ]
     if project_roots:
         lines.append("- The user's own projects live under: " + ", ".join(f"`{p}`" for p in project_roots)
@@ -148,7 +153,11 @@ def check_line(codes: list[str], subset_id: str, data_path: str) -> str:
     return (f"Every bullet must fill {range_text()}: a range, not a target, so leave a bullet already in range as it is,"
             f" bring a long one just under {_pct(hi)}% rather than down to {_pct(lo)}%, and lengthen a short one with"
             f" substance from the notes / evidence (scale, the lever, the result) or by merging two related ones, never"
-            f" with filler. Check with {cmds} and repeat until it lists no bullet and one page.")
+            f" with filler. The line with the subtitle and tech keywords (Classic; the tech line in other templates)"
+            f" fills {_pct(lo)}% to 100% of one line, never onto a second: adjust the subtitle or the keywords, never"
+            f" with trivial keywords as filler. The range holds experience, internship and project entries only;"
+            f" never pad an education or award entry."
+            f" Check with {cmds} and repeat until it lists nothing and the resume is one page.")
 
 
 def lang_independent() -> str:
@@ -203,8 +212,10 @@ def translate_message(name: str, target: str, others: list[str], subset_id: str,
             + check_line([target], subset_id, data_path) + _end(instruction))
 
 
-def fit_message(name: str, lang: str, subset_id: str, data_path: str, bullets: list[dict]) -> str:
-    """Bring the bullets out of the user's range back into it, and touch nothing else."""
+def fit_message(name: str, lang: str, subset_id: str, data_path: str, bullets: list[dict],
+                lines: list[dict] | None = None) -> str:
+    """Bring the bullets out of the user's range back into it, and the lines under the title (service.meta_report),
+    and touch nothing else."""
     def listed(rows: list[dict]) -> str:
         return "\n".join(f"  - bullet {b['index'] + 1} ({b['lines']} lines, the text fills {round(b['fill'] * 100)}% "
                          f"of a line): {b['text']}" for b in rows)
@@ -216,7 +227,14 @@ def fit_message(name: str, lang: str, subset_id: str, data_path: str, bullets: l
         parts.append(f"These {lang_name(lang)} bullets of “{name}” are longer than {_pct(hi)}% of a line:\n" + listed(long))
     if short:
         parts.append(f"These {lang_name(lang)} bullets of “{name}” are shorter than {_pct(lo)}% of a line:\n" + listed(short))
-    return ("\n".join(parts) + f"\nChange only `{lang}` of this entry, and only the listed bullets; don't change the "
+    for m in lines or []:
+        what = "The line with its subtitle and tech keywords" if m["kind"] == "tech" else "A line under its title"
+        state = f"fills only {round(m['fill'] * 100)}% of a line" if m["short"] else \
+            f"runs past one line ({m['lines']} lines, {round(m['fill'] * 100)}% of a line)"
+        goal = f"to {_pct(lo)}–100% of one line" if m["kind"] == "tech" else "onto one line"
+        parts.append(f"{what} {state} in {lang_name(lang)}; bring it {goal} by changing its subtitle or tech keywords "
+                     "(by the writing rules: no trivial keywords as filler).")
+    return ("\n".join(parts) + f"\nChange only `{lang}` of this entry, and only what is listed; don't change the "
             "facts, and don't touch the bullets already in range, other languages or other entries. "
             + lang_independent() + "\n" + check_line([lang], subset_id, data_path) + _end())
 

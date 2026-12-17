@@ -120,6 +120,8 @@ profile:
                              # months (or years); a trailing ~ = only roughly known (EDTF); an exact end passed = no longer counts
 sections:                    # the sections every resume shares; each subset decides their order
   - {id: projects, title: {en: Projects, de: Projekte}, kind: timeline}   # timeline | list
+    # optional fit: true/false: whether the length range holds this section's bullets and subtitle and tech line.
+    # Default: on for experience, internship(s), work, projects; off for education, awards and the rest.
 entries:                     # the library: every real experience, never limited to one page
   - id: EXP-002              # internal id: stable, independent of sections, never shown in the window
     section: projects
@@ -258,7 +260,9 @@ subsets:
 10. **Adding a resume language**: append its code to `settings.languages`; the window then fills in the
     default sections' titles in that language. Write entries in it only when the user asks.
 11. **Answer for the whole resume.** Whatever part a task changes, the subset must still be one page with every
-    bullet in range in each language the task touched: run the check for each of them before you stop, fix what
+    bullet in range, and the line with the subtitle and tech keywords (Classic; the tech line in the other
+    templates) filling at least the range's least and never past one line, in each language the task touched
+    (any other line under a title only stays on one line): run the check for each of them before you stop, fix what
     the change broke, and name in one line what is wrong elsewhere. Never end with "I didn't check …".
 
 ## Common tasks

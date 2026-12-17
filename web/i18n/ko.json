@@ -2891,5 +2891,19 @@
  "Not done yet. The window checked the resume and found:": "아직 완료되지 않았습니다. 창에서 이력서를 검사한 결과 다음 문제가 있습니다:",
  "Still wrong after the AI finished: {n} problem": "AI 작업이 끝난 뒤에도 문제가 {n}건 남아 있습니다",
  "{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%": "{lang}: “{entry}”의 {n}번째 항목이 한 줄의 {pct}%로 {lo}–{hi}% 범위를 벗어났습니다",
- "{lang}: the resume runs to {n} pages": "{lang}: 이력서가 {n}페이지입니다"
+ "{lang}: the resume runs to {n} pages": "{lang}: 이력서가 {n}페이지입니다",
+ "Line under the title": "제목 아래 줄",
+ "Subtitle and tech line": "부제목·기술 키워드 줄",
+ "The subtitle and tech keywords share one line: it is {pct}% of a line and must fill {lo}–100%, never onto a second line": "부제목과 기술 키워드는 한 줄에 있습니다: 현재 한 줄의 {pct}%이며, 줄바꿈 없이 {lo}–100%여야 합니다",
+ "This line is {pct}% of a line and must stay on one line": "이 줄은 한 줄의 {pct}%이며 줄바꿈되면 안 됩니다",
+ "over one line": "한 줄 초과",
+ "too short (under {lo}%)": "너무 짧음({lo}% 미만)",
+ "{lang} lines under a title out of range (the subtitle and tech line: {lo}–100% of one line)": "{lang}: 범위를 벗어난 제목 아래 줄(부제목·기술 키워드 줄: 한 줄의 {lo}–100%)",
+ "{lang}: a line under the title of “{entry}” runs past one line ({pct}% of a line)": "{lang}: “{entry}”의 제목 아래 줄이 한 줄을 넘습니다({pct}%)",
+ "{lang}: the subtitle and tech line of “{entry}” fills {pct}% of a line, under {lo}%": "{lang}: “{entry}”의 부제목·기술 키워드 줄이 한 줄의 {pct}%로 {lo}% 미만입니다",
+ "{lang}: the subtitle and tech line of “{entry}” runs past one line ({pct}% of a line)": "{lang}: “{entry}”의 부제목·기술 키워드 줄이 한 줄을 넘습니다({pct}%)",
+ "{line}: {state}": "{line}: {state}",
+ "{n} line under a title out of range": "범위를 벗어난 제목 아래 줄 {n}개",
+ "Bullets and the subtitle and tech line in this section are held to the length range under Layout. Select to stop": "이 섹션의 항목과 부제목·기술 키워드 줄은 레이아웃의 길이 범위를 따릅니다. 선택하면 해제합니다",
+ "This section is not held to the length range (education, awards and the like are short by nature). Select to hold it": "이 섹션은 길이 범위를 따르지 않습니다(학력·수상 등은 본래 짧습니다). 선택하면 적용합니다"
 }

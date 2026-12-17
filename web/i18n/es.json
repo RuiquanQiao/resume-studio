@@ -3113,5 +3113,22 @@
   "Sigue habiendo errores tras terminar la IA: {n} problemas"
  ],
  "{lang}: bullet {n} of “{entry}” fills {pct}% of a line, outside {lo}–{hi}%": "{lang}: la viñeta {n} de «{entry}» ocupa el {pct} % de una línea, fuera del {lo}–{hi} %",
- "{lang}: the resume runs to {n} pages": "{lang}: el currículum ocupa {n} páginas"
+ "{lang}: the resume runs to {n} pages": "{lang}: el currículum ocupa {n} páginas",
+ "Line under the title": "Línea bajo el título",
+ "Subtitle and tech line": "Línea de subtítulo y tecnologías",
+ "The subtitle and tech keywords share one line: it is {pct}% of a line and must fill {lo}–100%, never onto a second line": "El subtítulo y las palabras clave técnicas comparten una línea: ocupa el {pct} % y debe ocupar entre el {lo} % y el 100 %, sin pasar a una segunda línea",
+ "This line is {pct}% of a line and must stay on one line": "Esta línea ocupa el {pct} % de una línea y debe caber en una sola",
+ "over one line": "más de una línea",
+ "too short (under {lo}%)": "demasiado corta (menos del {lo} %)",
+ "{lang} lines under a title out of range (the subtitle and tech line: {lo}–100% of one line)": "{lang}: líneas bajo un título fuera de rango (línea de subtítulo y tecnologías: {lo}–100 % de una línea)",
+ "{lang}: a line under the title of “{entry}” runs past one line ({pct}% of a line)": "{lang}: una línea bajo el título de «{entry}» ocupa más de una línea ({pct} %)",
+ "{lang}: the subtitle and tech line of “{entry}” fills {pct}% of a line, under {lo}%": "{lang}: la línea de subtítulo y tecnologías de «{entry}» ocupa el {pct} % de una línea, menos del {lo} %",
+ "{lang}: the subtitle and tech line of “{entry}” runs past one line ({pct}% of a line)": "{lang}: la línea de subtítulo y tecnologías de «{entry}» ocupa más de una línea ({pct} %)",
+ "{line}: {state}": "{line}: {state}",
+ "{n} line under a title out of range": [
+  "{n} línea bajo un título fuera de rango",
+  "{n} líneas bajo un título fuera de rango"
+ ],
+ "Bullets and the subtitle and tech line in this section are held to the length range under Layout. Select to stop": "Las viñetas y la línea de subtítulo y tecnologías de esta sección se ajustan al rango de longitud de Diseño. Seleccione para dejar de aplicarlo",
+ "This section is not held to the length range (education, awards and the like are short by nature). Select to hold it": "Esta sección no se ajusta al rango de longitud (la formación, los premios y similares son breves por naturaleza). Seleccione para aplicarlo"
 }

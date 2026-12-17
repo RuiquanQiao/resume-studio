@@ -27,9 +27,9 @@
 \row{((( e.title|tex )))}{((( (e.tech + e.bullets)|map('tex')|join(', ') )))}
 ((* else *))
 \row{((( e.dates|tex )))}{%
-\textbf{((( e.title|tex )))}((* if e.subtitle *)), \rsit{((( e.subtitle|tex )))}((* endif *))((* if e.location *))\hfill{\small ((( e.location|tex )))}((* endif *))\par
+\rsmeta{((( e.ref )))}{sub}{\textbf{((( e.title|tex )))}((* if e.subtitle *)), \rsit{((( e.subtitle|tex )))}((* endif *))((* if e.location *))\hfill{\small ((( e.location|tex )))}((* endif *))}
 ((* if e.tech or e.link *))
-{\small\color{black!60}((( e.tech|map('tex')|join(', ') )))((* if e.link *))((* if e.tech *))\enspace{}|\enspace{}((* endif *))\href{((( e.link|url )))}{((( (e.link|bare)|tex )))}((* endif *))}\par
+\rsmeta{((( e.ref )))}{((* if e.tech *))tech((* else *))link((* endif *))}{{\small\color{black!60}((( e.tech|map('tex')|join(', ') )))((* if e.link *))((* if e.tech *))\enspace{}|\enspace{}((* endif *))\href{((( e.link|url )))}{((( (e.link|bare)|tex )))}((* endif *))}}
 ((* endif *))
 ((* if e.bullets *))
 \begin{itemize}

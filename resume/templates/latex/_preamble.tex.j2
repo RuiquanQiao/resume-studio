@@ -64,4 +64,9 @@
 \makeatletter
 % (the group keeps TeX's end-of-paragraph \parshape reset local, exactly like LaTeX's own list \par)
 \newcommand{\rsitem}[2]{\item #2{\@@par\xdef\rs@n{\the\prevgraf}}\sbox{\rsbox}{#2}\typeout{RSLINE #1 \rs@n\space\the\wd\rsbox\space\the\linewidth}}
+% \rsmeta{ref}{kind}{line}: an entry's line under its title, as a paragraph of its own, reported the same way.
+% kind `tech`: the line carrying the tech keywords (in Classic with the subtitle), held to the bullets' range and one
+% line; kind `sub`: a line carrying only the subtitle (beside the title and dates), held to one line
+% (user, 2026-12-17: the subtitle + tech line ran onto a second line and nothing said so)
+\newcommand{\rsmeta}[3]{#3{\@@par\xdef\rs@n{\the\prevgraf}}\sbox{\rsbox}{#3}\typeout{RSMETA #1 #2 \rs@n\space\the\wd\rsbox\space\the\linewidth}}
 \makeatother
