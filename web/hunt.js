@@ -3007,7 +3007,10 @@ function fitCard(a, c) {
     real,
     ai && h("div", { class: "af-block", id: "app-fit-ai" },
       h("p", { class: "af-head" }, h("span", { class: "af-score" + (ai.score >= 60 ? " hi" : ai.score < 30 ? " lo" : "") }, t("{n} / 100", { n: ai.score })),
+        // one posting for several jobs (立讯精密's 研发岗, 2026-12-18): scored on its general screen, not one job's demands
+        ai.scope === "broad" && h("span", { class: "af-scope", id: "app-fit-broad", title: t("One posting for several jobs, usually screened in general: scored on that screen") }, t("Broad posting")),
         h("span", { class: "af-src" }, t("read by AI against “{name}”, {date}", { name: sub(ai.subset || f && f.subset || ""), date: ai.at || "" }))),
+      ai.scope === "broad" && ai.direction && words(t("Best-fitting direction"), [ai.direction]),
       ai.why && h("p", { class: "card-p af-why" }, ai.why),
       words(t("It has"), ai.have), words(t("It lacks"), ai.gaps)),
   ], { actions: ask || null, fold: "app-fit" });

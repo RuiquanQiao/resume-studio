@@ -2227,6 +2227,8 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .af-score.hi { color: var(--ok); }
 .af-score.lo { color: var(--text-3); }
 .af-src { font-size: var(--fs-meta); color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
+/* what kind of posting the score is about (综合岗): a quiet tag beside the score, in the accent's soft fill */
+.af-scope { align-self: center; padding: 1px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-meta); line-height: 20px; white-space: nowrap; }
 .af-why { margin: 0; }
 .af-line { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; gap: 8px; }
 .af-k { font-size: var(--fs-meta); line-height: 24px; color: var(--text-3); }

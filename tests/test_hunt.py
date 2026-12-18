@@ -917,6 +917,17 @@ def test_a_role_has_the_rules_fit_at_once_and_the_ais_once_it_has_read_it(live, 
     a = live.req("GET", "/api/hunt")[1]["applications"][0]
     assert a["fit_ai"]["score"] == 72 and a["fit_ai"]["gaps"] == ["No Kubernetes"] and a["fit_ai"]["at"]
     assert "fit read by AI" in cli(data_file, "show", "星河科技/机器学习")[1]
+    assert "scope" not in a and "direction" not in a["fit_ai"]                    # not said: nothing kept
+    # one posting for several jobs (立讯精密's 研发岗, 2026-12-18): scored on its general screen, its best job named
+    broad = {**got, "scope": "Broad", "direction": "软件开发工程师"}
+    assert cli(data_file, "fit", "星河科技/机器学习", "--stdin", stdin=json.dumps(broad))[0] == 0
+    ai = live.req("GET", "/api/hunt")[1]["applications"][0]["fit_ai"]
+    assert (ai["scope"], ai["direction"]) == ("broad", "软件开发工程师")
+    assert "a broad posting, fits 软件开发工程师 best" in cli(data_file, "show", "星河科技/机器学习")[1]
+    narrow = {**got, "scope": "specific", "direction": "后端"}                     # a direction only means something in a broad one
+    assert cli(data_file, "fit", "星河科技/机器学习", "--stdin", stdin=json.dumps(narrow))[0] == 0
+    ai = live.req("GET", "/api/hunt")[1]["applications"][0]["fit_ai"]
+    assert ai["scope"] == "specific" and "direction" not in ai
     assert cli(data_file, "fit", "星河科技/机器学习", "--stdin", stdin='{"score": "high"}')[0] != 0
     assert cli(data_file, "jd", "星河科技/机器学习", "--stdin", stdin=jd + "；熟悉 Docker")[0] == 0
     assert "fit_ai" not in live.req("GET", "/api/hunt")[1]["applications"][0]

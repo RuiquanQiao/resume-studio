@@ -261,7 +261,12 @@ def _fit_ai(v: Any) -> dict:
     except (TypeError, ValueError):
         raise ValueError(t("The score is a number from 0 to 100")) from None
     items = lambda x: [y for y in dict.fromkeys(_text(s, 120) for s in (x if isinstance(x, list) else [])) if y][:8]  # noqa: E731
+    # scope: "broad" for one posting that hires for several jobs (a campus batch screened in general, 立讯精密's 研发岗,
+    # 2026-12-18), scored on its general screen, with `direction` the job in it the resume fits best
+    scope = _text(v.get("scope"), 20).lower()
     out = {"score": score, "why": _long(v.get("why"), 1200), "have": items(v.get("have")), "gaps": items(v.get("gaps")),
+           "scope": scope if scope in ("broad", "specific") else "",
+           "direction": _text(v.get("direction"), 80) if scope == "broad" else "",
            "subset": _text(v.get("subset"), 80), "at": time.strftime("%Y-%m-%d")}
     return {k: x for k, x in out.items() if x not in ("", [])}
 

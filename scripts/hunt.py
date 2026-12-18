@@ -339,7 +339,8 @@ def show_app(v: dict) -> None:
         print("  resume it goes out with: none set (its track's is used; `edit-role --subset` sets one)")
     ai = a.get("fit_ai") or {}
     if ai:
-        print(f"  fit read by AI ({ai.get('at', '')}): {ai['score']}/100 against {ai.get('subset') or '-'}: {ai.get('why', '')}")
+        kind = (" a broad posting" + (f", fits {ai['direction']} best" if ai.get("direction") else "")) if ai.get("scope") == "broad" else ""
+        print(f"  fit read by AI ({ai.get('at', '')}): {ai['score']}/100 against {ai.get('subset') or '-'}{';' + kind if kind else ''}: {ai.get('why', '')}")
         for k in ("have", "gaps"):
             if ai.get(k):
                 print(f"    {k}: " + "; ".join(ai[k]))
@@ -358,16 +359,33 @@ def show_app(v: dict) -> None:
 
 FIT_HELP = """How well a role fits the user, read by you after they chose Want to apply, as JSON on stdin:
 
-  {"score": 72,                                  # 0-100: how likely this resume gets them an interview for it
+  {"score": 72,                                  # 0-100: how likely this resume gets them an interview, and the offer
+   "scope": "specific",                          # "specific": one job; "broad": one posting for several jobs
+   "direction": "",                              # broad only: the job inside it this resume fits best
    "subset": "JOB-001",                          # the resume it goes out with (the role's, else its track's)
-   "why": "Two or three sentences: what the role really is (the product, the team, the level) and how the
-           resume stands against what it asks for most.",
+   "why": "Two or three sentences: what the role really is (the product, the team, the level), how it is
+           likely screened, and how the resume stands against that.",
    "have": ["RAG pipeline in the quiz app", ...],  # what in the resume answers its main asks (at most 8)
    "gaps": ["No production Kubernetes", ...]}    # what it asks that the resume doesn't show (at most 8)
 
 Read the description (`show <role>`; if it has none, read the posting's page and keep it with `jd` first) and the
-resume itself, not a summary of it. Judge it as its hiring manager would: what the role must have weighs more
-than a nice-to-have, a skill shown in a real project more than one listed. Write in the language `show` names."""
+resume itself, not a summary of it. Write in the language `show` names.
+
+First say what kind of posting it is, since that decides who screens and interviews, and so what to score:
+- specific: one job (one team's opening, its own duties and stack). Its hiring manager or a senior engineer of the
+  team interviews, and asks in depth. Judge it as they would: what the role must have weighs more than a
+  nice-to-have, a skill shown in a real project more than one listed.
+- broad: one posting for several jobs (研发岗 listing 软件开发、测试、硬件、结构…; 技术类、管培生、综合岗), often a
+  campus batch screened by degree, major and graduation year, with a general interview and the direction chosen or
+  assigned after the offer. Signs: several distinct jobs listed under one title, requirements that are mostly
+  学历/专业/届别, a large or unstated headcount, one set of rounds for all. Then score the chance of passing that
+  general screen (degree, major, graduation year, the projects as a whole, general ability), and name the job inside
+  it the resume fits best as `direction`; one job's specific demands (a language, a protocol) are gaps for that
+  direction, not reasons to score the posting low. Several jobs under one title raise the odds of a general screen
+  without proving it: a company that sends each hire to a team's own technical interview after an HR screen is
+  scored as that direction's job would be, and `why` says which you judged and why.
+- The skill levels the user rated are not on the resume: they weigh on passing the interview, never on whether the
+  resume gets one."""
 
 
 def main() -> int:
