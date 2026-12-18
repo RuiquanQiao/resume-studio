@@ -2939,5 +2939,10 @@
  "upload only; the AI never reads their content": "アップロード専用。AI は内容を読みません",
  "{n} document added": "{n} 件の書類を追加しました",
  "The file can't be read: {error}": "ファイルを読み込めません：{error}",
- "The window checked the resume after this reply and found:": "この返信の後、ウィンドウが履歴書ファイルを確認し、次の問題が見つかりました："
+ "The window checked the resume after this reply and found:": "この返信の後、ウィンドウが履歴書ファイルを確認し、次の問題が見つかりました：",
+ "Delete this note?": "この記録を削除しますか？",
+ "Notes (optional)": "メモ（任意）",
+ "This record has changed since the page was opened: reopen the page and try again": "ページを開いた後にこの記録が変更されました。ページを開き直してから再度お試しください",
+ "Pick the date it happened": "発生日を選択してください",
+ "Only a note can be deleted; a status change is corrected by setting the status again": "削除できるのはメモのみです。状態の変更は、状態を設定し直して修正してください"
 }

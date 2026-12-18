@@ -2939,5 +2939,10 @@
  "upload only; the AI never reads their content": "仅用于上传，AI 不读取其内容",
  "{n} document added": "已添加 {n} 份材料",
  "The file can't be read: {error}": "无法读取该文件：{error}",
- "The window checked the resume after this reply and found:": "此次回复结束后，窗口检查简历文件，发现以下问题："
+ "The window checked the resume after this reply and found:": "此次回复结束后，窗口检查简历文件，发现以下问题：",
+ "Delete this note?": "删除此条记录？",
+ "Notes (optional)": "备注（可选）",
+ "This record has changed since the page was opened: reopen the page and try again": "此记录在页面打开后已发生变化，请重新打开页面后再试",
+ "Pick the date it happened": "请选择发生日期",
+ "Only a note can be deleted; a status change is corrected by setting the status again": "仅可删除备注记录；状态变更请通过重新设置状态来更正"
 }

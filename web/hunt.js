@@ -3144,22 +3144,66 @@ async function deleteApp(a) {
 }
 
 // ================================================================ the timeline (newest first)
+// each line can be corrected (2026-12-18: an offer received yesterday, put in today, is dated yesterday): when it
+// happened and what it says; a note the user wrote can also be deleted
 function timeline(events, apps) {
   if (!events.length) return h("p", { class: "muted card-p" }, t("Nothing yet."));
   const roles = Object.fromEntries(apps.map((a) => [a.id, a.role]));
   const many = apps.length > 1;
-  return h("ol", { class: "timeline" }, [...events].reverse().map((e) => h("li", { class: "tl-" + e.kind },
+  const url = (e) => `/api/hunt/apps/${encodeURIComponent(e.app)}/events/${e.n}`;
+  const head = (e) => [
+    many && roles[e.app] && h("b", null, roles[e.app]),
+    e.kind === "status" ? h("span", null, hChip(e.from), " → ", hChip(e.to))
+      : e.kind === "created" ? h("span", null, t("Added as {status}", { status: huntState(e.to) }))
+      : e.kind === "sent" ? h("span", null, t("Went out: {what}", { what: sentNote(e.note) }), e.from !== e.to ? [" · ", hChip(e.to)] : null)
+      : null];
+  const editor = (e) => {
+    const day = pickerField("date", { cls: "tl-day", value: e.at.slice(0, 10), label: t("Date") });
+    const time = pickerField("time", { cls: "tl-time", value: e.at.endsWith("T00:00:00") ? "" : e.at.slice(11, 16), label: t("Time") });
+    const prose = e.kind !== "sent";
+    const note = prose && h("textarea", { rows: 2, class: "tl-note-edit", spellcheck: "false", "aria-label": t("Notes"),
+      placeholder: e.kind === "note" ? t("What happened? e.g. 笔试已交") : t("Notes (optional)") }, e.note || "");
+    const save = async () => {
+      if (!day.value) { day.focus(); return; }
+      if (e.kind === "note" && !note.value.trim()) { note.focus(); return; }
+      try {
+        H.view = await api("PUT", url(e), { was: e.at, on: day.value + (time.value ? " " + time.value : ""), ...(prose ? { note: note.value } : {}) });
+        H.editing = null;
+        paintHunt();
+        loadHunt({ quiet: true });
+      } catch (err) { toast(err.message); }
+    };
+    // as in any editor: Esc puts it back, Ctrl+Enter saves; the text (or, with none, the date) is ready to type
+    if (note) setTimeout(() => { if (note.isConnected) { note.focus(); note.setSelectionRange(note.value.length, note.value.length); } });
+    else setTimeout(() => { if (day.isConnected) day.focus(); });
+    const keys = (ev) => {
+      if (ev.isComposing || Float.cur) return;   // a picker open: its own Esc
+      if (ev.key === "Escape") { ev.preventDefault(); H.editing = null; paintHunt(); }
+      else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); save(); }
+    };
+    return h("div", { class: "tl-edit", onkeydown: keys }, head(e).some(Boolean) && h("div", { class: "tl-head" }, head(e)), note,
+      h("div", { class: "row" }, day, time, h("span", { class: "spacer" }),
+        h("button", { class: "btn sm ghost", onclick: () => { H.editing = null; paintHunt(); } }, t("Cancel")),
+        h("button", { class: "btn sm primary", "data-tl-save": "", onclick: save }, t("Save"))));
+  };
+  const remove = async (e) => {
+    if (!(await modal({ title: t("Delete this note?"), message: e.note, ok: t("Delete"), danger: true }))) return;
+    try {
+      H.view = await api("DELETE", url(e) + "?was=" + encodeURIComponent(e.at));
+      paintHunt();
+      loadHunt({ quiet: true });
+    } catch (err) { toast(err.message); }
+  };
+  return h("ol", { class: "timeline" }, [...events].reverse().map((e) => h("li", { class: "tl-" + e.kind + (H.editing === "ev:" + e.n ? " editing" : ""), "data-n": e.n },
     h("span", { class: "tl-dot" }),
-    h("div", { class: "tl-body" },
-      h("div", { class: "tl-head" },
-        many && roles[e.app] && h("b", null, roles[e.app]),
-        e.kind === "status" ? h("span", null, hChip(e.from), " → ", hChip(e.to))
-          : e.kind === "created" ? h("span", null, t("Added as {status}", { status: huntState(e.to) }))
-          : e.kind === "sent" ? h("span", null, t("Went out: {what}", { what: sentNote(e.note) }), e.from !== e.to ? [" · ", hChip(e.to)] : null)
-          : null,
+    H.editing === "ev:" + e.n ? editor(e) : h("div", { class: "tl-body" },
+      h("div", { class: "tl-head" }, head(e),
         h("span", { class: "tl-when", title: e.at }, e.at.endsWith("T00:00:00") ? e.at.slice(0, 10) : fmtWhen(e.at)),
         e.source === "chat" && h("span", { class: "tl-src" }, t("by AI"))),
-      e.note && e.kind !== "sent" && h("div", { class: "tl-note" }, e.note)))));
+      e.note && e.kind !== "sent" && h("div", { class: "tl-note" }, e.note)),
+    H.editing !== "ev:" + e.n && e.n && h("span", { class: "tl-acts" },
+      h("button", { class: "btn icon sm ghost", title: t("Edit"), "aria-label": t("Edit"), onclick: () => { H.editing = "ev:" + e.n; paintHunt(); } }, icon("pen")),
+      e.kind === "note" && h("button", { class: "btn icon sm ghost", title: t("Delete"), "aria-label": t("Delete"), onclick: () => remove(e) }, icon("trash"))))));
 }
 
 // ================================================================ Settings: which tracker the applications go into (saved on Done)

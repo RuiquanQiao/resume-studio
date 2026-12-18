@@ -199,6 +199,52 @@ def test_when_to_apply_by_is_only_what_the_posting_says(hunt):
         hunt.update_booked(a["id"], "一面", {"at": ""})                            # an interview still needs its date
 
 
+def test_a_timeline_line_is_corrected_in_place(hunt):
+    # 2026-12-18: an offer received the day before was put in today; the user dates it back
+    hunt.add_company({"name": "立讯精密"})
+    a = hunt.add_application("立讯精密", {"role": "研发岗"})
+    hunt.set_status(a["id"], "applied", on="2026-12-10")
+    hunt.add_note(a["id"], "笔试已提交", on="2026-12-12")
+    hunt.set_status(a["id"], "offer")
+    hunt.add_note(hunt.add_application("立讯精密", {"role": "测试岗"})["id"], "another role's line")
+    evs = hunt.events(a["id"])
+    offer = evs[-1]
+    assert offer["to"] == "offer" and offer["n"]
+    fixed = hunt.edit_event(a["id"], offer["n"], was=offer["at"], on="2026-12-17 15:20", note="邮件通知")
+    assert fixed["at"] == "2026-12-17T15:20:00" and fixed["note"] == "邮件通知"
+    again = hunt.events(a["id"])
+    assert next(e for e in again if e["n"] == offer["n"])["at"] == "2026-12-17T15:20:00" and len(again) == len(evs)
+    assert hunt.application(a["id"])["applied"] == "2026-12-10"                 # not the applying line: untouched
+    hunt.edit_event(a["id"], offer["n"], was=fixed["at"], on="2026-12-10 18:00")   # the day it applied, then
+    hunt.edit_event(a["id"], offer["n"], was="2026-12-10T18:00:00", on="2026-12-01")  # before it (a slip)
+    assert hunt.application(a["id"])["applied"] == "2026-12-10"
+    fixed = hunt.edit_event(a["id"], offer["n"], was="2026-12-01T00:00:00", on="2026-12-17 15:20")
+    again = hunt.events(a["id"])
+    # the first applied line moved: Applied follows it
+    first = next(e for e in again if e["to"] == "applied")
+    assert first["at"] == "2026-12-10T00:00:00"
+    hunt.edit_event(a["id"], first["n"], was=first["at"], on="2026-12-09")
+    assert hunt.application(a["id"])["applied"] == "2026-12-09"
+    # a stale page (the time it showed is no longer the line's), another role's line, nonsense: refused
+    with pytest.raises(KeyError):
+        hunt.edit_event(a["id"], offer["n"], was=offer["at"], on="2026-12-16")
+    other = hunt.events()[-1]
+    with pytest.raises(KeyError):
+        hunt.edit_event(a["id"], other["n"], was=other["at"], on="2026-12-16")
+    with pytest.raises(KeyError):
+        hunt.edit_event(a["id"], 999, on="2026-12-16")
+    with pytest.raises(ValueError):
+        hunt.edit_event(a["id"], offer["n"], on="")
+    # a note can be deleted; a status line cannot
+    note = next(e for e in hunt.events(a["id"]) if e["kind"] == "note")
+    with pytest.raises(ValueError):
+        hunt.delete_event(a["id"], offer["n"])
+    hunt.delete_event(a["id"], note["n"], was=note["at"])
+    left = hunt.events(a["id"])
+    assert [e["kind"] for e in left].count("note") == 0 and len(left) == len(evs) - 1
+    assert hunt.events()[-1]["note"] == "another role's line"                      # the rest of the file kept, escaped text too
+
+
 def test_booking_a_round_moves_the_status_forward_only(hunt):
     from jobhunt.store import booked_stage
     assert [booked_stage(x) for x in ("一面", "HR 面", "Final interview", "笔试", "测评", "OA", "Board meeting", "宣讲会")] == \
@@ -792,6 +838,12 @@ def test_the_window_edits_and_deletes(live):
     assert v["application"]["platform"] == "boss"
     assert live.req("POST", f"/api/hunt/apps/{aid}/status", {"status": "offer", "note": "口头 offer"})[1]["application"]["status"] == "offer"
     assert live.req("POST", f"/api/hunt/apps/{aid}/note", {"note": ""})[0] == 400
+    ev = live.req("POST", f"/api/hunt/apps/{aid}/note", {"note": "签约前确认工作地"})[1]["events"][-1]
+    code, v = live.req("PUT", f"/api/hunt/apps/{aid}/events/{ev['n']}", {"was": ev["at"], "on": "2026-12-17 09:30", "note": "确认工作地"})
+    assert code == 200 and any(e["at"] == "2026-12-17T09:30:00" and e["note"] == "确认工作地" for e in v["events"])
+    assert live.req("PUT", f"/api/hunt/apps/{aid}/events/{ev['n']}", {"was": ev["at"], "on": "2026-12-16"})[0] == 404   # stale
+    assert live.req("DELETE", f"/api/hunt/apps/{aid}/events/{ev['n']}?was=2026-12-17T09%3A30%3A00")[0] == 200
+    assert not any(e["kind"] == "note" for e in live.req("GET", f"/api/hunt/apps/{aid}")[1]["events"])
     assert live.req("PUT", f"/api/hunt/apps/{aid}", {"channel": "fax"})[0] == 400
     code, v = live.req("PUT", f"/api/hunt/apps/{aid}", {"channel": "referral"})
     assert v["application"]["channel"] == "referral" and v["application"]["platform"] == ""

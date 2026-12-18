@@ -1788,6 +1788,14 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .tl-when { font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .tl-src { font-size: var(--fs-meta); color: var(--accent); }
 .tl-note { margin-top: 2px; font-size: var(--fs-body); line-height: 1.55; white-space: pre-line; color: var(--text); }
+/* a line's Edit (and a note's Delete): shown on the line under the pointer, or reached by Tab */
+.tl-acts { flex: none; display: flex; gap: 2px; margin-top: -4px; opacity: 0; transition: opacity .12s; }
+.timeline li:hover > .tl-acts, .tl-acts:focus-within { opacity: 1; }
+.tl-edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; margin: -6px 0 0; padding: 8px 10px; border-radius: var(--r); background: var(--panel-2); }
+.tl-edit > .row { flex-wrap: wrap; gap: 8px; }
+.tl-note-edit { width: 100%; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--panel); color: var(--text); font: inherit; resize: vertical; }
+.tl-day { width: auto; min-width: 150px; }   /* the whole date shows, in any language */
+.tl-time { width: 132px; }
 .hunt-hint { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--panel-2);
   border: 1px dashed var(--line-strong); font-size: var(--fs-meta); color: var(--text-2); text-align: left; }
 .hunt-hint svg.i { flex: none; width: 15px; height: 15px; color: var(--accent); }

@@ -3164,5 +3164,10 @@
  "upload only; the AI never reads their content": "nur zum Hochladen; die KI liest ihren Inhalt nie",
  "{n} document added": "{n} Dokument(e) hinzugefügt",
  "The file can't be read: {error}": "Die Datei kann nicht gelesen werden: {error}",
- "The window checked the resume after this reply and found:": "Nach dieser Antwort hat das Fenster den Lebenslauf geprüft und Folgendes gefunden:"
+ "The window checked the resume after this reply and found:": "Nach dieser Antwort hat das Fenster den Lebenslauf geprüft und Folgendes gefunden:",
+ "Delete this note?": "Diesen Eintrag löschen?",
+ "Notes (optional)": "Notizen (optional)",
+ "This record has changed since the page was opened: reopen the page and try again": "Dieser Eintrag wurde seit dem Öffnen der Seite geändert. Bitte öffnen Sie die Seite erneut und versuchen Sie es noch einmal",
+ "Pick the date it happened": "Bitte wählen Sie das Datum des Ereignisses",
+ "Only a note can be deleted; a status change is corrected by setting the status again": "Nur Notizen können gelöscht werden; eine Statusänderung wird durch erneutes Setzen des Status korrigiert"
 }

@@ -1150,6 +1150,19 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         guard(lambda: hunt.add_note(req.params["aid"], str(b.get("note") or ""), on=str(b.get("on") or "")))
         return guard(lambda: app_view(req.params["aid"]))
 
+    # a line of its timeline, corrected by the user: when it happened, what it says (`was`: its time as shown)
+    @app.route("PUT", "/api/hunt/apps/{aid}/events/{n}")
+    def app_event_edit(req: Request):
+        b = body(req)
+        guard(lambda: hunt.edit_event(req.params["aid"], req.params["n"], was=str(b.get("was") or ""),
+                                      on=b.get("on"), note=b.get("note")))
+        return guard(lambda: app_view(req.params["aid"]))
+
+    @app.route("DELETE", "/api/hunt/apps/{aid}/events/{n}")
+    def app_event_delete(req: Request):
+        guard(lambda: hunt.delete_event(req.params["aid"], req.params["n"], was=(req.query.get("was") or [""])[0]))
+        return guard(lambda: app_view(req.params["aid"]))
+
     @app.route("POST", "/api/hunt/apps/{aid}/sent")
     def app_sent(req: Request):
         b = body(req)

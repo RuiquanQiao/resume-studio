@@ -17,11 +17,13 @@ Plain files next to the data file, in our own schema, so switching trackers lose
 A company fills itself: Claude researches it and sends every field at once (`fill`), each with its source.
 A field the user edits in the window goes into `kept`, and Claude's later fills leave it alone. Deadlines
 belong to roles, not to companies; a company deadline from before moves to its roles.
-    resume-studio-data/hunt/events.tsv         at  app  kind  from  to  source  note      (append-only)
+    resume-studio-data/hunt/events.tsv         at  app  kind  from  to  source  note      (a line each)
 
-The events are a ledger, like career-ops' status-log.tsv: every status change, note and send is a line,
-never edited; a correction is a new line. An application's `status` is the last status line's `to`
-(kept on the application too, so the table needs no replay). Ids are never reused.
+The events are a ledger, like career-ops' status-log.tsv: every status change, note and send is a line.
+The user corrects a line in place (2026-12-18, an offer received the day before it was put in): when it
+happened, and what a note or a status change says; a note the user wrote can be deleted (`edit_event`,
+`delete_event`). An application's `status` is the last status line's `to` (kept on the application too, so the
+table needs no replay). Ids are never reused.
 
 An application's `channel` is how it goes in: "site" (the company's own careers site, the 网申 sign-up:
 one profile there, several roles in order of preference, `order` 1, 2, …), "platform" (`platform` names
@@ -594,18 +596,94 @@ class Hunt:
         return ev
 
     def events(self, app: str | None = None) -> list[dict]:
-        """Oldest first, by when they happened."""
+        """Oldest first, by when they happened. `n` is the line's place in the file (1: the first after the
+        header), what an edit names it by."""
         lines = self._load("events.tsv").splitlines()
         out = []
-        for line in lines[1:]:
+        for i, line in enumerate(lines[1:], 1):
             cells = line.split("\t")
             if len(cells) < len(COLUMNS):
                 cells += [""] * (len(COLUMNS) - len(cells))
             ev = {c: _unesc(v) for c, v in zip(COLUMNS, cells)}
             if app is None or ev["app"] == app:
-                out.append(ev)
+                out.append({**ev, "n": i})
         out.sort(key=lambda e: e["at"])   # by when it happened (a note can be dated back); the file keeps the order written
         return out
+
+    def _event_line(self, ref: str, n: Any, was: str) -> tuple[str, list[str], int, dict]:
+        """The application's id, the file's lines and the line `n` of it, checked to be the one the window showed
+        (its time `was`): a line written or removed since then is never mistaken for it."""
+        aid = self.application(ref)["id"]
+        lines = self._load("events.tsv").splitlines()
+        try:
+            i = int(n)
+        except (TypeError, ValueError):
+            i = 0
+        ev = None
+        if 1 <= i < len(lines):
+            cells = lines[i].split("\t")
+            cells += [""] * (len(COLUMNS) - len(cells))
+            ev = {c: _unesc(v) for c, v in zip(COLUMNS, cells)}
+        if not ev or ev["app"] != aid or (was and ev["at"] != was):
+            raise KeyError(t("This record has changed since the page was opened: reopen the page and try again"))
+        return aid, lines, i, ev
+
+    def _write_events(self, lines: list[str]) -> None:
+        path = self._file("events.tsv")
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        for attempt in range(20):   # Windows: a reader may hold the file for a moment
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
+
+    def edit_event(self, ref: str, n: Any, *, was: str = "", on: Any = None, note: Any = None) -> dict:
+        """The user's correction of a line in the timeline: when it happened (`on`, a date with or without its
+        time), and what a note or a status change says. An offer that came yesterday, put in today, is dated
+        yesterday. Applied on the application follows its first applied line when that is the one moved."""
+        with self.lock:
+            aid, lines, i, ev = self._event_line(ref, n, was)
+            old = ev["at"]
+            if on is not None:
+                day = _date(on)
+                if not day:
+                    raise ValueError(t("Pick the date it happened"))
+                ev["at"] = day[:10] + "T" + (day[11:] or "00:00") + ":00"
+            if note is not None and ev["kind"] != "sent":   # a send's line names the version: it is not prose
+                text = _long(note, 2000)
+                if ev["kind"] == "note" and not text:
+                    raise ValueError(t("Write the note first"))
+                ev["note"] = text
+            lines[i] = "\t".join(_esc(ev[c]) for c in COLUMNS)
+            self._write_events(lines)
+            if ev["at"] != old:
+                data = self._apps()
+                a = next(x for x in data["applications"] if x["id"] == aid)
+                # the line that applied: out of Want to apply (or added as applied). Applied is moved only when
+                # it was this line's day: a date the user set on the role is theirs
+                went = ev["to"] not in ("", "saved", "withdrawn", "closed") and (
+                    ev["kind"] == "created" or (ev["kind"] in ("status", "sent") and ev["from"] in ("", "saved")))
+                if went and (not a.get("applied") or a["applied"] == old[:10]):
+                    a["applied"] = ev["at"][:10]
+                    a["updated"] = _now()
+                    self._write("applications.json", data)
+        self._changed()
+        return {**ev, "n": i}
+
+    def delete_event(self, ref: str, n: Any, *, was: str = "") -> None:
+        """A note the user wrote, taken out of the timeline. Status changes and sends stay: the role's status and
+        what went out are read from them."""
+        with self.lock:
+            _, lines, i, ev = self._event_line(ref, n, was)
+            if ev["kind"] != "note":
+                raise ValueError(t("Only a note can be deleted; a status change is corrected by setting the status again"))
+            del lines[i]
+            self._write_events(lines)
+        self._changed()
 
     # ---- companies -----------------------------------------------------------------
     def companies(self) -> list[dict]:

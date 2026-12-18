@@ -4607,6 +4607,49 @@ def test_role_search_finds_every_word_a_row_shows(page, server):
     pg.wait_for_selector(".hunt-wrap:not(.is-page)")
 
 
+def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
+    """User, 2026-12-18: an offer received the day before was put in today, and its time could not be changed.
+    Each line of the timeline has Edit (and a note Delete): its date, time and text, with Esc and Ctrl+Enter."""
+    pg = page
+    hunt = server.inst.hunt
+    hunt.add_company({"name": "时间线测试公司"})
+    a = hunt.add_application("时间线测试公司", {"role": "研发岗"})
+    hunt.set_status(a["id"], "applied", on="2026-12-10")
+    hunt.add_note(a["id"], "笔试已提交", on="2026-12-12")
+    hunt.set_status(a["id"], "offer")
+    offer = hunt.events(a["id"])[-1]
+    line = f".timeline li[data-n='{offer['n']}']"
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('app', '{a['id']}')")
+    pg.wait_for_selector(line)
+    assert pg.evaluate(f"() => getComputedStyle(document.querySelector(\"{line} .tl-acts\")).opacity") == "0"   # quiet until pointed at
+    pg.hover(line)
+    pg.click(line + " .tl-acts .btn")
+    pg.wait_for_selector(line + " .tl-edit")
+    assert pg.evaluate("() => document.activeElement.classList.contains('tl-note-edit')")
+    pg.keyboard.press("Escape")                                                      # Esc: nothing changes
+    pg.wait_for_selector(line + " .tl-edit", state="detached")
+    pg.hover(line)
+    pg.click(line + " .tl-acts .btn")
+    pg.fill(line + " .tl-note-edit", "邮件通知")
+    pick_date(pg, line + " .tl-day", "2026-12-17")
+    pg.screenshot(path=str(ART / "hunt-timeline-edit.png"), clip=pg.locator(".timeline").bounding_box())
+    pg.keyboard.press("Control+Enter")
+    wait_until(lambda: any(e["n"] == offer["n"] and e["at"].startswith("2026-12-17") and e["note"] == "邮件通知" for e in hunt.events(a["id"])),
+               msg="the offer dated the day it came")
+    pg.wait_for_selector(".tl-note:has-text('邮件通知')")
+    assert hunt.application(a["id"])["applied"] == "2026-12-10"                     # the applying line was not moved
+    # a status line has no Delete; a note has, behind the app's own confirm
+    assert pg.locator(line + " .tl-acts .btn").count() == 1
+    note = next(e for e in hunt.events(a["id"]) if e["kind"] == "note")
+    nl = f".timeline li[data-n='{note['n']}']"
+    pg.hover(nl)
+    pg.click(nl + " .tl-acts .btn >> nth=1")
+    pg.click(".modal .btn.danger, .modal .btn.danger-soft")
+    wait_until(lambda: not any(e["kind"] == "note" for e in hunt.events(a["id"])), msg="the note deleted")
+    no_native(pg)
+
+
 def test_want_to_apply_asks_the_ai_to_assess_the_role(page, server, fake_claude):
     """2026-11-14 (user): "先用不消耗 AI 的方式读 JD 给出初始匹配分，点击想投之后再 AI 读 JD 然后给出进一步的匹配分".
     Want to apply adds the role and, with an agent there, starts a chat of its own that assesses it."""

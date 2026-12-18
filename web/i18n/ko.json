@@ -2939,5 +2939,10 @@
  "upload only; the AI never reads their content": "업로드 전용. AI는 내용을 읽지 않습니다",
  "{n} document added": "서류 {n}건을 추가했습니다",
  "The file can't be read: {error}": "파일을 읽을 수 없습니다: {error}",
- "The window checked the resume after this reply and found:": "이 답변 이후 창에서 이력서 파일을 확인한 결과 다음 문제가 발견되었습니다:"
+ "The window checked the resume after this reply and found:": "이 답변 이후 창에서 이력서 파일을 확인한 결과 다음 문제가 발견되었습니다:",
+ "Delete this note?": "이 기록을 삭제하시겠습니까?",
+ "Notes (optional)": "메모(선택)",
+ "This record has changed since the page was opened: reopen the page and try again": "페이지를 연 후 이 기록이 변경되었습니다. 페이지를 다시 연 후 다시 시도하십시오",
+ "Pick the date it happened": "발생 날짜를 선택하십시오",
+ "Only a note can be deleted; a status change is corrected by setting the status again": "메모만 삭제할 수 있습니다. 상태 변경은 상태를 다시 설정하여 수정하십시오"
 }
