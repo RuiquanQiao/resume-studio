@@ -3169,5 +3169,6 @@
  "Notes (optional)": "Notizen (optional)",
  "This record has changed since the page was opened: reopen the page and try again": "Dieser Eintrag wurde seit dem Öffnen der Seite geändert. Bitte öffnen Sie die Seite erneut und versuchen Sie es noch einmal",
  "Pick the date it happened": "Bitte wählen Sie das Datum des Ereignisses",
- "Only a note can be deleted; a status change is corrected by setting the status again": "Nur Notizen können gelöscht werden; eine Statusänderung wird durch erneutes Setzen des Status korrigiert"
+ "Only a note can be deleted; a status change is corrected by setting the status again": "Nur Notizen können gelöscht werden; eine Statusänderung wird durch erneutes Setzen des Status korrigiert",
+ "The site is open in the browser. To keep you signed in there, it isn't read now; try again once you have left it": "Die Website ist im Browser geöffnet. Damit Sie dort angemeldet bleiben, wird sie jetzt nicht gelesen; versuchen Sie es erneut, nachdem Sie sie verlassen haben"
 }

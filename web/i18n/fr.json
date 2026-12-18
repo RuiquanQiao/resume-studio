@@ -3169,5 +3169,6 @@
  "Notes (optional)": "Notes (facultatif)",
  "This record has changed since the page was opened: reopen the page and try again": "Cet enregistrement a été modifié depuis l'ouverture de la page : rouvrez la page et réessayez",
  "Pick the date it happened": "Choisissez la date de l'événement",
- "Only a note can be deleted; a status change is corrected by setting the status again": "Seule une note peut être supprimée ; un changement de statut se corrige en redéfinissant le statut"
+ "Only a note can be deleted; a status change is corrected by setting the status again": "Seule une note peut être supprimée ; un changement de statut se corrige en redéfinissant le statut",
+ "The site is open in the browser. To keep you signed in there, it isn't read now; try again once you have left it": "Le site est ouvert dans le navigateur. Pour que vous y restiez connecté, il n'est pas lu maintenant ; réessayez après l'avoir quitté"
 }

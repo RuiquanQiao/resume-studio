@@ -57,6 +57,11 @@ class PageNotOpened(BrowserError):
     trying again later can work."""
 
 
+class UserOnSite(PageNotOpened):
+    """Not read now: the user has the site open in the browser, and a second visit there may sign them out
+    (`ManagedBrowser.user_tab_on`). A page not opened, so trying again later works and nothing counts as broken."""
+
+
 EMPTY_NOTE = ("the page shows nothing yet, after waiting 10 seconds: it is still loading or drawing itself, not unreadable. "
               "Wait a few seconds and snapshot again, take a screenshot to see it, or open it anew; don't conclude it "
               "can't be read until a screenshot shows it blank too")
@@ -390,6 +395,7 @@ class ManagedBrowser:
         # who drives each tab, the AI or the user, and the bar on the page that shows it (core/handoff.py)
         self.handoff = Handoff(self)
         self.netlogs: dict[str, NetLog] = {}  # sessionId -> what its page asked the network for lately
+        self.joined: dict[str, tuple[str, str]] = {}   # work in the user's own tab on a site: (tab, the page they were on)
 
     # ---- whose tab ------------------------------------------------------------
     @property
@@ -1285,6 +1291,10 @@ class ManagedBrowser:
     def open(self, url: str, new_tab: bool = False) -> dict:
         if not url.startswith(("http://", "https://", "about:")):
             raise BrowserError("only http(s) addresses can be opened")
+        if self.work is not None and self.user_tab_on(url):   # the user is on this site: work goes to their page,
+            # never a second visit beside it
+            self._join_user(url)
+            new_tab = False
         with self._page(), self._doing(t("Opening {page}", page=_host(url))):
             self.ensure()
             assert self.conn is not None
@@ -1395,8 +1405,75 @@ class ManagedBrowser:
                                                prefer=self.kind or self.prefer, headless=True, pace=self.pace, idle_close=60.0)
             return bg
 
+    # ---- one visit at a time on a site the user is on -----------------------------
+    # Some recruiting systems keep one session per visit: 立讯精密 on wecruit (2026-12-18) signed the user out at their
+    # next click when, a moment after they signed in, a check for updates read the site in a tab of its own. So while
+    # the user has a tab open on a site, work there goes to that tab (a check or a push the user asked for, the AI) or
+    # waits for them to leave it (a scan, a read nobody asked for); it never opens a second tab on the same site.
+    def user_tab_on(self, url: str) -> str | None:
+        """The tab the user has open on `url`'s site (the same registrable domain, which is what shares the sign-in),
+        or None. Only a browser with a window has one."""
+        if self.headless or not self.shown or self.state != "running" or self.conn is None or self.conn.closed:
+            return None
+        from .domains import url_domain
+        dom = url_domain(url) if url.startswith(("http://", "https://")) else ""
+        if not dom:
+            return None
+        # the user's: a tab no work opened (the window's own, one they opened themselves), or one work joined them in.
+        # A tab a check or a chat opened stays its work's, even when that work is over
+        theirs = {self.tab_of.get(None)} | {tid for tid, _ in list(self.joined.values())}
+        works = {tid for k, tid in list(self.tab_of.items()) if k is not None} - theirs
+        hits = [tid for tid, p in list(self.pages.items()) if p.get("type") == "page" and tid not in works
+                and url_domain(str(p.get("url") or "")) == dom]
+        for tid in (self.last_tab, self.tab_of.get(None)):
+            if tid in hits:
+                return tid
+        return hits[0] if hits else None
+
+    def wait_user_leaves(self, url: str, timeout: float = 600.0, step: float = 2.0) -> bool:
+        """Wait while the user has `url`'s site open (work nobody is watching for: a scan); True once they left it."""
+        end = time.monotonic() + timeout
+        while self.user_tab_on(url):
+            if time.monotonic() >= end:
+                return False
+            time.sleep(step)
+        return True
+
+    def _join_user(self, url: str) -> None:
+        """This work goes to the page the user has open on `url`'s site instead of a tab of its own, and remembers the
+        page they were on, which `give_back` returns to."""
+        key = self.work
+        if key is None:
+            return
+        tid = self.user_tab_on(url)
+        if not tid or tid == self.current:
+            return
+        with self.lock:
+            self.joined[key] = (tid, str((self.pages.get(tid) or {}).get("url") or ""))
+            self.tab_of[key] = tid
+
+    def give_back(self, key: str | None, restore: bool = True) -> None:
+        """The work `key` is done with the user's page it joined: with `restore`, the page they were on opens again
+        (a check read their résumé pages in it); the tab is theirs alone once more."""
+        if key is None:
+            return
+        with self.lock:
+            joined = self.joined.pop(key, None)
+            if not joined or self.tab_of.get(key) != joined[0]:
+                return
+            self.tab_of.pop(key, None)
+        tid, was = joined
+        if restore and was.startswith(("http://", "https://")) and tid in self.pages \
+                and str((self.pages.get(tid) or {}).get("url") or "") != was:
+            with contextlib.suppress(Exception), self.acting(key):
+                self.tab_of[key] = tid
+                try:
+                    self.open(was)
+                finally:
+                    self.tab_of.pop(key, None)
+
     def read_page(self, url: str, script: str, timeout: float = 60.0, unseen: bool = False,
-                  enough: Callable[[Any], bool] | None = None) -> Any:
+                  enough: Callable[[Any], bool] | None = None, wait_user: bool = False) -> Any:
         """Run a read script on `url` in a tab of its own, in a window off the screen, then close it: reading a
         posting never takes the tab Claude or the user is working in, nor covers the screen. Off the screen,
         not minimized: a minimized window stops painting, and sites drawn by scripts (Feishu) then never
@@ -1411,7 +1488,7 @@ class ManagedBrowser:
                     return got
             except BrowserError:
                 pass
-        out = self.read_pages(url, [script], timeout=timeout)[0]
+        out = self.read_pages(url, [script], timeout=timeout, wait_user=wait_user)[0]
         if isinstance(out, Exception):
             raise out
         return out
@@ -1431,14 +1508,18 @@ class ManagedBrowser:
             raise PageNotOpened(f"couldn't open {url}: {r['errorText']}")
         self.wait_loaded()
 
-    def read_pages(self, url: str, scripts: list[str], timeout: float = 60.0, open_timeout: float = 30.0) -> list[Any]:
+    def read_pages(self, url: str, scripts: list[str], timeout: float = 60.0, open_timeout: float = 30.0,
+                   wait_user: bool = True) -> list[Any]:
         """read_page for several scripts on one address: the page opens once and they run one after another, so a
         route with 17 pages on one address opens it once, not 17 times. A script that took the page elsewhere
         gets it opened again for the next one. Each item is that script's answer, or the error it ran into: a
         script that fails is its trouble alone, and a page that doesn't open is PageNotOpened for each script
-        it was to run."""
+        it was to run. While the user has the site open (`user_tab_on`), a second tab never opens there: with
+        `wait_user` this waits for them to leave it (a scan), else it is refused at once (a posting read for a JD)."""
         if not url.startswith(("http://", "https://")):
             raise BrowserError("only http(s) addresses can be opened")
+        if self.user_tab_on(url) and not (wait_user and self.wait_user_leaves(url)):
+            raise UserOnSite(t("The site is open in the browser. To keep you signed in there, it isn't read now; try again once you have left it"))
         out: list[Any] = []
         with self.lock:
             self.ensure()

@@ -96,6 +96,9 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     # a reply that ended holds no tab: the next one starts with the AI driving (and the bar gone)
     chats.on_turn.append(lambda chat_id, running: None if running else hand.release(chat_id))
+    # a reply that worked in the user's own page of a site (they had it open) leaves that page theirs again, where the
+    # AI left it: what it did there stays in sight
+    chats.on_turn.append(lambda chat_id, running: None if running else browser.give_back(chat_id, restore=False))
 
     def settings_of(b: dict) -> dict:
         out = {}
@@ -296,18 +299,24 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         def run() -> None:
             end = time.monotonic() + 15 * 60
             tried_at, tried_url = 0.0, ""
+            asked_at, asked_url = 0.0, ""
             # it only looks: a browser closed meanwhile (by the user, or the app quitting) stays closed
             browser.local.look_only = True
             try:
                 while time.monotonic() < end and browser.state == "running" and (needs_reading(site) or waits_sign_in(site)):
-                    if tried_at:
+                    if tried_at or asked_at:
                         time.sleep(3)
                     try:
                         with browser.acting(None), hand.exempt():   # a read-only look, never the user's input
                             url = str(bro(browser.here).get("url") or "")
                             if not site.owns(url):
                                 continue
-                            said, _ = judge(site, url, deep=not checks.find(url, site))
+                            # the site's own check is a call to the site: made when the page changed, else every 30 s
+                            # at most, never every 3 s (each call a visit; wecruit renews its session at each one)
+                            ask = url != asked_url or time.monotonic() - asked_at > 30
+                            if ask:
+                                asked_at, asked_url = time.monotonic(), url
+                            said, _ = judge(site, url, deep=not checks.find(url, site), ask=ask)
                     except (HttpError, BrowserError, UserHasControl):
                         continue
                     if said is False:
@@ -315,6 +324,16 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                     if waits_sign_in(site):   # no route to read by: a page of the site with no sign-in on it is enough
                         signed_in_now(site)
                         break
+                    if said is True:
+                        signed_in_now(site)   # the bar goes now; the read waits for the user below
+                    # the read waits until the user has left the site: reading it beside them, a moment after they
+                    # signed in, signed them out of 立讯精密 at their next click (2026-12-18). The window's Check for
+                    # updates still reads at once, in their own page
+                    if browser.user_tab_on(url):
+                        while browser.state == "running" and browser.user_tab_on(url):
+                            time.sleep(3)
+                        if browser.state != "running":
+                            break
                     # signed in (by the check), or no sign against it: read. Without a check, a read that failed is
                     # tried again when the page changes, else after a while (the user may still be signing in)
                     if said is None and tried_at and url == tried_url and time.monotonic() - tried_at < 20:
@@ -326,6 +345,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                         start_check(site, wait=True)
                     except HttpError:
                         pass
+                    if said is True:
+                        break   # signed in by the check: read once, whatever it found
             finally:
                 watching.pop(site.id, None)
         threading.Thread(target=run, daemon=True, name=f"autofill-signin-{site.id}").start()
@@ -366,6 +387,9 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             fill.check_failed(site, str(e))
             return {"ok": False, "error": str(e)}
         finally:
+            # read in the user's own page because they had the site open (never a second tab there): that page
+            # opens again where they were
+            browser.give_back(f"check:{site.id}")
             checking.pop(site.id, None)
             publish(site.id)
 
@@ -757,6 +781,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                     fill.report(site, change["id"], "failed", str(e), by="recipe", kind="browser")
             stopped = True
         finally:
+            browser.give_back(f"push:{site.id}")   # made in the user's own page of the site: it goes back where they were
             pushing.pop(site.id, None)
         if by_ai and not stopped:
             fill.save(site.id, applying=[i["id"] for i in by_ai])

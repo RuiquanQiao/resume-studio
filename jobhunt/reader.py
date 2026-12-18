@@ -132,10 +132,12 @@ def details(text: str) -> dict:
     return out
 
 
-def read_posting(browser: Any, url: str) -> dict:
-    """{"jd", "places", "deadline", "title"} from the role's page; "jd" is "" when no description was found."""
+def read_posting(browser: Any, url: str, wait_user: bool = False) -> dict:
+    """{"jd", "places", "deadline", "title"} from the role's page; "jd" is "" when no description was found.
+    `wait_user`: a posting that must be read signed in, on a site the user has open in the browser, waits until they
+    leave it (reads nobody is watching for); else it is not read now (core/browser.py UserOnSite)."""
     # unseen: no window flashes up while the browser has one; a posting that shows a visitor nothing is read signed in
-    got = browser.read_page(url, READ_JS, timeout=60, unseen=True,
+    got = browser.read_page(url, READ_JS, timeout=60, unseen=True, wait_user=wait_user,
                             enough=lambda g: isinstance(g, dict) and bool(str(g.get("jd") or "").strip())) or {}
     if not isinstance(got, dict):
         got = {}

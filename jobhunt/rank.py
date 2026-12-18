@@ -200,7 +200,7 @@ class Descriptions:
                     browser = self.browser_of()
                     if browser is None:
                         raise RuntimeError("no browser")
-                    got = reader.read_posting(browser, url)
+                    got = reader.read_posting(browser, url, wait_user=True)   # nobody waits on it: never beside the user
                     if got.get("jd"):
                         row.update({"jd": got["jd"], **({"deadline": got["deadline"]} if got.get("deadline") else {})})
                     else:

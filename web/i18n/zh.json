@@ -2944,5 +2944,6 @@
  "Notes (optional)": "备注（可选）",
  "This record has changed since the page was opened: reopen the page and try again": "此记录在页面打开后已发生变化，请重新打开页面后再试",
  "Pick the date it happened": "请选择发生日期",
- "Only a note can be deleted; a status change is corrected by setting the status again": "仅可删除备注记录；状态变更请通过重新设置状态来更正"
+ "Only a note can be deleted; a status change is corrected by setting the status again": "仅可删除备注记录；状态变更请通过重新设置状态来更正",
+ "The site is open in the browser. To keep you signed in there, it isn't read now; try again once you have left it": "此网站正在浏览器中打开。为避免您在该网站被退出登录，暂不读取；请离开此网站后重试"
 }

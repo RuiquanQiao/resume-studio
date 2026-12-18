@@ -215,11 +215,14 @@ class Judge:
     def __init__(self, browser: Any, checks: Checks | None):
         self.b, self.checks = browser, checks
 
-    def __call__(self, site: Site | None, url: str, deep: bool = False) -> tuple[bool | None, str]:
+    def __call__(self, site: Site | None, url: str, deep: bool = False, ask: bool = True) -> tuple[bool | None, str]:
+        """`ask`: the recorded check may call the site. A watch that looks every few seconds asks only when the page
+        changed: each call is a visit, and a site that renews its session at every visit (wecruit) can end the
+        user's own (立讯精密, 2026-12-18)."""
         from .sites import login_url
         if url.startswith("http") and ((site is not None and site.signed_out(url)) or login_url(url)):
             return False, t("the address is a sign-in page")
-        rec = self.checks.find(url, site) if self.checks is not None and url.startswith("http") else None
+        rec = self.checks.find(url, site) if self.checks is not None and url.startswith("http") and ask else None
         if rec:
             said, what = run(self.b, str(rec.get("script") or ""), post=rec.get("post"))
             if said is not None:

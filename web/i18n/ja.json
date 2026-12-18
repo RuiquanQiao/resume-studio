@@ -2944,5 +2944,6 @@
  "Notes (optional)": "メモ（任意）",
  "This record has changed since the page was opened: reopen the page and try again": "ページを開いた後にこの記録が変更されました。ページを開き直してから再度お試しください",
  "Pick the date it happened": "発生日を選択してください",
- "Only a note can be deleted; a status change is corrected by setting the status again": "削除できるのはメモのみです。状態の変更は、状態を設定し直して修正してください"
+ "Only a note can be deleted; a status change is corrected by setting the status again": "削除できるのはメモのみです。状態の変更は、状態を設定し直して修正してください",
+ "The site is open in the browser. To keep you signed in there, it isn't read now; try again once you have left it": "このサイトはブラウザーで開かれています。サインイン状態を保つため、現在は読み込みません。サイトを離れてから再度お試しください"
 }
