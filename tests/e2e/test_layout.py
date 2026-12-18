@@ -22,7 +22,7 @@ from typing import Callable
 
 import pytest
 
-from conftest import COUNT_REQUESTS, ROOT, edge_args, quiet
+from conftest import COUNT_REQUESTS, ROOT, e2e_browser, quiet
 from test_ui import FILL_NOW, add_long_bullet, choose, connected, open_entry, open_facts, open_job_search, state, wait_until  # noqa: F401
 
 pytestmark = pytest.mark.e2e
@@ -61,12 +61,8 @@ SKIP = {
 def layout_ctx():
     from playwright.sync_api import sync_playwright
 
-    profile = ROOT / ".cache" / "pw-profile-layout"     # not test_ui's: both contexts live for the whole run
-    with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(str(profile), channel="msedge", headless=True,
-                                                   args=edge_args(), viewport={"width": 1440, "height": 900})
+    with sync_playwright() as p, e2e_browser(p, "layout") as ctx:   # not test_ui's: both live for the whole run
         yield ctx
-        ctx.close()
 
 
 @pytest.fixture

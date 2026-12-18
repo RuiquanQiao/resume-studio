@@ -15,7 +15,7 @@ import time
 
 import pytest
 
-from conftest import ROOT, edge_args
+from conftest import ROOT, e2e_browser
 
 pytestmark = pytest.mark.e2e
 N = 5000
@@ -25,12 +25,8 @@ N = 5000
 def speed_ctx():
     from playwright.sync_api import sync_playwright
 
-    profile = ROOT / ".cache" / ("pw-profile-" + (os.environ.get("STUDIO_TEST_GROUP") or "speed"))
-    with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(str(profile), channel="msedge", headless=True,
-                                                   args=edge_args(), viewport={"width": 1440, "height": 900})
+    with sync_playwright() as p, e2e_browser(p, os.environ.get("STUDIO_TEST_GROUP") or "speed") as ctx:
         yield ctx
-        ctx.close()
 
 
 def many(server, n: int = N) -> None:

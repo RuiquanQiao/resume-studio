@@ -1,12 +1,14 @@
 """Shared fixtures. Temp files live under <repo>/.cache (see pytest.ini), never in the system temp."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -112,18 +114,19 @@ def pytest_sessionfinish(session):
 
 
 def browsers_in(base: Path) -> list[tuple[int, str]]:
-    """(pid, command line) of every Chrome / Edge process started on a profile inside this run's temp folders."""
+    """(pid, command line) of every Chrome / Edge / chrome-headless-shell process started on a profile inside this
+    run's temp folders or one of this run's e2e profiles (e2e_browser)."""
     if os.name != "nt":
         return []
-    ps = ("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe'\" | "
-          "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' or Name='chrome.exe' or "
+          "Name='chrome-headless-shell.exe'\" | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
     try:
         out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
                              text=True, encoding="utf-8", errors="replace", timeout=30,
                              creationflags=subprocess.CREATE_NO_WINDOW).stdout
     except (OSError, subprocess.TimeoutExpired):
         return []
-    marks = [str(base).lower(), str(base.with_name(base.name + ".tmp")).lower()]
+    marks = [str(base).lower(), str(base.with_name(base.name + ".tmp")).lower(), *(str(p).lower() for p in _OUR_PROFILES)]
     found = []
     for line in out.splitlines():
         pid, _, cmd = line.partition("\t")
@@ -155,6 +158,62 @@ def _playwright_disabled_features() -> list[str]:
             body = re.sub(r"//[^\n]*", "", m.group(1))
             return re.findall(r"\"([A-Za-z0-9_]+)\"", body)
     raise RuntimeError(f"Playwright's list of disabled features was not found under {lib}")
+
+
+PROFILES = ROOT / ".cache" / "pw-profiles"   # the e2e browsers' profiles: one new folder per browser per run
+_OUR_PROFILES: list[Path] = []                # this run's, for end_browsers
+
+
+def headless_shell() -> Path | None:
+    """The newest chrome-headless-shell in puppeteer's machine-wide cache (shared by every project here; installed with
+    `npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/puppeteer`). Unlike Edge or Chrome
+    in headless mode it creates no top-level window, so a test run puts nothing in Alt+Tab."""
+    cache = Path(os.environ.get("PUPPETEER_CACHE_DIR") or Path.home() / ".cache" / "puppeteer") / "chrome-headless-shell"
+    if not cache.is_dir():
+        return None
+    exe = "chrome-headless-shell.exe" if os.name == "nt" else "chrome-headless-shell"
+
+    def version(d: Path) -> tuple[int, ...]:
+        parts = d.name.rsplit("-", 1)[-1].split(".")
+        return tuple(int(x) for x in parts) if len(parts) == 4 and all(x.isdigit() for x in parts) else ()
+
+    for d in sorted((d for d in cache.iterdir() if d.is_dir() and version(d)), key=version, reverse=True):
+        for found in d.glob(f"*/{exe}"):
+            return found
+    return None
+
+
+@contextlib.contextmanager
+def e2e_browser(p, name: str, **options):
+    """A persistent Playwright context for the e2e tests: chrome-headless-shell when the machine has one, else
+    Microsoft Edge on Windows (whose headless mode leaves a hidden window in Alt+Tab while it runs) or Playwright's
+    own Chromium elsewhere. Its profile is a new folder under .cache/pw-profiles, so two runs in one checkout never
+    share one, and the browser is closed and the folder removed even when a test fails."""
+    PROFILES.mkdir(parents=True, exist_ok=True)
+    old = time.time() - 86400                     # a run killed outright leaves its folder: gone after a day
+    for d in PROFILES.iterdir():
+        if d.stat().st_mtime < old:
+            shutil.rmtree(d, ignore_errors=True)
+    profile = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=PROFILES))
+    _OUR_PROFILES.append(profile)
+    shell = headless_shell()
+    if shell:
+        where = {"executable_path": str(shell)}
+    elif os.name == "nt":
+        print("chrome-headless-shell not found: using Edge, whose headless windows show in Alt+Tab while tests run",
+              file=sys.stderr)
+        where = {"channel": "msedge"}
+    else:
+        where = {}
+    ctx = p.chromium.launch_persistent_context(str(profile), headless=True, args=edge_args(),
+                                               viewport={"width": 1440, "height": 900}, **where, **options)
+    try:
+        yield ctx
+    finally:
+        try:
+            ctx.close()
+        finally:
+            shutil.rmtree(profile, ignore_errors=True)
 
 
 def edge_args() -> list[str]:

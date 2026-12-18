@@ -58,7 +58,12 @@ Notes
   (control requests, permission prompts, interrupts, several messages per process); Codex, Qwen Code, Pi
   and DeepSeek Harness by `tests/fake_agents.py` (app-server JSON-RPC, ACP, Pi's RPC), never the real ones
   even when installed (`conftest.py` points `STUDIO_<AGENT>_CMD` at it). Tests cost no quota and are deterministic.
-- E2E drives the installed Microsoft Edge (`channel="msedge"`); no browser download.
+- E2E drives chrome-headless-shell from puppeteer's machine-wide cache (`~/.cache/puppeteer`, newest version
+  first; `conftest.e2e_browser`). Unlike Edge or Chrome in headless mode it creates no window, so a run puts nothing
+  in Alt+Tab. Install it once per machine with
+  `npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/puppeteer`. Without it the tests
+  fall back to the installed Microsoft Edge (as on CI). Each browser gets a new profile folder under
+  `.cache/pw-profiles/`, removed when it closes, so two runs in one checkout never share one.
 - The suite pins the interface to Chinese (`RESUME_STUDIO_LANG=zh-CN` in `conftest.py`) so it runs the
   same on every computer; `test_i18n.py` covers the other languages.
 - After adding or changing interface text, run `python scripts/i18n_keys.py`: it lists keys that a

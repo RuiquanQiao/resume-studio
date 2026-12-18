@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import COUNT_REQUESTS, ROOT, calls, edge_args, quiet
+from conftest import COUNT_REQUESTS, ROOT, calls, e2e_browser, quiet
 
 pytestmark = pytest.mark.e2e
 ART = ROOT / "tests" / "artifacts"
@@ -28,14 +28,9 @@ needs_tex = pytest.mark.skipif(not shutil.which("xelatex"), reason="xelatex not 
 def browser_ctx():
     from playwright.sync_api import sync_playwright
 
-    # one browser profile per group: scripts/check.py runs ui, ai_review and session_ui side by side
-    group = os.environ.get("STUDIO_TEST_GROUP")
-    profile = ROOT / ".cache" / ("pw-profile-" + group if group else "pw-profile")
-    with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(str(profile), channel="msedge", headless=True,
-                                                   args=edge_args(), viewport={"width": 1440, "height": 900})
+    # a profile of its own per run (e2e_browser): scripts/check.py runs ui, ai_review and session_ui side by side
+    with sync_playwright() as p, e2e_browser(p, os.environ.get("STUDIO_TEST_GROUP") or "ui") as ctx:
         yield ctx
-        ctx.close()
 
 
 @pytest.fixture
