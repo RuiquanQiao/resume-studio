@@ -144,7 +144,11 @@ class Plan:
             return ""
 
     def state(self) -> dict:
-        text, vs = self.text(), self.versions()
+        """The plan and its versions as one snapshot. A write saves versions.json and then plan.md, and on
+        Windows each swap may wait for a reader; read between the two, the list had the new version while the
+        text was still the old one (CI, 2026-12-17). The lock waits for a write in this process to finish."""
+        with self.lock:
+            text, vs = self.text(), self.versions()
         last = vs[-1] if vs else None
         return {"text": text, "digest": digest(text), "updated": self.updated(),
                 "kept": bool(last) and last["text"] == text,

@@ -1935,7 +1935,7 @@ def test_a_postings_page_report_status_and_tailor(connected, page_all, server, f
     pg.wait_for_selector("#editor .resume-card .fit-row.on[data-subset='RES-TECH-ZH']")
     pg.screenshot(path=str(ART / "jobs-resume-to-send-light.png"))
     # back to the document from the posting's page
-    pg.click("#editor .page-back .btn")
+    pg.click("#editor .page-back .crumb.hunt-back")        # the breadcrumb's 简历 (the bar's .btn is the preview switch)
     pg.wait_for_selector("#editor .doc-wrap")
     pg.keyboard.press("Control+2")
     open_posting_page(pg, frame)

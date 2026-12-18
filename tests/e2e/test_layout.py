@@ -724,6 +724,9 @@ STATES = [
     State("resume, applicant information", then(js("() => openPersonalInfo()"), wait("[data-fact=cet4]")), ["#editor .fx-date", "#editor .fx-card"]),
     State("resume, applicant information, a date being picked",
           then(js("() => openPersonalInfo()"), wait("#fact-birth_date"), click("#fact-birth_date")), [".date-pop .dp-d"]),
+    # ---- Resume: supporting documents (证明材料); the sample data has none, so the page says so with the way to add
+    State("resume, supporting documents, none yet", then(js("() => select('materials')"), wait("#editor .mt-empty")),
+          ["#editor .mt-head #mt-add", "#editor .card.mt-empty"]),
     # ---- Resume: the document, its rail and the panes around it
     State("resume, ALL", nothing, ["#library .lib-hint", "#editor .doc-card", "#editor .doc-empty"]),   # the sample has no Experience
     State("resume, a subset", lambda pg, c: choose(pg, "#subset-select", "RES-TECH-EN"), ["#library .lib-hint.job"]),

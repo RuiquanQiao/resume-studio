@@ -80,6 +80,32 @@ def test_going_back_keeps_every_version_and_an_outside_edit_is_never_lost(tmp_pa
         p.get(99)
 
 
+def test_a_read_during_a_write_sees_the_plan_before_or_after_never_half(tmp_path, monkeypatch):
+    """A write saves versions.json, then plan.md; on Windows each swap may wait for a reader to let go. A read
+    taken between the two had the new version in the list and the old text (CI flake of
+    test_the_plan_is_one_document_with_versions, 2026-12-17). Here the gap is held open on purpose."""
+    import threading
+    import time
+    p = Plan(tmp_path / "resume-studio-data")
+    p.write("# v1\n", why="one")
+    p.write("# v2\n", why="two")
+    put = Plan._put
+    in_gap = threading.Event()
+
+    def slow_put(path, text):
+        put(path, text)
+        if path == p.vpath:                 # versions.json is in, plan.md not yet
+            in_gap.set()
+            time.sleep(0.4)
+    monkeypatch.setattr(Plan, "_put", staticmethod(slow_put))
+    th = threading.Thread(target=lambda: p.restore(1))
+    th.start()
+    assert in_gap.wait(5)
+    st = p.state()
+    th.join()
+    assert st["kept"] and len(st["versions"]) == 3 and st["text"] == "# v1\n", st
+
+
 def test_a_line_of_progress_finds_its_section_or_starts_one():
     assert add_line("# 计划\n\n## 下一步\n- [ ] x\n", "做完了", on="2026-10-19").endswith(f"## 下一步\n- [ ] x\n\n## {t('Progress log')}\n\n- 2026-10-19 做完了\n")   # in the interface language
     two = "# 计划\n\n## 学习日志\n- a\n\n## 以后\n- b\n"
