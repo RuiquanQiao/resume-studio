@@ -157,9 +157,9 @@ function strengthCard(c) {
   return card(t("Strength"), t("its scale, results and standing, each figure with its date and source"), [
     f.group && h("p", { class: "muted card-p" }, t("These figures are those of the group it belongs to.")),
     h("div", { class: "str-grid" }, points.map(tile)),
-    (c.strength || c.size) && h("div", { class: "str-more" },
+    (c.strength || c.size) ? h("div", { class: "str-more" },
       hfield(t("Other notes on its strength"), c.strength, (v) => editCompany(c.id, { strength: v }, { repaint: false }), { hint: keptHint(c, "strength"), multiline: true, rows: 1 }),
-      c.size && hfield(t("Notes on its size"), c.size, (v) => editCompany(c.id, { size: v }, { repaint: false }), { hint: keptHint(c, "size"), multiline: true, rows: 1 })),
+      c.size && hfield(t("Notes on its size"), c.size, (v) => editCompany(c.id, { size: v }, { repaint: false }), { hint: keptHint(c, "size"), multiline: true, rows: 1 })) : null,
   ], { fold: "company-strength" });
 }
 

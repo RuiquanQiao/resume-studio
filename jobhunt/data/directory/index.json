@@ -1,6 +1,6 @@
 {
  "updated": "2026-12-22",
- "version": "2026-12-22T09:31:57Z",
+ "version": "2026-12-22T11:17:02Z",
  "countries": [
   {
    "code": "cn",
@@ -9,25 +9,25 @@
    "system": 1074,
    "logos": 4226,
    "intros": 7705,
-   "sha": "1f68b3563398"
+   "sha": "cc7ae66984c8"
   },
   {
    "code": "au",
    "employers": 3811,
    "careers": 2233,
    "system": 444,
-   "logos": 3262,
+   "logos": 3261,
    "intros": 3803,
-   "sha": "2a0e48d8c0f0"
+   "sha": "0fc5549163ac"
   },
   {
    "code": "sg",
    "employers": 588,
    "careers": 367,
    "system": 101,
-   "logos": 515,
+   "logos": 514,
    "intros": 588,
-   "sha": "898b1975ac67"
+   "sha": "4b0bdc2c04c7"
   },
   {
    "code": "hk",
@@ -40,39 +40,401 @@
   },
   {
    "code": "gb",
-   "employers": 4126,
-   "careers": 3156,
-   "system": 553,
-   "logos": 3828,
-   "intros": 4126,
-   "sha": "5f5d024e6e25"
+   "employers": 4099,
+   "careers": 3148,
+   "system": 551,
+   "logos": 3800,
+   "intros": 4099,
+   "sha": "5d4404da25e6"
   },
   {
    "code": "us",
-   "employers": 5189,
-   "careers": 4367,
-   "system": 1319,
-   "logos": 4728,
-   "intros": 5189,
-   "sha": "dbbf417a3cf1"
+   "employers": 5164,
+   "careers": 4354,
+   "system": 1315,
+   "logos": 4711,
+   "intros": 5164,
+   "sha": "efb97b924d27"
   },
   {
    "code": "jp",
-   "employers": 3648,
-   "careers": 3199,
+   "employers": 3636,
+   "careers": 3195,
    "system": 58,
-   "logos": 3352,
-   "intros": 3646,
-   "sha": "90d679b0b9b6"
+   "logos": 3342,
+   "intros": 3634,
+   "sha": "e0140002c6e7"
   },
   {
    "code": "de",
-   "employers": 4017,
-   "careers": 3174,
+   "employers": 4009,
+   "careers": 3171,
    "system": 250,
-   "logos": 3717,
-   "intros": 4016,
-   "sha": "e7d1f9cd6d24"
+   "logos": 3713,
+   "intros": 4007,
+   "sha": "e2e420a9c1d1"
   }
- ]
+ ],
+ "industries": {
+  "internet": [
+   "互联网",
+   "Internet"
+  ],
+  "software": [
+   "软件与信息技术服务",
+   "Software and IT services"
+  ],
+  "ai": [
+   "人工智能",
+   "Artificial intelligence"
+  ],
+  "cloud": [
+   "云计算与数据中心",
+   "Cloud and data centres"
+  ],
+  "cybersecurity": [
+   "网络安全",
+   "Cybersecurity"
+  ],
+  "games": [
+   "游戏",
+   "Games"
+  ],
+  "ecommerce": [
+   "电子商务",
+   "E-commerce"
+  ],
+  "fintech": [
+   "金融科技",
+   "Fintech"
+  ],
+  "semiconductor": [
+   "半导体与集成电路",
+   "Semiconductors"
+  ],
+  "electronics": [
+   "消费电子",
+   "Consumer electronics"
+  ],
+  "components": [
+   "电子元器件与显示",
+   "Electronic components and displays"
+  ],
+  "telecom_equipment": [
+   "通信设备",
+   "Telecom equipment"
+  ],
+  "telecom": [
+   "电信运营",
+   "Telecom operators"
+  ],
+  "iot": [
+   "智能硬件与物联网",
+   "Smart devices and IoT"
+  ],
+  "robotics": [
+   "机器人与自动化",
+   "Robotics and automation"
+  ],
+  "banking": [
+   "银行",
+   "Banking"
+  ],
+  "securities": [
+   "证券与投资银行",
+   "Securities and investment banking"
+  ],
+  "asset_management": [
+   "基金与资产管理",
+   "Asset management"
+  ],
+  "insurance": [
+   "保险",
+   "Insurance"
+  ],
+  "private_equity": [
+   "私募股权与创业投资",
+   "Private equity and venture capital"
+  ],
+  "payments": [
+   "支付与金融基础设施",
+   "Payments and market infrastructure"
+  ],
+  "other_finance": [
+   "信托、租赁与其他金融",
+   "Trusts, leasing and other finance"
+  ],
+  "auto": [
+   "汽车整车",
+   "Vehicle makers"
+  ],
+  "auto_parts": [
+   "汽车零部件",
+   "Auto parts"
+  ],
+  "smart_driving": [
+   "智能驾驶",
+   "Autonomous driving"
+  ],
+  "rail_equipment": [
+   "轨道交通装备",
+   "Rail equipment"
+  ],
+  "aerospace": [
+   "航空航天",
+   "Aerospace"
+  ],
+  "defense": [
+   "国防军工",
+   "Defence"
+  ],
+  "shipbuilding": [
+   "船舶与海洋工程",
+   "Shipbuilding and offshore"
+  ],
+  "battery": [
+   "动力与储能电池",
+   "Batteries and energy storage"
+  ],
+  "solar": [
+   "光伏",
+   "Solar power"
+  ],
+  "wind": [
+   "风电",
+   "Wind power"
+  ],
+  "power": [
+   "电力生产与供应",
+   "Power generation and grids"
+  ],
+  "power_equipment": [
+   "电力设备",
+   "Electrical equipment"
+  ],
+  "nuclear": [
+   "核能",
+   "Nuclear energy"
+  ],
+  "oil_gas": [
+   "石油与天然气",
+   "Oil and gas"
+  ],
+  "coal": [
+   "煤炭",
+   "Coal"
+  ],
+  "utilities": [
+   "水务、燃气与供热",
+   "Water, gas and heat supply"
+  ],
+  "environment": [
+   "环保",
+   "Environmental services"
+  ],
+  "chemicals": [
+   "化工",
+   "Chemicals"
+  ],
+  "materials": [
+   "新材料",
+   "Advanced materials"
+  ],
+  "steel": [
+   "钢铁",
+   "Steel"
+  ],
+  "metals": [
+   "有色金属与矿业",
+   "Metals and mining"
+  ],
+  "building_materials": [
+   "建材",
+   "Building materials"
+  ],
+  "paper_packaging": [
+   "造纸与包装",
+   "Paper and packaging"
+  ],
+  "textiles": [
+   "纺织",
+   "Textiles"
+  ],
+  "machinery": [
+   "机械装备",
+   "Machinery"
+  ],
+  "instruments": [
+   "仪器仪表",
+   "Instruments"
+  ],
+  "appliances": [
+   "家用电器",
+   "Home appliances"
+  ],
+  "furniture": [
+   "家居与家具",
+   "Furniture and home"
+  ],
+  "construction": [
+   "建筑施工",
+   "Construction"
+  ],
+  "engineering": [
+   "工程设计与咨询",
+   "Engineering design and consulting"
+  ],
+  "real_estate": [
+   "房地产开发与投资",
+   "Real estate"
+  ],
+  "property_services": [
+   "物业与商业运营",
+   "Property services"
+  ],
+  "food": [
+   "食品饮料",
+   "Food and beverages"
+  ],
+  "tobacco": [
+   "烟草",
+   "Tobacco"
+  ],
+  "agriculture": [
+   "农林牧渔",
+   "Agriculture, forestry and fishing"
+  ],
+  "retail": [
+   "零售与批发",
+   "Retail and wholesale"
+  ],
+  "catering": [
+   "餐饮",
+   "Restaurants and catering"
+  ],
+  "beauty": [
+   "美妆与个人护理",
+   "Beauty and personal care"
+  ],
+  "fashion": [
+   "服装、鞋帽与奢侈品",
+   "Fashion and luxury"
+  ],
+  "sports": [
+   "体育与户外",
+   "Sports and outdoors"
+  ],
+  "travel": [
+   "旅游、酒店与休闲",
+   "Travel, hotels and leisure"
+  ],
+  "pharma": [
+   "制药",
+   "Pharmaceuticals"
+  ],
+  "biotech": [
+   "生物技术",
+   "Biotechnology"
+  ],
+  "medical_devices": [
+   "医疗器械",
+   "Medical devices"
+  ],
+  "healthcare": [
+   "医院与医疗服务",
+   "Hospitals and healthcare"
+  ],
+  "cro": [
+   "医药研发与生产外包",
+   "Contract drug research and manufacturing"
+  ],
+  "social_care": [
+   "养老与社会照护",
+   "Aged and social care"
+  ],
+  "consulting": [
+   "管理咨询",
+   "Management consulting"
+  ],
+  "accounting": [
+   "会计、审计与税务",
+   "Accounting, audit and tax"
+  ],
+  "law": [
+   "法律服务",
+   "Legal services"
+  ],
+  "hr": [
+   "人力资源服务",
+   "Recruitment and HR services"
+  ],
+  "advertising": [
+   "广告与营销",
+   "Advertising and marketing"
+  ],
+  "testing": [
+   "检验检测与认证",
+   "Testing, inspection and certification"
+  ],
+  "business_services": [
+   "其他商业服务",
+   "Other business services"
+  ],
+  "media": [
+   "传媒与出版",
+   "Media and publishing"
+  ],
+  "entertainment": [
+   "影视、音乐与娱乐",
+   "Film, music and entertainment"
+  ],
+  "culture": [
+   "文化、艺术与博物馆",
+   "Culture, arts and museums"
+  ],
+  "education": [
+   "教育与培训",
+   "Education and training"
+  ],
+  "logistics": [
+   "物流与快递",
+   "Logistics and delivery"
+  ],
+  "aviation": [
+   "航空运输与机场",
+   "Airlines and airports"
+  ],
+  "shipping": [
+   "港口与航运",
+   "Ports and shipping"
+  ],
+  "transport": [
+   "铁路、公路与城市交通",
+   "Rail, road and urban transport"
+  ],
+  "higher_education": [
+   "高等教育",
+   "Higher education"
+  ],
+  "research": [
+   "科学研究",
+   "Scientific research"
+  ],
+  "government": [
+   "政府与公共管理",
+   "Government and public administration"
+  ],
+  "nonprofit": [
+   "公益与社会组织",
+   "Charities and social organisations"
+  ],
+  "trading": [
+   "综合贸易",
+   "Trading"
+  ],
+  "conglomerate": [
+   "综合性集团",
+   "Conglomerates"
+  ]
+ }
 }

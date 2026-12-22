@@ -308,6 +308,23 @@ function huntGo(paint) { HUNT_GOING = true; try { paint(); } finally { HUNT_GOIN
 const huntStamp = () => [H.data, H.q, DBV.tables, I18N.lang, HUNT_EPOCH, dbvLastPane, H.tab === "platforms" ? F.sites : null, IV.data, FX.data];
 const sameStamp = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+// a form being filled in stays the very form it was when the page is drawn anew under it (a scan's news, the list read
+// again): built anew, it lost the date picked in it and the text of every box but the one with the cursor (2026-12-22)
+function keepOpenForms(old, sc) {
+  let focus = null;
+  const mark = (f) => f.className + "|" + (f.dataset.id || (f.closest("li[data-n]") || { dataset: {} }).dataset.n || "");
+  const now = [...sc.querySelectorAll(".tl-edit, .bk-edit, .bk-new")];
+  for (const f of old.querySelectorAll(".tl-edit, .bk-edit, .bk-new")) {
+    // the row to book a round is always there: only once a date is picked in it, and not after it was added
+    if (f.matches(".bk-new") && (H.booked || ![...f.querySelectorAll(".pick-field")].some((x) => x.value))) continue;
+    const spot = now.find((x) => mark(x) === mark(f));
+    if (!spot) continue;
+    if (f.contains(document.activeElement)) focus = document.activeElement;
+    spot.replaceWith(f);
+  }
+  H.booked = false;
+  return focus;
+}
 function paintHuntNow(el) {
   const old = el.querySelector(".hunt-scroll");
   const key = pageKey();
@@ -345,7 +362,9 @@ function paintHuntNow(el) {
   const sc = h("div", { class: "hunt-scroll", "data-page": key }, h("div", { class: "hunt-wrap" + (H.page ? " is-page" : "") }, body));
   if (key.startsWith("table:") && H.data) sc._stamp = huntStamp();
   reopenFolds(sc, opened);
+  const refocus = old && old.dataset.page === key ? keepOpenForms(old, sc) : null;
   el.replaceChildren(huntBar(), sc);
+  if (refocus) refocus.focus({ preventScroll: true });
   dbvLazy(sc);           // the rows where it was read to drawn first, so the scroll below lands on them
   sc.scrollTop = scroll;
   dbvLazy(sc);
@@ -688,6 +707,7 @@ async function bookedCall(method, path, body) {
   try {
     H.view = await api(method, path, body);
     H.editing = null;
+    H.booked = method === "POST";   // its row starts empty again
     paintHunt();
     loadHunt({ quiet: true });
     // booking a round moves the status forward (the server does it): say so, and offer it back
@@ -1824,6 +1844,10 @@ function companyProps() {
       set: (c, v) => cellCompany(c, { nature: v }) },
     { key: "strength", label: t("Strength"), type: "custom", width: 230, min: 160, get: (c) => strengthWords(c),
       render: (c) => strengthCell(c.facts) || h("span", null, c.strength || "") },
+    // in the user's own words, typed in the cell as before industries and strength were structured (2026-12-22)
+    { key: "business", label: t("Business"), type: "text", width: 200, hidden: true, get: (c) => c.industry || "", set: (c, v) => cellCompany(c, { industry: v }) },
+    { key: "strength_notes", label: t("Other notes on its strength"), type: "text", width: 200, hidden: true, get: (c) => c.strength || "", set: (c, v) => cellCompany(c, { strength: v }) },
+    { key: "size", label: t("Notes on its size"), type: "text", width: 160, hidden: true, get: (c) => c.size || "", set: (c, v) => cellCompany(c, { size: v }) },
     { key: "roles", label: t("Roles"), type: "relation", width: 300, get: (c) => (c.apps || []).map((a) => a.role),
       // a scan going on comes first: the chips after it may be cut off at the cell's edge
       render: (c) => h("div", { class: "role-chips" },

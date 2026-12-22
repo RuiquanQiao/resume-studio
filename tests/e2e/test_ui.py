@@ -85,6 +85,12 @@ def wait_rendered(pg, timeout=40000):
         return b && !b.classList.contains('busy') && ['ok', 'bad', 'info'].some((c) => b.classList.contains(c)); }""", timeout=timeout)
 
 
+def steady(pg, sel: str) -> None:
+    """Until the elements stay where they are for three frames: a drag aimed while they move lands beside its mark."""
+    pg.wait_for_function('''(sel) => { const at = [...document.querySelectorAll(sel)].map((x) => Math.round(x.getBoundingClientRect().left)).join();
+        const w = window.__steady = window.__steady && window.__steady.at === at ? { at, n: window.__steady.n + 1 } : { at, n: 0 }; return w.n >= 3; }''', arg=sel)
+
+
 def wait_until(fn, timeout=8.0, msg="condition"):
     end = time.time() + timeout
     while time.time() < end:
@@ -3058,6 +3064,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     # the table is fitted to the new width a moment after the resize (dbvRefit) and its columns move by up to 17 px:
     # a drag aimed before that landed beside its column (CI, 2026-12-01)
     pg.wait_for_function("() => dbvLastPane === dbvPane()")
+    steady(pg, ".dbv-th")
     pg.locator(".dbv-th[data-key=company]").evaluate("(th) => { for (let n = th; n; n = n.parentElement) n.scrollLeft = 0; }")
     pg.drag_and_drop(".dbv-th[data-key=referral]", ".dbv-th[data-key=company]", target_position={"x": 4, "y": 10})
     wait_until(lambda: pg.locator(".dbv-th").evaluate_all("(xs) => xs.map((x) => x.dataset.key)")[1:3] == ["referral", "company"], msg="column moved")
@@ -3266,7 +3273,10 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
 
     # the companies table: a field typed in its cell is the user's (Claude's fills keep it)
     pg.click(".hunt-tab[data-tab=companies]")
-    pg.click(f".dbv-view tr[data-id='{c1}'] td[data-key=industry]")
+    pg.click("#dbv-companies-props")                                          # its business in words: a column of its own
+    pg.click(".float .dbv-proprow[data-key=business] .btn:not(.drag-handle)")
+    pg.keyboard.press("Escape")
+    pg.click(f".dbv-view tr[data-id='{c1}'] td[data-key=business]")
     pg.fill(".float .dbv-textbox", "电商")
     pg.press(".float .dbv-textbox", "Enter")
     wait_until(lambda: server.req("GET", f"/api/hunt/companies/{c1}")[1]["company"]["industry"] == "电商", msg="industry saved")
@@ -4108,8 +4118,8 @@ def test_a_chat_the_user_stopped_is_never_sent_back_by_itself(page_all):
 def test_every_hunt_ai_button_checks_its_own_result(page_all):
     pg = page_all
     url = "https://jobs.example.com/p/7"
-    co = {"id": "C92", "name": "星河", "kept": ["size"], "industry": "芯片", "sources": {"industry": "https://a.example"},
-          "strength": "估值 10 亿", "hq": None, "places": [], "sites": [{"url": "https://c.example"}], "logo": "", "about": {"summary": "做芯片"}}
+    co = {"id": "C92", "name": "星河", "kept": ["size"], "industries": ["semiconductor"], "industry": "芯片", "sources": {},
+          "facts": {"listed": "no", "employees": {"value": 300, "source": "https://a.example"}}, "hq": None, "places": [], "sites": [{"url": "https://c.example"}], "logo": "", "about": {"summary": "做芯片"}}
     data = {"companies": [co], "applications": []}
     # a pasted link with no role added
     out = pg.evaluate(AI_CHECK, {"run": f"formModal = async () => ({{url: '{url}'}}); addFromLink()", "data": data})
@@ -4121,7 +4131,7 @@ def test_every_hunt_ai_button_checks_its_own_result(page_all):
     # fill in: empty fields and a field with no source, never the one the user keeps
     pg.evaluate("() => AI_WORK.clear()")
     out = pg.evaluate(AI_CHECK, {"run": "askFill([{id: 'C92', name: '星河'}])", "data": data})
-    assert out["warn"] and "星河：尚未填写：总部, 招聘城市, Logo" in out["say"] and "星河：缺少出处：实力" in out["say"], out
+    assert out["warn"] and "星河：尚未填写：总部, 招聘城市, Logo" in out["say"] and "星河：缺少出处：主营业务" in out["say"], out
     assert "规模" not in out["say"]
     # its roles are part of filling it in (user, 2026-11-04): asked for in the same message, and a site the scan
     # still can't read is not done
@@ -4628,6 +4638,11 @@ def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
     pg.click(line + " .tl-acts .btn")
     pg.fill(line + " .tl-note-edit", "邮件通知")
     pick_date(pg, line + " .tl-day", "2026-12-17")
+    # the page drawn anew under the form (the list read again) keeps what is in it (it lost the date, 2026-12-22)
+    pg.evaluate("() => { document.querySelector('.bk-new .pick-field').value = '2026-12-30'; return loadHunt({ quiet: true }).then(() => paintHunt()); }")
+    assert pg.evaluate(f"() => document.querySelector(\"{line} .tl-day\").value") == "2026-12-17"
+    assert pg.input_value(line + " .tl-note-edit") == "邮件通知"
+    assert pg.evaluate("() => document.querySelector('.bk-new .pick-field').value") == "2026-12-30"
     pg.screenshot(path=str(ART / "hunt-timeline-edit.png"), clip=pg.locator(".timeline").bounding_box())
     pg.keyboard.press("Control+Enter")
     wait_until(lambda: any(e["n"] == offer["n"] and e["at"].startswith("2026-12-17") and e["note"] == "邮件通知" for e in hunt.events(a["id"])),
