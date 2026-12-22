@@ -71,11 +71,8 @@ function sentNote(note) {
 
 // the applications that got version n of a subset, oldest send first (null while the tracker hasn't loaded)
 function sentWith(subsetId, n) {
-  if (!H.data) {   // not loaded yet: wait for the load (this one, or one already under way), then paint the page once
-    if (!H.sentWait) H.sentWait = (H.loading || loadHunt({ quiet: true })).then(() => {
-      H.sentWait = null;
-      if (H.data && ui.sel.kind === "versions") paintEditor({ keepScroll: true });
-    });
+  if (!H.data) {   // not loaded yet: loadHunt paints the page when it has come
+    if (!H.loading) loadHunt({ quiet: true });
     return null;
   }
   const out = [];
@@ -106,6 +103,8 @@ async function loadHunt({ quiet = false } = {}) {
   const paint = () => {
     if (W.ws === "fill" && dbvBusy()) DBV.pending = true;   // an open cell editor or view panel: after it closes
     else if (W.ws === "fill") paintFill();
+    // the versions page says which roles each went to: painted from an answer older than a send, it never showed it
+    if (H.data && ui.sel.kind === "versions") paintEditor({ keepScroll: true });
   };
   let changed = !H.data;   // nothing new (the same answer, the same views, no page open): nothing drawn anew
   H.loading = (async () => {

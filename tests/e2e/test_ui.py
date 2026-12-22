@@ -2701,6 +2701,21 @@ def test_versions_show_where_they_went_while_the_roles_still_load(page, server):
     page.wait_for_selector(".vrow[data-n='1'] .vsent .role-chip:has-text('Graduate Software Engineer')", timeout=5000)
 
 
+def test_an_open_versions_page_shows_a_send_made_since(page, server):
+    """CI, 2026-12-22: the versions page, painted from an answer older than a send, never showed that send: only the
+    Applying pages were painted when the roles came again."""
+    def sent(name):
+        cid = server.req("POST", "/api/hunt/companies", {"name": name, "site": "careers.example.com/campus", "subset": "RES-TECH-EN"})[1]["company"]["id"]
+        server.req("POST", f"/api/hunt/companies/{cid}/roles", {"role": f"Engineer at {name}"})
+        server.req("POST", f"/api/hunt/companies/{cid}/sent")
+    sent("First Co")
+    page.evaluate("() => select('versions', 'RES-TECH-EN')")
+    page.wait_for_selector(".vrow .role-chip:has-text('Engineer at First Co')")
+    quiet(page)
+    sent("Second Co")   # the same text: the same version, so nothing else on the page changes
+    page.wait_for_selector(".vrow .role-chip:has-text('Engineer at Second Co')", timeout=5000)
+
+
 def test_a_search_box_takes_chinese_typed_through_an_ime(page_all, server):
     """A user report, 2026-10-23: pinyin in the Companies search broke off after each key, because every keystroke
     rebuilt the box. While the IME composes, the box stays the same element, also through a repaint from Claude's edits."""
