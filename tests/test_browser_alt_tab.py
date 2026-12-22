@@ -128,6 +128,17 @@ def test_every_test_browser_starts_with_it():
 
 
 @windows
+def test_a_browser_process_started_while_they_are_closed_is_closed_too(tmp_path, monkeypatch):
+    """CI, 2026-12-22: Edge started one more process after the list of them was made, and it stayed."""
+    where = end_browsers.__globals__
+    lists, ended = [[(11, "a")], [(12, "b")], []], []
+    monkeypatch.setitem(where, "browsers_in", lambda base: lists.pop(0))
+    monkeypatch.setattr(where["subprocess"], "run", lambda args, **kw: ended.append(args[-1]))
+    end_browsers(tmp_path)
+    assert ended == ["11", "12"]
+
+
+@windows
 def test_a_run_closes_the_browsers_its_tests_left(tmp_path):
     edge = _edge()
     proc = subprocess.Popen([edge, f"--user-data-dir={tmp_path / 'left'}", "--no-first-run", *HEADLESS_ARGS,

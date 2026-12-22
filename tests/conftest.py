@@ -138,10 +138,15 @@ def browsers_in(base: Path) -> list[tuple[int, str]]:
 def end_browsers(base: Path) -> None:
     """Close every browser this run's tests started and left behind (a test that failed before closing its own, a
     group cut short): each one left open keeps processes running and, for Edge, tiles in Alt+Tab. Only this run's
-    own: groups running side by side have temp folders of their own."""
-    for pid, _ in browsers_in(base):
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True,
-                       creationflags=subprocess.CREATE_NO_WINDOW)
+    own: groups running side by side have temp folders of their own. Looked for again until none is left: a browser
+    still starting adds a process after the list was made (CI, 2026-12-22)."""
+    for _ in range(5):
+        left = browsers_in(base)
+        if not left:
+            return
+        for pid, _cmd in left:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 def _playwright_disabled_features() -> list[str]:
