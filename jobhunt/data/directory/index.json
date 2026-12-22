@@ -1,78 +1,78 @@
 {
  "updated": "2026-12-23",
- "version": "2026-12-22T17:15:36Z",
+ "version": "2026-12-22T18:14:55Z",
  "countries": [
   {
    "code": "cn",
-   "employers": 7567,
-   "careers": 1967,
-   "system": 1071,
-   "logos": 4477,
-   "intros": 7565,
-   "sha": "19144aeb931e"
+   "employers": 7485,
+   "careers": 1936,
+   "system": 1057,
+   "logos": 4465,
+   "intros": 7483,
+   "sha": "d8f20662dbbe"
   },
   {
    "code": "au",
-   "employers": 3798,
-   "careers": 2229,
-   "system": 443,
-   "logos": 3274,
-   "intros": 3795,
-   "sha": "00867ff7487b"
+   "employers": 3742,
+   "careers": 2203,
+   "system": 431,
+   "logos": 3225,
+   "intros": 3739,
+   "sha": "767499102cf2"
   },
   {
    "code": "sg",
-   "employers": 587,
-   "careers": 367,
+   "employers": 583,
+   "careers": 366,
    "system": 101,
-   "logos": 519,
-   "intros": 587,
-   "sha": "7dddf5ea613d"
+   "logos": 516,
+   "intros": 583,
+   "sha": "c3c1e210102a"
   },
   {
    "code": "hk",
    "employers": 390,
    "careers": 180,
    "system": 45,
-   "logos": 322,
+   "logos": 321,
    "intros": 390,
-   "sha": "b3a2805b810c"
+   "sha": "48a126c9cea9"
   },
   {
    "code": "gb",
-   "employers": 4092,
-   "careers": 3145,
-   "system": 551,
-   "logos": 3830,
-   "intros": 4092,
-   "sha": "7fb6f7e7c1c8"
+   "employers": 4064,
+   "careers": 3126,
+   "system": 548,
+   "logos": 3803,
+   "intros": 4064,
+   "sha": "84c87f362a17"
   },
   {
    "code": "us",
-   "employers": 5146,
-   "careers": 4343,
-   "system": 1311,
-   "logos": 4773,
-   "intros": 5146,
-   "sha": "eb278481082d"
+   "employers": 5132,
+   "careers": 4335,
+   "system": 1307,
+   "logos": 4762,
+   "intros": 5132,
+   "sha": "e82cd9fcddbb"
   },
   {
    "code": "jp",
-   "employers": 3634,
-   "careers": 3193,
+   "employers": 3628,
+   "careers": 3185,
    "system": 58,
-   "logos": 3361,
-   "intros": 3634,
-   "sha": "5b3c5a11ad2e"
+   "logos": 3360,
+   "intros": 3628,
+   "sha": "4993be2da695"
   },
   {
    "code": "de",
-   "employers": 3999,
-   "careers": 3168,
-   "system": 250,
-   "logos": 3744,
-   "intros": 3999,
-   "sha": "9613a6d1c6aa"
+   "employers": 3984,
+   "careers": 3155,
+   "system": 247,
+   "logos": 3733,
+   "intros": 3984,
+   "sha": "dfc638e82b85"
   }
  ],
  "industries": {
