@@ -30,6 +30,7 @@ _JS_TABLES = {
     "autofill.js": ["OPS", "APPLIED", "SECTION_NAMES", "FIELD_NAMES", "ADD_ONE"],
     "hunt.js": ["HUNT_TABS", "HSTATES", "HCHANNELS", "SITE_KINDS", "BATCH_NAMES", "PLACE_KINDS", "BOOKED_KINDS",
                "CHANGE_FIELDS", "CHANGE_CMDS"],
+    "strength.js": ["POINT_NAMES"],
     "dbview.js": ["FILTER_OPS", "LAYOUT_NAMES", "LAYOUT_AS"],
 }
 _JS_GROUPS = {"jobs.js": ["MODE_GROUPS"]}   # [["Group title", [...]], ...]

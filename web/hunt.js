@@ -1814,11 +1814,16 @@ function companyProps() {
       render: (c) => h("span", { class: "co-name" }, companyLogo(c, "", true),
         h("span", { class: "co-text" }, h("span", { class: "c-main-name" }, c.name),
           (c.aliases || []).length > 0 && h("span", { class: "c-alias" }, c.aliases.join(" · ")))) },
-    text("industry", t("Industry"), 150, { group: true }),
+    // its industries as chips, its business in words under them; grouped by the main one
+    { key: "industry", label: t("Industry"), type: "custom", width: 190, min: 140, group: true, get: (c) => (c.industries || []).map(industryName)[0] || "",
+      text: (c) => [...(c.industries || []).map(industryName), c.industry || ""].join(" "),
+      render: (c) => h("div", { class: "ind-cell" }, (c.industries || []).length > 0 && industryChips(c.industries), c.industry && h("span", { class: "ind-words" }, c.industry)),
+      edit: (td, c) => pickIndustries(td, c, (v) => cellCompany(c, { industries: v })) },
     // not filled in: an empty cell (no chip on most of the rows); "No Nature" when grouped, "is empty" when filtered
     { key: "nature", label: t("Nature"), type: "select", width: 190, get: (c) => c.nature || "", options: (c) => (c ? companyNatureOptions(c) : natureOptions()),   // without a row: every one (filters, sorting)
       set: (c, v) => cellCompany(c, { nature: v }) },
-    text("strength", t("Strength"), 200),
+    { key: "strength", label: t("Strength"), type: "custom", width: 230, min: 160, get: (c) => strengthWords(c),
+      render: (c) => strengthCell(c.facts) || h("span", null, c.strength || "") },
     { key: "roles", label: t("Roles"), type: "relation", width: 300, get: (c) => (c.apps || []).map((a) => a.role),
       // a scan going on comes first: the chips after it may be cut off at the cell's edge
       render: (c) => h("div", { class: "role-chips" },
@@ -1835,7 +1840,12 @@ function companyProps() {
         openFloat(td, h("div", { class: "menu dbv-pop pl-pop" }, ed), { minWidth: Math.max(td.offsetWidth, 360), focus: ed.querySelector(".pl-input"),
           onClose: () => { if (next) cellCompany(c, { hq: next[0] || "" }); dbvAfterClose(); } });
       } },
-    text("size", t("Size"), 120, { hidden: true }),
+    // the points of its strength on their own: to sort, filter and group by
+    { key: "listed", label: t("Listing status"), type: "select", width: 110, hidden: true, get: (c) => (c.facts || {}).listed || "",
+      options: () => [{ value: "yes", label: t("Listed"), cls: "s-plain" }, { value: "no", label: t("Not listed"), cls: "s-plain" }],
+      set: (c, v) => cellCompany(c, { facts: { listed: v } }) },
+    ...["employees", "cap", "revenue", "profit"].map((k) => ({ key: "fact_" + k, label: t(POINT_NAMES[k]), type: "custom", width: 130, hidden: true,
+      get: (c) => pointText(c.facts || {}, k), sort: (c) => ((c.facts || {})[k] || {}).value })),
     text("site", t("Careers site"), 220, { hidden: true }),
     // the 网申 profile on the company's careers site, as the user goes through it: kept → its page under Job sites;
     // an address but no copy yet → set it up in one click; no address → the company's page, where it goes
@@ -1858,7 +1868,7 @@ function companyProps() {
 function companiesTable() {
   const d = H.data;
   if (!F.sites) loadFill();   // the "Application profile" column; the page repaints once they are in
-  const shown = d.companies.filter((c) => matches(c.name, (c.aliases || []).join(" "), c.industry, natureName(c.nature), c.strength, c.note, c.hq ? placeName(c.hq) : "", ...(c.places || []).map(placeText)));
+  const shown = d.companies.filter((c) => matches(c.name, (c.aliases || []).join(" "), (c.industries || []).map(industryName).join(" "), c.industry, natureName(c.nature), strengthWords(c), c.note, c.hq ? placeName(c.hq) : "", ...(c.places || []).map(placeText)));
   return [
     h("div", { class: "hunt-head" }, h("h1", null, t("Companies")),
       h("p", null, t("What each company is and how it is doing, your notes, and its own careers site: one profile there, several roles in your order of preference."))),
@@ -1878,7 +1888,7 @@ function companiesTable() {
         { label: t("Delete this company"), icon: "trash", danger: true,
           onClick: () => deleteCompany(c, d.applications.filter((a) => a.company === c.id).length) }],
       defaults: [{ id: "v1", src: "All companies", name: t("All companies") }, { id: "v2", src: "Map", name: t("Map"), layout: "map" }], repaint: paintHunt,
-      located: companyLocated, pin: pinPlace, sub: (c) => c.industry || "",
+      located: companyLocated, pin: pinPlace, sub: (c) => (c.industries || []).map(industryName).join(", ") || c.industry || "",
       empty: !d.companies.length
         ? h("div", null, h("div", { class: "t" }, t("No companies yet")), h("p", null, t("Add the companies you're applying to; the AI can tell you about each one.")))
         : t("Nothing matches") }),
@@ -2126,7 +2136,7 @@ function sameCompany(e, name, m, { label, pick }) {
 // a posting's link: Claude reads it and fills in the company (new or known) and the role (docs/JOB_HUNT.md, 2026-10-18)
 // ---- what the AI changed, each undoable (jobhunt/history.py) ----
 const CHANGE_FIELDS = {
-  name: "Name", aliases: "Also called", industry: "Industry", nature: "Nature", strength: "Strength", hq: "Headquarters", places: "Hires in",
+  name: "Name", aliases: "Also called", industries: "Industry", industry: "Business", nature: "Nature", facts: "Strength", strength: "Other notes on its strength", hq: "Headquarters", places: "Hires in",
   size: "Size", site: "Careers site", sites: "Careers sites", homepage: "Homepage", logo_file: "Logo", logo: "Logo", about: "What it is",
   sources: "Sources", note: "Notes", account: "Account", subset: "Subset", role: "Role", url: "Link", status: "Status",
   referral: "Referral code", schedule: "Interviews and tests", apply_by: "Apply by", order: "Choice", jd: "JD",
@@ -2255,10 +2265,10 @@ function directoryPage() {
   const country = uiSelect({ id: "dir-country", label: t("Country or region"), value: DIR.country, menuWidth: 260, cls: "dir-pick",
     options: [{ value: "", label: t("All countries and regions"), hint: String(all) },
       ...d.countries.map((c) => ({ value: c.code, label: c.name, hint: String(c.employers) }))],
-    onChange: (v) => directorySet({ country: v, industry: "" }) });
+    onChange: (v) => directorySet({ country: v }) });
   const industry = uiSelect({ id: "dir-industry", label: t("Industry"), value: DIR.industry, menuWidth: 300, search: true, cls: "dir-pick",
-    options: [{ value: "", label: t("All industries") }, ...d.industries.map(([name, n]) => ({ value: name, label: name, hint: String(n) })),
-      ...(DIR.industry && !d.industries.some(([name]) => name === DIR.industry) ? [{ value: DIR.industry, label: DIR.industry, hint: "0" }] : [])],
+    options: [{ value: "", label: t("All industries") }, ...d.industries.map(([id, n]) => ({ value: id, label: industryName(id), hint: String(n) })),
+      ...(DIR.industry && !d.industries.some(([id]) => id === DIR.industry) ? [{ value: DIR.industry, label: industryName(DIR.industry), hint: "0" }] : [])],
     onChange: (v) => directorySet({ industry: v }) });
   const nats = Object.entries(d.natures).sort((a, b) => b[1] - a[1]);
   const nature = uiSelect({ id: "dir-nature", label: t("Nature"), value: DIR.nature, menuWidth: 300, cls: "dir-pick",
@@ -2283,7 +2293,7 @@ function directoryPage() {
     shown.length
       ? h("div", { class: "dir-list", id: "dir-list" },
         h("div", { class: "dir-row dir-head", "aria-hidden": "true" }, h("div", null, t("Company")),
-          h("div", { class: "dir-facts" }, h("div", null, t("Industry")), h("div", null, t("Headquarters and cities")), h("div", null, t("Nature")), h("div", null, t("Careers site"))),
+          h("div", { class: "dir-facts" }, h("div", null, t("Industry")), h("div", null, t("Strength")), h("div", null, t("Headquarters and cities")), h("div", null, t("Nature")), h("div", null, t("Careers site"))),
           h("div", null)),
         h("div", { role: "list" }, shown.map(directoryRow)))
       : h("div", { class: "dir-none", id: "dir-none" }, h("div", { class: "t" }, t("No matching employers")),
@@ -2305,10 +2315,13 @@ function directoryRow(r) {
   return h("div", { class: "dir-row" + (r.added ? " is-added" : ""), role: "listitem", "data-id": r.id },
     h("div", { class: "dir-name" }, companyLogo(r, "", true),
       h("div", { class: "dir-title" }, h("span", { class: "dir-n" }, r.name), other.length > 0 && h("span", { class: "dir-other", title: other.join(", ") }, other.join(", "))),
+      r.intro && h("div", { class: "dir-intro" }, r.intro),
       r.notes && h("div", { class: "dir-notes" }, icon("alert"), h("span", null, r.notes))),
     // side by side in columns when there is room; one wrapped line of facts under the name when there isn't
     h("div", { class: "dir-facts" },
-      h("div", { class: "dir-cell dir-ind" }, h("span", null, r.industry || "—"), r.sub && h("span", { class: "dir-sub" }, r.sub)),
+      h("div", { class: "dir-cell dir-ind" }, (r.industries || []).length ? industryChips(r.industries) : h("span", null, r.industry || "—"),
+        (r.business || r.sub) && h("span", { class: "dir-sub" }, r.business || r.sub)),
+      h("div", { class: "dir-cell dir-str" }, strengthCell(r.facts, 4) || h("span", { class: "dir-sub" }, "—")),
       h("div", { class: "dir-cell dir-where", title: where.join(", ") }, where.length ? where.join(", ") : "—"),
       h("div", { class: "dir-cell dir-nat" }, r.nature ? natureName(r.nature) : t("Unclassified")),
       h("div", { class: "dir-cell dir-site" }, r.campus_site
@@ -2325,7 +2338,8 @@ async function addFromDirectory(r, { different = false } = {}) {
     r.added = got.company;
     toast(t("{company} was added to your companies", { company: got.company.name }),
       { action: { label: t("Open"), fn: () => openHunt("company", got.company.id) } });
-    // the directory knows who it is and where it hires, not what it does or how it is doing: the AI finds that out
+    // the directory brings its introduction, industries, figures and logo; the rest (how it is doing, how it hires
+    // graduates, an unlisted company's size and funding, its roles) the AI finds out
     // at once, as for a company added by hand (user, 2026-12-22: companies added from here stayed half empty)
     askFill([got.company], { adding: true });
     loadHunt({ quiet: true });
@@ -2573,12 +2587,14 @@ function companyPage(v) {
         p.topic && h("b", null, p.topic), h("span", null, p.text),
         (p.sources || []).length > 0 && h("span", { class: "about-src" }, p.sources.map((s, k) => h("a", { href: s, "data-ext": "", title: s }, `[${k + 1}]`)))))),
     ], { fold: "company-about" }),
+    strengthCard(c),
     card(t("Company details"), t("filled by AI, each with its source; what you edit stays yours"), [
       h("div", { class: "grid2" }, hfield(t("Name"), c.name, save("name")), hfield(t("Also called"), (c.aliases || []).join(", "), save("aliases"), { placeholder: "Xinghe, Nebula", hint: keptHint(c, "aliases") || t("The AI knows it by these too") })),
       hfield(t("Homepage"), c.homepage, save("homepage"), { placeholder: "https://www.example.com", link: true, id: "company-homepage" }),
       // short fields pair up; a field whose height varies (a place picker, a sentence the AI wrote) has a row of its
       // own and wraps: side by side, the taller one pushed its neighbour down and cut long text off (2026-11-11)
-      hfield(t("Industry"), c.industry, save("industry"), { hint: keptHint(c, "industry"), multiline: true, rows: 1 }),
+      industriesField(c),
+      hfield(t("Business"), c.industry, save("industry"), { hint: keptHint(c, "industry"), multiline: true, rows: 1, placeholder: t("its products, services or fields") }),
       h("div", { class: "field", id: "company-nature" }, h("label", null, t("Nature"),
         h("span", { class: "hint" }, keptHint(c, "nature") || t("tracks for some kinds of company only go by it"))),
         uiSelect({ id: "company-nature-pick", label: t("Nature"), value: c.nature || "", menuWidth: 320, cls: "co-nature-pick",
@@ -2586,8 +2602,6 @@ function companyPage(v) {
           onChange: (v) => { c.nature = v; save("nature")(v); } }).el,
         c.short_of && h("p", { class: "co-short", id: "company-short-of" }, icon("alert"), h("span", null, shortOfText(c),
           " ", h("button", { class: "linkish", onclick: () => openProfileWork() }, t("Your status is in your profile"))))),
-      hfield(t("Strength"), c.strength, save("strength"), { placeholder: t("e.g. market cap, or the latest valuation"), hint: keptHint(c, "strength"), multiline: true, rows: 1 }),
-      hfield(t("Size"), c.size, save("size"), { hint: keptHint(c, "size"), multiline: true, rows: 1 }),
       h("div", { class: "field", id: "company-hq" }, h("label", null, t("Headquarters"), keptHint(c, "hq") && h("span", { class: "hint" }, keptHint(c, "hq"))),
         placesEditor(c.hq ? [c.hq] : [], (v) => { c.hq = v[0] || null; save("hq")(v[0] || ""); }, { single: true })),
       h("div", { class: "field", id: "company-places" }, h("label", null, t("Hires in"), h("span", { class: "hint" }, keptHint(c, "places") || t("the cities it hires in: they put it on the map"))),
@@ -2716,7 +2730,7 @@ function sitesEditor(c, scans = {}, tried = {}, missed = {}) {
     } });
   return h("div", { class: "co-sites" }, rows, add);
 }
-const filledSome = (c) => !!(c.industry || c.strength || c.logo || (c.about && c.about.summary));
+const filledSome = (c) => !!(c.industry || c.strength || Object.keys(c.facts || {}).length || c.logo || (c.about && c.about.summary));
 
 // next to a field's label: where Claude found it, or that it is the user's now
 function keptHint(c, key) {
@@ -2767,8 +2781,8 @@ function askRewrite(cs) {
       again: t("These are still described in another language than theirs: {names}. Write each again in its language, with the same facts and sources.", { names }) };
   });
   aiRun(aiKey("rewrite", cs), () => sendChat(cs.length === 1
-    ? t("Write what is known about {company} again in {lang}: its industry, strength, size and the About, with the same facts and sources.", { company: cs[0].name, lang: cs[0].research.lang_name })
-    : t("Write what is known about these companies again, each in the language it is described in: their industry, strength, size and the About, with the same facts and sources. {names}", { names: cs.map((c) => c.name).join(", ") }),
+    ? t("Write what is known about {company} again in {lang}: its business and the About, with the same facts and sources.", { company: cs[0].name, lang: cs[0].research.lang_name })
+    : t("Write what is known about these companies again, each in the language it is described in: their business and the About, with the same facts and sources. {names}", { names: cs.map((c) => c.name).join(", ") }),
     { fresh: true, title: t("Rewrite {names} in their language", { names: cs.map((c) => c.name).join(", ") }) }), check);
 }
 // on a company's page: what is there is in another language than the company is described in
@@ -2804,10 +2818,12 @@ function askRead(a, c) {
 
 // Claude researches each company and fills every field (docs/JOB_HUNT.md, 2026-10-18); one message each, queued in one chat
 // the fields "fill in" asks for, as the company page names them; the first four carry a source each (hunt.py set-company)
-const fillFields = () => [["industry", t("Industry"), true], ["strength", t("Strength"), true], ["hq", t("Headquarters"), true], ["size", t("Size"), true],
+const fillFields = () => [["industries", t("Industry")], ["industry", t("Business"), true], ["facts", t("Strength")], ["hq", t("Headquarters"), true],
   ["places", t("Hires in")], ["sites", t("Its careers sites")], ["logo", t("Logo")], ["about", t("About")]];
 function unfilled(c) {
-  const has = (k) => { const v = c[k]; return k === "about" ? !!(v && v.summary) : Array.isArray(v) ? v.length > 0 : !!v; };
+  // its strength: whether it is listed, and at least one thing that says how big it is (each figure carries its own source)
+  const f = c.facts || {};
+  const has = (k) => { const v = c[k]; return k === "facts" ? !!f.listed && !!(f.employees || f.cap || f.valuation || f.revenue || f.funding) : k === "about" ? !!(v && v.summary) : Array.isArray(v) ? v.length > 0 : !!v; };
   const own = (k) => (c.kept || []).includes(k);   // the user's: the AI leaves it, so it is never missing
   return { empty: fillFields().filter(([k]) => !own(k) && !has(k)).map(([, l]) => l),
     unsourced: fillFields().filter(([k, , src]) => src && !own(k) && has(k) && !(c.sources || {})[k]).map(([, l]) => l) };

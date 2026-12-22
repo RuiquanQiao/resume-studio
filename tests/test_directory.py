@@ -20,7 +20,7 @@ FIELDS = directory.FIELDS
 
 
 def row(**kw) -> list:
-    rec = {f: ([] if f in ("aliases", "cities", "hires", "roles") else "") for f in FIELDS}
+    rec = {f: ([] if f in ("aliases", "cities", "hires", "roles", "industries") else {} if f == "facts" else "") for f in FIELDS}
     rec.update(kw)
     return [rec[f] for f in FIELDS]
 
@@ -28,10 +28,13 @@ def row(**kw) -> list:
 CBA = row(name="Commonwealth Bank", full_name="Commonwealth Bank of Australia", aliases=["CBA", "CommBank"],
           nature="au.company", industry="Banking & Financial Services", sub="Major bank", hq="Sydney",
           cities=["Sydney", "Melbourne"], website="https://www.commbank.com.au",
-          notes="Graduate programme open to Australian and New Zealand citizens and Australian permanent residents")
+          notes="Graduate programme open to Australian and New Zealand citizens and Australian permanent residents",
+          industries=["banking", "asset_management"], business="Retail and business banking", intro="An Australian bank.",
+          listed="ASX CBA", facts={"code": "CBA.AX", "employees": 49000, "period": "2025-06", "currency": "AUD", "revenue": 28500000000, "growth": 5.1,
+                 "founded": 1911, "standing": ["asx200"]})
 APS = row(name="Treasury", nature="au.government", industry="Government & Research", hq="Canberra", cities=["Canberra"],
           notes="Australian citizenship required (APS requirement)")
-MARSH = row(name="Marsh Australia", nature="au.company", parent="Marsh McLennan", industry="Insurance", hq="Sydney")
+MARSH = row(name="Marsh Australia", nature="au.company", parent="Marsh McLennan", industry="Insurance", hq="Sydney", industries=["insurance"])
 CATL = row(name="宁德时代", full_name="宁德时代新能源科技股份有限公司", aliases=["CATL"], nature="cn.private", industry="新能源",
            sub="动力电池", hq="宁德", cities=["宁德", "上海"], website="https://www.catl.com",
            campus_site="https://catl.zhiye.com/campus", system="北森")
@@ -78,7 +81,7 @@ def test_a_record_maps_into_the_fields_a_company_takes():
     got = to_company(rec)
     assert got["name"] == "Commonwealth Bank"
     assert got["aliases"] == ["Commonwealth Bank of Australia", "CBA", "CommBank"]   # the registered name is one too
-    assert got["industry"] == "Banking & Financial Services" and got["nature"] == "private"
+    assert got["industry"] == "Retail and business banking" and got["industries"] == ["banking", "asset_management"] and got["nature"] == "private"
     assert got["hq"] == "Sydney" and got["places"] == ["Sydney", "Melbourne"]
     assert got["homepage"] == "https://www.commbank.com.au" and "sites" not in got   # a homepage is no careers site
     assert got["note"].startswith("Graduate programme open to Australian")           # who may apply
@@ -191,11 +194,11 @@ def test_search_filters_and_counts(tmp_path):
     assert [r["name"] for r in d.search("canberra")["rows"]] == ["Treasury"]            # a city
     assert [r["name"] for r in d.search("动力")["rows"]] == ["宁德时代"]                  # the line of business
     au = d.search(country="au")
-    assert au["total"] == 3 and dict(au["industries"])["Insurance"] == 1
+    assert au["total"] == 3 and dict(au["industries"])["insurance"] == 1
     assert au["natures"] == {"private": 1, "government": 1, "": 1}
     assert d.search(country="au", nature="government")["total"] == 1
     assert [r["name"] for r in d.search(careers=True)["rows"]] == ["宁德时代"]
-    assert d.search(industry="Insurance", country="au")["rows"][0]["name"] == "Marsh Australia"
+    assert d.search(industry="insurance", country="au")["rows"][0]["name"] == "Marsh Australia"
     page = d.search(limit=2, offset=2)
     assert page["total"] == 4 and len(page["rows"]) == 2
     assert d.search(country="zz")["total"] == 4          # a country not in the directory is no filter
@@ -433,3 +436,14 @@ def test_a_logo_is_looked_for_on_the_homepage_before_a_hiring_systems_site(serve
     while time.time() < end and not looked:
         time.sleep(0.05)
     assert looked == [["https://xinghe.example", "https://xinghe.zhiye.com/campus"]]
+
+
+def test_a_records_figures_come_with_their_date_and_source():
+    """2026-12-22: strength is data. A listed employer's figures arrive dated and sourced; one with none gets none."""
+    from jobhunt.directory import facts_of
+    rec = dict(zip(FIELDS, CBA))
+    f = facts_of(rec)
+    assert f["listed"] == "yes" and f["founded"] == 1911 and f["standing"] == ["asx200"]
+    assert f["revenue"]["value"] == 28500000000 and f["revenue"]["currency"] == "AUD" and f["revenue"]["as_of"] == "2025-06"
+    assert f["revenue"]["source"].startswith("https://") and f["employees"]["source"].startswith("https://")
+    assert "listed" not in facts_of(dict(zip(FIELDS, APS)))        # not known is not the same as not listed

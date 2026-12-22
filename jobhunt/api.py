@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from core.derived import Derived, code_key, stat_key
-from core.i18n import t
+from core.i18n import current, t
 from core.lost_text import HOW, first_lost, sample
 from core.server import App, BytesResponse, FileResponse, HttpError, Request, guess_type
 from core.watcher import SignatureWatcher
@@ -25,7 +25,7 @@ from resume.skills import levels as skill_levels
 from resume.service import Studio
 
 from . import geo as place_list
-from . import directory, ics, logos, natures, reader, visas, writing
+from . import directory, ics, logos, natures, reader, strength, visas, writing
 from .geo import Geo
 from .history import History, describe
 from .logos import fetch_logo, fetch_logo_in_browser
@@ -466,7 +466,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         sites_changed(c["id"], before)
         r = research(c, hunt.applications(c["id"]), resume_langs())
         lang_error = (f"what you wrote is in {r['rewrite_name']}, but this company's research is written in {r['lang_name']} "
-                      f"({r['lang']}): send industry, strength, size and about again, in {r['lang_name']}") if r["rewrite"] else ""
+                      f"({r['lang']}): send industry, strength and about again, in {r['lang_name']}") if r["rewrite"] else ""
         logo_error = look = ""
         if fields.get("logo_url"):
             if "logo" in (c.get("kept") or []):
@@ -702,7 +702,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
                          "running": dict(scanner.running), "progress": scanner.progress_all(), "providers": scanner.providers_ready(),
                          "last_run": scanner.last_run, "queued": list(scanner.queue) + list(scanner.taken), "reading": descs.status(), "read_last": descs.last,
                          "batch": dict(scanner.batch) if scanner.batch else None},
-                "changes": posts.changes(), "geo": located(places), "places": place_names(places), "natures": nature_catalog(),
+                "changes": posts.changes(), "geo": located(places), "places": place_names(places), "natures": nature_catalog(), "strengths": strength.catalog(current()),
                 "day": _postings.local_day()}
 
     @app.route("GET", "/api/hunt/places")
@@ -971,6 +971,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         for r in rows:
             hit = mine.find(r)
             out.append({**directory.public(r), "nature": directory.nature_of(r.get("nature") or "", r.get("parent") or ""),
+                        "industries": directory.industries_of(r), "facts": directory.facts_of(r),
                         "logo_url": f"/api/hunt/directory/logos/{r['logo']}" if r.get("logo") else "",
                         "added": {"id": hit["id"], "name": hit["name"]} if hit else None})
         return out

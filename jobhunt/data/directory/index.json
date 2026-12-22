@@ -1,14 +1,15 @@
 {
  "updated": "2026-12-22",
- "version": "2026-12-22T08:42:46Z",
+ "version": "2026-12-22T09:31:57Z",
  "countries": [
   {
    "code": "cn",
    "employers": 7750,
    "careers": 1973,
    "system": 1074,
-   "logos": 4228,
-   "sha": "7b86135e3a8c"
+   "logos": 4226,
+   "intros": 7705,
+   "sha": "1f68b3563398"
   },
   {
    "code": "au",
@@ -16,7 +17,8 @@
    "careers": 2233,
    "system": 444,
    "logos": 3262,
-   "sha": "f04d67cf26f2"
+   "intros": 3803,
+   "sha": "2a0e48d8c0f0"
   },
   {
    "code": "sg",
@@ -24,7 +26,8 @@
    "careers": 367,
    "system": 101,
    "logos": 515,
-   "sha": "6f991de378b1"
+   "intros": 588,
+   "sha": "898b1975ac67"
   },
   {
    "code": "hk",
@@ -32,7 +35,8 @@
    "careers": 180,
    "system": 45,
    "logos": 316,
-   "sha": "da95e72ebf2e"
+   "intros": 390,
+   "sha": "069b6cbd3eb7"
   },
   {
    "code": "gb",
@@ -40,7 +44,8 @@
    "careers": 3156,
    "system": 553,
    "logos": 3828,
-   "sha": "cc1e94a8f267"
+   "intros": 4126,
+   "sha": "5f5d024e6e25"
   },
   {
    "code": "us",
@@ -48,7 +53,8 @@
    "careers": 4367,
    "system": 1319,
    "logos": 4728,
-   "sha": "c9428de75151"
+   "intros": 5189,
+   "sha": "dbbf417a3cf1"
   },
   {
    "code": "jp",
@@ -56,7 +62,8 @@
    "careers": 3199,
    "system": 58,
    "logos": 3352,
-   "sha": "d5f858101b02"
+   "intros": 3646,
+   "sha": "90d679b0b9b6"
   },
   {
    "code": "de",
@@ -64,7 +71,8 @@
    "careers": 3174,
    "system": 250,
    "logos": 3717,
-   "sha": "b038d7105e11"
+   "intros": 4016,
+   "sha": "e7d1f9cd6d24"
   }
  ]
 }

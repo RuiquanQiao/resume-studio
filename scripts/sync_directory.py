@@ -73,6 +73,9 @@ def main(argv: list[str] | None = None) -> int:
         if old.name != "index.json" and old.stem not in files:
             old.unlink()
     (dest / "index.json").write_bytes(index_raw)
+    tags = Path(a.src) / "data" / "industries.tsv" if not a.download else None   # the industries its rows name
+    if tags and tags.is_file() and dest == BUNDLED:
+        (dest.parent / "industries.tsv").write_bytes(tags.read_bytes())
     print(f"directory {version(index)}: " + ", ".join(f"{c} {n}" for c, (_, n) in files.items()) + f" -> {dest}")
     return 0
 

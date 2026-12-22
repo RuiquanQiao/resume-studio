@@ -4690,24 +4690,25 @@ def test_long_company_details_show_whole_and_push_no_neighbour_down(page, server
     pg.click(".dbv-view tr[data-id='C1'] .dbv-title")
     pg.wait_for_selector("#company-hq")
     out = pg.evaluate("""() => {
-        const card = document.querySelector('#company-hq').closest('.card');
-        const fields = [...card.querySelectorAll('.field')].filter((f) => f.querySelector(':scope > label'));
+        const cards = [document.querySelector('#company-hq').closest('.card'), document.querySelector('.str-more').closest('.card')];
+        const all = (sel) => cards.flatMap((c) => [...c.querySelectorAll(sel)]);
+        const fields = all('.field').filter((f) => f.querySelector(':scope > label'));
         const box = (f) => f.getBoundingClientRect();
-        const cut = [...card.querySelectorAll('input, textarea')].filter((i) => i.scrollWidth > i.clientWidth + 1 || i.scrollHeight > i.clientHeight + 1)
+        const cut = all('input, textarea').filter((i) => i.scrollWidth > i.clientWidth + 1 || i.scrollHeight > i.clientHeight + 1)
             .map((i) => i.closest('.field').querySelector('label').firstChild.textContent);
         // in a row of fields, each one's label starts at the row's top
         const sunk = fields.filter((f) => fields.some((g) => g !== f && Math.abs(box(g).top - box(f).top) < box(f).height
             && box(g).left !== box(f).left && Math.abs(box(f).top - box(g).top) > 2)).map((f) => f.querySelector('label').firstChild.textContent);
-        const size = fields.find((f) => f.querySelector('label').firstChild.textContent === '规模');
+        const size = fields.find((f) => f.querySelector('label').firstChild.textContent === '规模说明');
         return {cut, sunk, size: size.querySelector('textarea').value};
     }""")
     assert out["cut"] == [] and out["sunk"] == [], out
     assert out["size"] == hunt.company("C1")["size"]                  # as kept, all of it
     # Enter keeps the one value, as in an input: no second line
-    pg.click("#company-hq >> xpath=preceding::textarea[1]")
+    pg.click(".str-more textarea >> nth=0")
     pg.keyboard.press("End")
     pg.keyboard.press("Enter")
-    assert "\n" not in pg.evaluate("() => document.querySelector('#company-hq').previousElementSibling.querySelector('textarea').value")
+    assert "\n" not in pg.evaluate("() => document.querySelector('.str-more textarea').value")
 
 
 # ---------------------------------------------------------------- skills as chips (web/skills.js)

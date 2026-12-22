@@ -55,8 +55,8 @@ The request, after Claude had researched a company and written only its About:
 - Ideally the user never gives the careers-site URL: they add a role, and Claude works out the company
   and everything behind it.
 - Open roles are detected from the site, not typed in by hand.
-- The Companies table has only a few fields: the name with the company's real logo, its industry, its
-  strength (market cap, or whatever shows it if unlisted), and its roles as a Notion-style relation that
+- The Companies table has only a few fields: the name with the company's real logo, its industries, its
+  strength (whether it is listed, market value or valuation, revenue, employees), and its roles as a Notion-style relation that
   links to each one. A company has no deadline of its own.
 - The workflow: add a company's careers site; Claude signs in with its browser tools and reads the
   roles. One button scans every company, so each day shows what is new. Reuse career-ops' code where
@@ -83,9 +83,12 @@ fills every field, each with its source, in one command (`hunt.py fill <company>
 - official name and aliases;
 - **logo**, downloaded once into `resume-studio-data/hunt/logos/` (from the site's icon or a reputable page), shown
   from there, never hot-linked;
-- industry;
-- **strength**: listed → market cap with the exchange, ticker and date; not listed → valuation, funding
-  round or headcount, with the date;
+- **industries**: 1–4 of one shared list of 90 (`jobhunt/data/industries.tsv`), the main one first, plus its business in
+  words. Who owns it is its nature, never an industry (2026-12-22);
+- **strength**, as data and not a paragraph (`jobhunt/strength.py`, 2026-12-22): listed or not, exchange and code, market
+  value or valuation and funding round, employees, revenue (with growth), net profit, total assets, year founded, and
+  standing (Fortune Global 500, 专精特新…). Each figure carries its currency, date and source, one without a source is
+  refused, and each point is the user's own once they edit it. A paragraph written before that stays as notes;
 - headquarters;
 - careers sites (campus / social / intern) and the hiring system behind each (own site, Moka, 北森,
   飞书, Greenhouse, Lever, Ashby…);

@@ -1,0 +1,91 @@
+# id	中文	English	group
+internet	互联网	Internet	tech
+software	软件与信息技术服务	Software and IT services	tech
+ai	人工智能	Artificial intelligence	tech
+cloud	云计算与数据中心	Cloud and data centres	tech
+cybersecurity	网络安全	Cybersecurity	tech
+games	游戏	Games	tech
+ecommerce	电子商务	E-commerce	tech
+fintech	金融科技	Fintech	tech
+semiconductor	半导体与集成电路	Semiconductors	tech
+electronics	消费电子	Consumer electronics	tech
+components	电子元器件与显示	Electronic components and displays	tech
+telecom_equipment	通信设备	Telecom equipment	tech
+telecom	电信运营	Telecom operators	tech
+iot	智能硬件与物联网	Smart devices and IoT	tech
+robotics	机器人与自动化	Robotics and automation	tech
+banking	银行	Banking	finance
+securities	证券与投资银行	Securities and investment banking	finance
+asset_management	基金与资产管理	Asset management	finance
+insurance	保险	Insurance	finance
+private_equity	私募股权与创业投资	Private equity and venture capital	finance
+payments	支付与金融基础设施	Payments and market infrastructure	finance
+other_finance	信托、租赁与其他金融	Trusts, leasing and other finance	finance
+auto	汽车整车	Vehicle makers	mobility
+auto_parts	汽车零部件	Auto parts	mobility
+smart_driving	智能驾驶	Autonomous driving	mobility
+rail_equipment	轨道交通装备	Rail equipment	mobility
+aerospace	航空航天	Aerospace	mobility
+defense	国防军工	Defence	mobility
+shipbuilding	船舶与海洋工程	Shipbuilding and offshore	mobility
+battery	动力与储能电池	Batteries and energy storage	energy
+solar	光伏	Solar power	energy
+wind	风电	Wind power	energy
+power	电力生产与供应	Power generation and grids	energy
+power_equipment	电力设备	Electrical equipment	energy
+nuclear	核能	Nuclear energy	energy
+oil_gas	石油与天然气	Oil and gas	energy
+coal	煤炭	Coal	energy
+utilities	水务、燃气与供热	Water, gas and heat supply	energy
+environment	环保	Environmental services	energy
+chemicals	化工	Chemicals	materials
+materials	新材料	Advanced materials	materials
+steel	钢铁	Steel	materials
+metals	有色金属与矿业	Metals and mining	materials
+building_materials	建材	Building materials	materials
+paper_packaging	造纸与包装	Paper and packaging	materials
+textiles	纺织	Textiles	materials
+machinery	机械装备	Machinery	industry
+instruments	仪器仪表	Instruments	industry
+appliances	家用电器	Home appliances	industry
+furniture	家居与家具	Furniture and home	industry
+construction	建筑施工	Construction	property
+engineering	工程设计与咨询	Engineering design and consulting	property
+real_estate	房地产开发与投资	Real estate	property
+property_services	物业与商业运营	Property services	property
+food	食品饮料	Food and beverages	consumer
+tobacco	烟草	Tobacco	consumer
+agriculture	农林牧渔	Agriculture, forestry and fishing	consumer
+retail	零售与批发	Retail and wholesale	consumer
+catering	餐饮	Restaurants and catering	consumer
+beauty	美妆与个人护理	Beauty and personal care	consumer
+fashion	服装、鞋帽与奢侈品	Fashion and luxury	consumer
+sports	体育与户外	Sports and outdoors	consumer
+travel	旅游、酒店与休闲	Travel, hotels and leisure	consumer
+pharma	制药	Pharmaceuticals	health
+biotech	生物技术	Biotechnology	health
+medical_devices	医疗器械	Medical devices	health
+healthcare	医院与医疗服务	Hospitals and healthcare	health
+cro	医药研发与生产外包	Contract drug research and manufacturing	health
+social_care	养老与社会照护	Aged and social care	health
+consulting	管理咨询	Management consulting	services
+accounting	会计、审计与税务	Accounting, audit and tax	services
+law	法律服务	Legal services	services
+hr	人力资源服务	Recruitment and HR services	services
+advertising	广告与营销	Advertising and marketing	services
+testing	检验检测与认证	Testing, inspection and certification	services
+business_services	其他商业服务	Other business services	services
+media	传媒与出版	Media and publishing	culture
+entertainment	影视、音乐与娱乐	Film, music and entertainment	culture
+culture	文化、艺术与博物馆	Culture, arts and museums	culture
+education	教育与培训	Education and training	culture
+logistics	物流与快递	Logistics and delivery	transport
+aviation	航空运输与机场	Airlines and airports	transport
+shipping	港口与航运	Ports and shipping	transport
+transport	铁路、公路与城市交通	Rail, road and urban transport	transport
+higher_education	高等教育	Higher education	public
+research	科学研究	Scientific research	public
+government	政府与公共管理	Government and public administration	public
+nonprofit	公益与社会组织	Charities and social organisations	public
+trading	综合贸易	Trading	general
+conglomerate	综合性集团	Conglomerates	general

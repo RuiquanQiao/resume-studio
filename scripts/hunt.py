@@ -58,7 +58,7 @@ import urllib.request
 from pathlib import Path
 
 from _bootstrap import guard_args, read_input, resolve_data, server_state
-from jobhunt import natures  # noqa: E402  (after _bootstrap: it puts the app on the path)
+from jobhunt import natures, strength  # noqa: E402  (after _bootstrap: it puts the app on the path)
 
 CHANNELS = {"site": "its own site", "platform": "via {platform}", "referral": "referral", "other": "other"}
 # built-in events keep no title (they read in the window's language): their names here
@@ -99,33 +99,40 @@ FILL_HELP = """Claude's research on a company, every field at once, as JSON on s
 
   {"name": "Xinghe Technology Ltd.",                      # its official name (kept as an alias; the user's name stays)
    "aliases": ["星河科技", "Xinghe", "Nebula"],
-   "industry": "E-commerce / internet",              # industry, strength, size and about: in the language `show`
-                                                     # names ("write … in"), whatever language the chat is in
+   "industries": ["ecommerce", "logistics"],         # what it does, 1 to 4 ids of the list below, the main one first;
+                                                     # never who owns it (that is its nature)
+   "industry": "Online marketplace, parcel delivery and cloud services",   # its business in words. industry and about:
+                                                     # in the language `show` names ("write … in"), whatever the chat's
    "nature": "cn.private",                           # what kind of employer the entity that hires is, by how one
                                                      # prepares to apply: a country's own kind when the list below has
                                                      # one for its country, else a kind. Read from who owns it now (an
                                                      # old owner is not the owner: a studio ByteDance sold is not
                                                      # ByteDance's); a local subsidiary of a foreign group is foreign.
                                                      # Needs sources.nature; not sure: leave it out, never guess
-   "strength": "Market cap about US$160 bn (NASDAQ: XHT, 2026-10-17)",   # listed: market cap, exchange, ticker,
-                                                     # date; not listed: valuation, latest round or headcount, with the date
+   "facts": {"listed": "yes", "ticker": "NASDAQ: XHT", "founded": 1998, "growth": 11.2, "standing": ["global500"],
+             "employees": {"value": 23000, "as_of": "2025", "source": "https://…"},
+             "cap": {"value": 160000000000, "currency": "USD", "as_of": "2026-10-17", "source": "https://…"},
+             "revenue": {"value": 41200000000, "currency": "USD", "as_of": "2025", "source": "https://…"}},
+                                                     # its strength, point by point (all of them are below), each figure
+                                                     # with its date and source. A point you didn't find: leave it out
    "hq": "Shanghai",                                 # the city of its headquarters: a city's name, nothing more
    "places": ["Shanghai", "北京", "深圳", "remote: 中国大陆"],    # every city it hires in (`add-role --help` has the forms)
                                                      # cities and regions are looked up in the list of places, by a
                                                      # name in any language; one it doesn't know is looked up on
                                                      # OpenStreetMap, else kept as written
-   "size": "About 23,000 people (2025 annual report)",
    "sites": [{"url": "https://careers.xinghe.example/campus", "kind": "campus", "system": "own site"},
              {"url": "https://careers.xinghe.example/intern", "kind": "intern", "system": "own site"},
              {"url": "https://jobs.xinghe-games.example/list", "kind": "social", "system": "own site",   # another domain:
               "owner": "Run by 星河游戏, Xinghe's games arm: its footer names it, and the group's careers page links here",
               "owner_source": "https://careers.xinghe.example/about"}],   # owner and its source, or fill refuses it
    "logo_url": "https://.../logo.png",                # downloaded once into the data folder
-   "sources": {"strength": "https://...", "industry": "https://...", "nature": "https://...", "hq": "https://...", "size": "https://..."},
+   "sources": {"industry": "https://...", "nature": "https://...", "hq": "https://..."},
    "about": {"summary": "...", "points": [{"topic": "...", "text": "...", "sources": ["https://..."]}], "read_at": "2026-10-18"}}
 
 Every key is optional; send what you found. Fields the user edited in the window are theirs and are left as
 they are (the reply says which). site kinds: campus, intern, social, other.
+
+""" + strength.help_text() + """
 
 Natures:
 """ + natures.help_text()
@@ -217,7 +224,7 @@ def show_company(v: dict) -> None:
                "fallback": f"{place} speaks none of the resume's languages",
                "unknown": "where it is isn't known yet: once you know its headquarters, the language there if the "
                           "resume has it, else this"}.get(r.get("why") or "", "")
-        print(f"  write industry, strength, size and about in: {r.get('lang_name') or r['lang']} ({r['lang']}; {why})"
+        print(f"  write industry and about in: {r.get('lang_name') or r['lang']} ({r['lang']}; {why})"
               + (f"\n  what is there now is in {r.get('rewrite_name') or r['rewrite']}: write it again in "
                  f"{r.get('lang_name') or r['lang']} (same facts and sources) and send it with `fill`" if r.get("rewrite") else ""))
     src = c.get("sources") or {}
@@ -233,7 +240,12 @@ def show_company(v: dict) -> None:
              "work": "its roles need the right to work in {cc}, which the user's profile doesn't list"}
     if c.get("short_of"):
         print("  the user can't apply as they are: " + short[c["short_of"]].format(cc=c.get("country") or "?"))
-    for k, label in (("industry", "industry"), ("strength", "strength"), ("hq", "headquarters"), ("size", "size"),
+    if c.get("industries"):
+        print("  industries: " + ", ".join(f"{i} ({strength.industry_name(i)})" for i in c["industries"])
+              + ("  (the user's: fill leaves it)" if "industries" in kept else ""))
+    for line in strength.say(c.get("facts") or {}):
+        print("  " + line + ("  (the user's: fill leaves it)" if "facts." + line.split(":")[0] in kept else ""))
+    for k, label in (("industry", "business"), ("strength", "other notes on its strength"), ("hq", "headquarters"), ("size", "size"),
                      ("site", "careers site"), ("homepage", "homepage"), ("account", "account"), ("subset", "filled from")):
         if c.get(k):
             value = place_text(c[k]) if k == "hq" else c[k]
@@ -257,7 +269,7 @@ def show_company(v: dict) -> None:
         if (x.get("no_list") or {}).get("at"):
             print(f"    lists no roles (recorded {x['no_list']['at']}): {x['no_list']['evidence']}")
     print("  logo: " + ("saved" if c.get("logo") else "none yet") + ("  (the user's)" if "logo" in kept else ""))
-    missing = [k for k in ("industry", "nature", "strength", "hq", "site", "logo") if not c.get(k)]
+    missing = [k for k in ("industries", "industry", "nature", "facts", "hq", "site", "logo") if not c.get(k)]
     if missing:
         print("  not filled yet: " + ", ".join(missing) + " (research it and send them with `fill`)")
     if c.get("note"):
@@ -393,7 +405,7 @@ def main() -> int:
     ap.add_argument("--data")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("list"); p.add_argument("--status"); p.add_argument("--company")
-    p.add_argument("--missing", metavar="FIELD", help="the companies with this field empty (nature, industry, hq, size, strength), "
+    p.add_argument("--missing", metavar="FIELD", help="the companies with this field empty (nature, industries, industry, facts, hq), "
                    "one a line, to fill in turn: `list --missing nature`")
     p = sub.add_parser("show"); p.add_argument("ref")
     for name in ("add-company", "edit-company"):
@@ -402,6 +414,7 @@ def main() -> int:
             p.add_argument("--name")
         else:
             p.add_argument("--different", action="store_true", help="its name is close to one on the list, but it is another company")
+        p.add_argument("--industries", help="ids of the list in `fill --help`, separated by commas, the main one first")
         for opt in ("site", "homepage", "industry", "nature", "strength", "hq", "size", "account", "subset", "note"):
             p.add_argument("--" + opt, *(["--location"] if opt == "hq" else []),
                            **({"help": "the city of its headquarters"} if opt == "hq" else
@@ -521,7 +534,7 @@ def main() -> int:
         r = call(url, "directory", {"q": " ".join(args.words), **pick("country", "limit"), "careers": args.careers})["directory"]
         for x in r["rows"]:
             site = x.get("campus_site") or ""
-            facts = [x.get("industry") or "", x.get("hq") or "", natures.label(x["nature"]) if x.get("nature") else "",
+            facts = [", ".join(strength.industry_name(i) for i in x.get("industries") or []) or x.get("industry") or "", x.get("business") or "", x.get("hq") or "", natures.label(x["nature"]) if x.get("nature") else "",
                      (site + (f" ({x['system']})" if x.get("system") else "")) if site else "no careers site known"]
             print(f"{x['id']}  {x['name']}" + (f" / {x['full_name']}" if x.get("full_name") and x["full_name"] != x["name"] else "")
                   + "  " + "; ".join(f for f in facts if f)
@@ -531,7 +544,7 @@ def main() -> int:
               + (": add one with `directory --add <id>`" if r["rows"] else ": none matches; add it by hand with add-company"))
         return 0
     if c in ("add-company", "edit-company"):
-        a = pick("site", "homepage", "industry", "nature", "strength", "hq", "size", "account", "subset", "note")
+        a = pick("site", "homepage", "industries", "industry", "nature", "strength", "hq", "size", "account", "subset", "note")
         if getattr(args, "nature", None) == "":
             a["nature"] = ""
         if c == "add-company":

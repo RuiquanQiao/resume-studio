@@ -417,7 +417,7 @@ def test_text_whose_chinese_turned_into_question_marks_is_refused_not_saved(live
     code, out = cli(data_file, "fill", "智加科技", "--file", str(f))
     assert code == 0 and "(also: 苏州智加科技有限公司)" in out
     code, out = cli(data_file, "fill", "智加科技", "--stdin", stdin=json.dumps({"industry": "商用车自动驾驶"}))
-    assert code == 0 and "industry: 商用车自动驾驶" in out
+    assert code == 0 and "business: 商用车自动驾驶" in out
     # a file PowerShell's Out-File wrote (UTF-16) is read; one in the code page (GBK) is refused, not garbled
     f.write_bytes(json.dumps({"size": "100–299 人"}, ensure_ascii=False).encode("utf-16"))
     code, out = cli(data_file, "fill", "智加科技", "--file", str(f))
@@ -478,7 +478,7 @@ def test_every_change_from_a_chat_is_kept_and_can_be_undone(live, data_file):
     code, out = cli(data_file, "undo", hid)
     assert code == 0 and "put back" in out and "industry" in out and "changed since, so left as they are: strength" in out
     out = cli(data_file, "show", "C1")[1]
-    assert "industry: 商用车自动驾驶" in out and "(also: 苏州智加科技有限公司)" in out and "我自己写的" in out
+    assert "business: 商用车自动驾驶" in out and "(also: 苏州智加科技有限公司)" in out and "我自己写的" in out
     assert cli(data_file, "undo", hid)[0] != 0                            # once
     # the window undoes a role a chat added: it goes; a status a chat set goes back, in the ledger too
     cli(data_file, "add-role", "C1", "算法工程师")
@@ -714,7 +714,7 @@ def test_fill_says_which_language_the_research_is_written_in(live, data_file):
     code, out = cli(data_file, "fill", "RSM Australia", "--stdin", stdin=json.dumps(
         {"hq": "Sydney", "industry": "会计 / 审计 / 税务", "about": {"summary": "RSM Australia 是澳大利亚排名前列的会计师事务所"}}))
     assert code == 0 and "language: what you wrote is in 简体中文, but this company's research is written in English (en)" in out
-    assert "write industry, strength, size and about in: English (en; its headquarters is in Sydney)" in out
+    assert "write industry and about in: English (en; its headquarters is in Sydney)" in out
     assert "what is there now is in 简体中文: write it again in English" in out
     c = live.req("GET", "/api/hunt")[1]["companies"][0]
     assert c["research"]["lang"] == "en" and c["research"]["rewrite"] == "zh"

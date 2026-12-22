@@ -8,7 +8,7 @@
 //   custom    drawn by the table, read-only: clicking it opens the row
 // {key, label, type, get(row) -> value, render(row)?, options()? [{value, label, cls}], set(row, value)?,
 //  width?, hidden?, group? (can group by it), free? (a select whose options are the user's own: typing makes one),
-//  edit(td, row)? (its own editor over the cell)}
+//  edit(td, row)? (its own editor over the cell), sort(row)? (a number to sort by), text(row)? (what a filter searches)}
 // Each table has several views (tabs), each with its own layout (table | board | calendar | gantt), columns
 // (order, width, hidden, wrapped), filters, sorts and group. They are saved with the data (resume-studio-data/hunt/views.json).
 // A table whose rows have dates (o.dated(row) -> {start, end, cls, items: [{at, label, sub, kind}]}) can also be
@@ -107,6 +107,7 @@ function dbvSetColumns(view, cols) { view.columns = cols.map(({ key, width, hidd
 
 // ---------------------------------------------------------------- values: text, filters, sorts, groups
 function dbvText(p, row) {
+  if (p.text) return p.text(row);
   const v = p.get(row);
   if (p.type === "select") { const o = (p.options(row) || []).find((x) => x.value === v); return o ? o.label : ""; }
   return Array.isArray(v) ? v.join(" ") : String(v ?? "");
@@ -135,6 +136,7 @@ function dbvPass(f, p, row) {
 }
 
 function dbvSortKey(p, row) {
+  if (p.sort) return p.sort(row) ?? null;
   const v = p.get(row);
   if (p.type === "select") { const i = (p.options() || []).findIndex((x) => x.value === v); return i < 0 ? null : i; }
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return null;

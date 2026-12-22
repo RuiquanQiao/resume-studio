@@ -1771,6 +1771,32 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .su-main.linkish { display: flex; flex-direction: column; text-align: left; align-items: flex-start; color: inherit; }
 #app-note-on { width: auto; min-width: 170px; flex: none; }
 .hunt-wrap .card-b > .field + .row { margin-top: 2px; }
+/* a company's industries and the points of its strength (web/strength.js) */
+.ind-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ind-chips > .state-chip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ind-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ind-words { color: var(--text-2); font-size: var(--fs-meta); line-height: 1.5; overflow-wrap: anywhere; }
+.ind-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; }
+.str-lines { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-meta); line-height: 1.5; min-width: 0; }
+/* a point that does not fit beside its name goes under it whole, never squeezed into a sliver */
+.str-lines > div:not(.str-group) { min-width: 0; overflow-wrap: anywhere; }
+.str-lines dt { display: inline-block; max-width: 100%; margin-right: 8px; color: var(--text-3); vertical-align: top; }
+.str-lines dd { display: inline-block; max-width: 100%; margin: 0; color: var(--text); font-variant-numeric: tabular-nums; vertical-align: top; }
+.str-group { color: var(--text-3); }
+.str-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
+.str-tile { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); transition: border-color .12s; }
+.str-tile:hover, .str-tile:focus-within { border-color: var(--line-strong); }
+.str-tile > .str-edit:last-child { padding-bottom: 9px; }
+.str-tile.wide { grid-column: span 2; }
+.str-edit { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 9px 12px 5px; border: 0; border-radius: var(--r); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.str-k { color: var(--text-3); font-size: var(--fs-meta); line-height: 1.4; }
+.str-v { font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.str-tile.none .str-v { font-weight: 400; color: var(--text-3); }
+.str-x { color: var(--text-2); font-size: var(--fs-meta); line-height: 1.4; }
+.str-src { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 12px 8px; color: var(--text-3); font-size: var(--fs-meta); }
+.str-src a { color: var(--accent); text-decoration: none; }
+.str-src a:hover { text-decoration: underline; }
+.str-more { margin-top: 14px; }
 .about-summary { margin: 0 0 10px; line-height: 1.6; white-space: pre-line; }
 .about-points { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .about-point { font-size: var(--fs-body); line-height: 1.55; white-space: pre-line; }
@@ -2489,17 +2515,18 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
 .dir-count { color: var(--text-2); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the head and every row share the list's columns (subgrid): each on its own, the last one's width differed (a button,
    nothing in the head) and the heads stood off their columns */
-.dir-list { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 4.4fr) auto; container-type: inline-size; background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
+.dir-list { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(0, 5fr) auto; container-type: inline-size; background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
 .dir-list > [role="list"] { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .dir-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: 16px; align-items: center; padding: 11px 16px;
   font-size: var(--fs-body); }
 .dir-row + .dir-row, [role="list"] > .dir-row:first-child { border-top: 1px solid var(--line); }
 .dir-row:not(.dir-head):hover { background: var(--hover); }
 .dir-head { padding-top: 9px; padding-bottom: 9px; background: var(--panel-2); color: var(--text-3); font-size: var(--fs-meta); font-weight: 600; }
-.dir-facts { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .9fr); gap: 16px; align-items: center; min-width: 0; }
+.dir-facts { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .75fr) minmax(0, .85fr); gap: 16px; align-items: center; min-width: 0; }
 /* the logo stands beside the name and the note under it; a row with none keeps the slot, so the names line up */
 .dir-name { min-width: 0; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: center; }
-.dir-name > .dir-notes { grid-column: 2; }
+.dir-name > :is(.dir-notes, .dir-intro) { grid-column: 2; }
+.dir-intro { color: var(--text-2); font-size: var(--fs-meta); line-height: 1.55; overflow-wrap: anywhere; text-wrap: pretty; }
 .dir-head > div:first-child { padding-left: 36px; }
 .dir-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .dir-n { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
@@ -2507,7 +2534,8 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
 .dir-notes { display: flex; align-items: flex-start; gap: 5px; color: var(--warn); font-size: var(--fs-meta); line-height: 1.45; }
 .dir-notes .i { flex: none; width: 13px; height: 13px; margin-top: 2px; }
 .dir-cell { min-width: 0; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.dir-ind { display: flex; flex-direction: column; -webkit-line-clamp: unset; }
+.dir-ind { display: flex; flex-direction: column; gap: 4px; -webkit-line-clamp: unset; }
+.dir-str { display: block; -webkit-line-clamp: unset; }
 .dir-ind > span:first-child { color: var(--text); }
 .dir-sub { color: var(--text-3); font-size: var(--fs-meta); }
 .dir-site a { color: var(--accent); text-decoration: none; }
@@ -2533,13 +2561,15 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
 .dir-none p { margin: 0; max-width: 640px; }
 .dir-more { display: flex; justify-content: center; padding: 4px 0 8px; }
 /* narrow: the facts go under the name as one wrapped line, and the column heads go */
-@container (max-width: 980px) {
+@container (max-width: 1180px) {
   .dir-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
   .dir-head { display: none; }
   [role="list"] > .dir-row:first-child { border-top: 0; }
   .dir-row > .dir-facts { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .dir-facts .dir-cell { font-size: var(--fs-meta); display: block; }
-  .dir-facts .dir-ind { display: flex; flex-direction: row; gap: 6px; }
+  .dir-facts .dir-ind { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; flex-basis: 100%; }
+  .dir-facts .dir-str { flex-basis: 100%; }
+  .dir-facts .str-lines { flex-direction: row; flex-wrap: wrap; gap: 2px 14px; }
   .dir-act { grid-column: 2; grid-row: 1; align-self: start; }
 }
 

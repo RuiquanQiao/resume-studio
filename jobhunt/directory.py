@@ -26,14 +26,14 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from . import natures
+from . import natures, strength
 from core.atomic import replace as atomic_replace
 
 BUNDLED = Path(__file__).resolve().parent / "data" / "directory"
 REMOTE = "https://raw.githubusercontent.com/RuiquanQiao/campus-employers/main/docs/data/"
 LOGO_FILE = re.compile(r"[0-9a-f]{12}\.webp")   # named by its own content: a changed logo is another file
 FIELDS = ["name", "full_name", "aliases", "nature", "industry", "sub", "parent", "hq", "cities", "listed", "scale",
-          "website", "campus_site", "system", "hires", "roles", "notes", "logo"]
+          "website", "campus_site", "system", "hires", "roles", "notes", "logo", "industries", "business", "intro", "facts"]
 CHECK_EVERY = 24 * 3600   # seconds between two looks at GitHub
 PAGE = 50                 # rows per page in the window
 
@@ -102,16 +102,57 @@ def nature_of(code: str, parent: str = "") -> str:
             "research": "academic", "university": "academic", "nonprofit": "nonprofit"}.get(kind, "")
 
 
+def figures_page(code: str) -> str:
+    """The page a listed employer's figures were read from, for a code as the database writes it (300750.SZ, 00700.HK, AAPL.US)."""
+    c, _, market = str(code or "").partition(".")
+    base = "https://emweb.securities.eastmoney.com/"
+    if market in ("SH", "SZ", "BJ") and c.isdigit():
+        return f"{base}pc_hsf10/pages/index.html?type=web&code={market}{c}"
+    if market == "HK" and c.isdigit():
+        return f"{base}PC_HKF10/pages/home/index.html?type=web&code={c}"
+    return f"{base}pc_usf10/pages/index.html?type=web&code={c}" if c else ""
+
+
+def facts_of(rec: dict) -> dict:
+    """The database's figures as the app keeps a company's strength (jobhunt/strength.py)."""
+    f = rec.get("facts") if isinstance(rec.get("facts"), dict) else {}
+    src = figures_page(f.get("code") or "")
+    out: dict = {k: f[k] for k in ("founded", "growth", "standing", "group") if f.get(k)}
+    if rec.get("listed"):
+        out.update(listed="yes", ticker=str(rec["listed"]))
+    if f.get("employees"):
+        out["employees"] = {"value": f["employees"], "as_of": f.get("period") or "", "source": src}
+    for k in ("revenue", "profit", "assets"):
+        if f.get(k) is not None and f.get("currency"):
+            out[k] = {"value": f[k], "currency": f["currency"], "as_of": f.get("period") or "", "source": src}
+    if f.get("cap") and f.get("cap_currency"):
+        out["cap"] = {"value": f["cap"], "currency": f["cap_currency"], "as_of": f.get("cap_date") or "", "source": src}
+    try:
+        return strength.merge({}, strength.clean_facts(out))
+    except ValueError:   # a newer database's point this version doesn't know: the row still shows
+        return {}
+
+
+def industries_of(rec: dict) -> list[str]:
+    return [i for i in rec.get("industries") or [] if i in strength.industries()]
+
+
 def to_company(rec: dict) -> dict:
     """The fields Hunt.add_company takes for a directory record: its name and other names (the registered name
-    among them, so the list knows it by that too), industry, nature, headquarters and the cities it hires in, its
+    among them, so the list knows it by that too), industries and business, strength, introduction, nature, headquarters and the cities it hires in, its
     careers site with the system behind it, its homepage, and its notes (who may apply: citizenship, work rights)."""
     name = str(rec.get("name") or "").strip()
     aliases = [str(x).strip() for x in [rec.get("full_name"), *(rec.get("aliases") or [])] if str(x or "").strip()]
     aliases = [a for a in dict.fromkeys(aliases) if a.casefold() != name.casefold()][:12]
     out: dict = {"name": name, "aliases": aliases}
-    if rec.get("industry"):
-        out["industry"] = str(rec["industry"])
+    if industries_of(rec):
+        out["industries"] = industries_of(rec)
+    if rec.get("business") or rec.get("sub"):
+        out["industry"] = str(rec.get("business") or rec["sub"])
+    if facts_of(rec):
+        out["facts"] = facts_of(rec)
+    if rec.get("intro"):
+        out["about"] = {"summary": str(rec["intro"]), "sources": [str(rec["website"])] if rec.get("website") else []}
     nat = nature_of(rec.get("nature") or "", rec.get("parent") or "")
     if nat:
         out["nature"] = nat
@@ -373,7 +414,8 @@ class Directory:
                     continue
                 rec["country"], rec["id"] = code, f"{code}-{i}"
                 names = [rec["name"], rec.get("full_name") or "", *(rec.get("aliases") or [])]
-                rec["_find"] = " ".join(str(x) for x in [*names, rec.get("industry"), rec.get("sub"), rec.get("hq"),
+                rec["_find"] = " ".join(str(x) for x in [*names, rec.get("industry"), rec.get("sub"), rec.get("business"), rec.get("hq"),
+                                                         *(n for i in industries_of(rec) for n in strength.industries()[i][:2]),
                                                          *(rec.get("cities") or [])] if x).casefold()
                 rec["_keys"] = {k for k in (_key(str(n)) for n in names if n) if k}
                 out.append(rec)
@@ -404,7 +446,8 @@ class Directory:
         base = [r for code in ([country] if country else codes) for r in self.rows(code)
                 if all(w in r["_find"] for w in words) and (not careers or r.get("campus_site"))]
         nat = lambda r: nature_of(r.get("nature") or "", r.get("parent") or "")  # noqa: E731
-        hits = [r for r in base if (not industry or r.get("industry") == industry) and (not nature or nat(r) == nature)]
+        is_in = lambda r: not industry or industry in (r.get("industries") or [])  # noqa: E731
+        hits = [r for r in base if is_in(r) and (not nature or nat(r) == nature)]
         added = None   # of the rows the filters leave, how many are on the user's list (shown, or left out)
         if mine is not None:
             on = {id(r) for r in hits if mine.find(r)}
@@ -414,11 +457,12 @@ class Directory:
                 base = [r for r in base if not mine.find(r)]
         inds: dict[str, int] = {}
         for r in base:
-            if r.get("industry") and (not nature or nat(r) == nature):
-                inds[r["industry"]] = inds.get(r["industry"], 0) + 1
+            if not nature or nat(r) == nature:
+                for i in industries_of(r):
+                    inds[i] = inds.get(i, 0) + 1
         nats: dict[str, int] = {}
         for r in base:
-            if not industry or r.get("industry") == industry:
+            if is_in(r):
                 n = nat(r)
                 nats[n] = nats.get(n, 0) + 1
         offset = max(0, int(offset or 0))

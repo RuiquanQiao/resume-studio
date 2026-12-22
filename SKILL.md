@@ -386,7 +386,7 @@ python scripts/hunt.py apply P12                          # the user goes for po
 ```
 
 - **A company fills itself** (docs/JOB_HUNT.md, 2026-10-18): when one is added or asked about, research it and
-  send everything with one `fill` (official name, aliases, industry, nature, strength, HQ, size, its careers sites and
+  send everything with one `fill` (official name, aliases, industries, business, nature, strength, HQ, its careers sites and
   their hiring systems, a logo link, the About), never only the About. Fields the user edited stay theirs.
   **Nature** is what kind of employer the entity that hires is, by how one prepares to apply to it
   (`jobhunt/natures.py`; `fill --help` lists them): a kind every country has (government, public, soe, academic,
@@ -397,7 +397,11 @@ python scripts/hunt.py apply P12                          # the user goes for po
   Companies House, ASIC, SEC EDGAR…), with that page as `sources.nature` (`fill` refuses it without one). A former
   owner is not the owner (a studio ByteDance sold on is not 字节's). Not sure: leave it out, never guess; tracks for
   some kinds only take none of a company's roles until its nature is in.
-  Industry, strength, size and the About are written in the language `show` names (where the user applies, else
+  **Industries** are 1–4 ids of the shared list (`fill --help`), the main one first; what it does in words is `industry`.
+  Who owns it (央企, 外企…) is its nature, never an industry. **Strength is data** (`facts`): listed or not and its code, market
+  value (or valuation and funding round), employees, revenue, profit, total assets, year founded, standing. Every figure
+  carries its currency, date and source, and `fill` refuses one without a source: never write a figure from memory.
+  Industry and the About are written in the language `show` names (where the user applies, else
   the headquarters' country, among the resume's languages; else English), never the chat's or the window's.
   Every `fill` sends a `logo_url`, also when the company has a careers site (a careers site's icon is often blank,
   tiny or the hiring system's): its main site, its press kit, Wikimedia Commons (the direct upload link), else a

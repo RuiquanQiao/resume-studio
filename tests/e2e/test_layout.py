@@ -320,6 +320,22 @@ def filled_companies(c):
     posts.settings(keywords="研发, 算法, Agent, Engineer")
 
 
+def strong_companies(c):
+    """What a company is in and how strong it is, as data (2026-12-22): one listed with every point, one not listed."""
+    filled_companies(c)
+    hunt = c.server.inst.hunt
+    src = "https://example.com/annual-report-2025"
+    hunt.fill("C1", {"industries": ["ecommerce", "software", "ai", "cloud"], "facts": {
+        "listed": "yes", "ticker": "NASDAQ: XHT", "founded": 2015, "standing": ["global500", "sp500"], "growth": 9.3, "group": True,
+        "employees": {"value": 23482, "as_of": "2025-12", "source": src},
+        "cap": {"value": 1.6e11, "currency": "USD", "as_of": "2026-10-17", "source": src},
+        "revenue": {"value": 423701834000, "currency": "CNY", "as_of": "2025-12", "source": src},
+        "profit": {"value": -72201282000, "currency": "CNY", "as_of": "2025-12", "source": src},
+        "assets": {"value": 974827557000, "currency": "CNY", "as_of": "2025-12", "source": src}}})
+    c.server.req("PUT", "/api/hunt/companies/C2", {"facts": {"listed": "no", "funding": "Series D, 2026-03, led by a very long investor name Partners LP",
+                                                    "valuation": {"value": 3.2e9, "currency": "USD"}}})
+
+
 def picked_roles(c):
     """Two tracks, long names, and a company read in part: what "Matching roles" shows at its fullest."""
     filled_companies(c)
@@ -876,6 +892,17 @@ STATES = [
           click(".bk-new .bk-day")), [".date-pop .dp-d"], prepare=companies),
     State("applying, an event's time being picked", then(applying("apps"), click(".dbv-title >> nth=0"), wait(".bk-new .bk-time"),
           click(".bk-new .bk-time")), [".time-pop .tp-t", ".time-pop .tp-type"], prepare=companies),
+    # 2026-12-22: industries as chips and strength as points, in the table, on the page, and their pickers and dialog
+    State("applying, companies with industries and strength", then(applying("companies"), wait(".str-lines"), wait(".ind-chips")),
+          [".str-lines dd", ".ind-chips .state-chip"], prepare=strong_companies),
+    State("applying, a company's strength", then(applying("companies"), click(".dbv-view tr[data-id='C1'] .dbv-title"), wait(".str-grid")),
+          [".str-tile .str-v", "[data-point=standing] .str-v"], prepare=strong_companies),
+    State("applying, a company's industries being picked",
+          then(applying("companies"), click(".dbv-view tr[data-id='C1'] .dbv-title"), click("#company-industries button"), wait(".dbv-pop .lb-opt.on")),
+          [".dbv-pop .sel-search-in", ".dbv-pop .lb-opt"], prepare=strong_companies),
+    State("applying, a company's revenue being edited",
+          then(applying("companies"), click(".dbv-view tr[data-id='C1'] .dbv-title"), click("[data-point=revenue] .str-edit"), wait(".modal")),
+          [".modal input"], prepare=strong_companies),
     # the employer directory: its filters, a row already on the list, eligibility notes (long English), and no match
     State("applying, the employer directory",
           then(applying("companies"), click("#hunt-directory"), wait("#dir-list [role=list] .dir-row"),

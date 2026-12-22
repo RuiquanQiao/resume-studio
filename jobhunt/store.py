@@ -75,6 +75,7 @@ from core.domains import url_domain
 from core.i18n import t
 
 from . import geo
+from . import strength as _strength   # industries of a shared list, and the points a company's strength is judged by
 from .natures import nature   # what kind of employer a company is: a track can be for some kinds only
 
 # id, label (English; the window translates it), career-ops' state id (for copying rows there)
@@ -124,10 +125,13 @@ PLACE_WORDS = {"remote": "remote", "远程": "remote", "wfh": "remote", "居家"
                "hybrid": "hybrid", "混合": "hybrid", "混合办公": "hybrid",
                "onsite": "onsite", "on-site": "onsite", "office": "onsite", "现场": "onsite", "坐班": "onsite"}
 # what Claude fills on a company (the name stays the user's: an official name goes into the aliases)
-FILLABLE = ["aliases", "industry", "nature", "strength", "hq", "places", "size", "site", "sites", "logo", "about"]
+FILLABLE = ["aliases", "industries", "industry", "nature", "facts", "strength", "hq", "places", "size", "site", "sites", "logo", "about"]
 SITE_KINDS = ["campus", "intern", "social", "other"]
 LOGO_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif",
               "image/svg+xml": "svg", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico"}
+# each point of `facts` is the user's or the AI's on its own (`kept`: "facts.revenue"): one corrected by hand doesn't
+# freeze the others
+FACT_KEYS = ["facts." + k for k in _strength.KEYS]
 EVENT_KINDS = ["created", "status", "note", "sent"]
 MIGRATIONS = ["builtin-events", "place-ids", "place-ids-2"]   # done once on an old applications.json (`Hunt.migrate`); a new one starts with them done
 COLUMNS = ["at", "app", "kind", "from", "to", "source", "note"]
@@ -735,6 +739,10 @@ class Hunt:
             c["hq"] = _hq(fields["hq"])
         if "nature" in fields:
             c["nature"] = nature(fields["nature"])
+        if "industries" in fields:
+            c["industries"] = _strength.clean_industries(fields["industries"])
+        if "facts" in fields:
+            c["facts"] = _strength.merge(c.get("facts"), _strength.clean_facts(fields["facts"]))
         if "note" in fields:
             c["note"] = _long(fields["note"], 4000)
         if "sites" in fields:
@@ -848,7 +856,7 @@ class Hunt:
             if close and not fields.get("different"):
                 raise SameCompany(t("“{name}” may be {names}, already on the list. If it's another company, add it with --different",
                                     name=name, names=", ".join(f"{c['name']} ({c['id']})" for c in close)), close=close)
-            c = {"id": f"C{data['next']}", "name": "", "aliases": [], "site": "", "sites": [], "homepage": "", "industry": "", "nature": "", "strength": "",
+            c = {"id": f"C{data['next']}", "name": "", "aliases": [], "site": "", "sites": [], "homepage": "", "industries": [], "industry": "", "nature": "", "facts": {}, "strength": "",
                  "hq": None, "places": [], "size": "", "logo": "", "sources": {}, "kept": [], "note": "", "account": "",
                  "subset": "", "about": None, "created": _now(), "updated": _now()}
             self._company_fields(c, fields)
@@ -871,12 +879,15 @@ class Hunt:
                 raise ValueError(t("{name} is already on the list: {company} ({id}), added {date}", name=name,
                                    company=same["name"], id=same["id"], date=(same.get("created") or "")[:10]))
             before = {k: json.dumps(c.get(k), ensure_ascii=False) for k in FILLABLE}
+            facts = dict(c.get("facts") or {})
             self._company_fields(c, fields)
             if source == "window":
-                mine = [k for k in FILLABLE if k in fields and json.dumps(c.get(k), ensure_ascii=False) != before[k]]
+                mine = [k for k in FILLABLE if k in fields and k != "facts" and json.dumps(c.get(k), ensure_ascii=False) != before[k]]
+                if "facts" in fields:
+                    mine += ["facts." + k for k in _strength.KEYS if (c.get("facts") or {}).get(k) != facts.get(k)]
                 c["kept"] = sorted(set(c.get("kept") or []) | set(mine))
             if "kept" in fields and isinstance(fields["kept"], list):   # the user hands fields back to Claude
-                c["kept"] = sorted({k for k in fields["kept"] if k in FILLABLE})
+                c["kept"] = sorted({k for k in fields["kept"] if k in FILLABLE or k in FACT_KEYS})
             c["updated"] = _now()
             self._write("companies.json", data)
         self._changed()
@@ -896,6 +907,14 @@ class Hunt:
             kept = set(c.get("kept") or [])
             take = {k: v for k, v in fields.items() if k in FILLABLE and k != "logo" and k not in kept}
             skipped = sorted(k for k in fields if k in FILLABLE and k in kept)
+            if isinstance(take.get("facts"), dict):
+                sent = _strength.clean_facts(take["facts"])
+                bare = _strength.unsourced(sent)
+                if bare:
+                    raise ValueError(t("Nothing was saved: {points} has no source. Give each figure the page it was read on "
+                                       "(\"source\": \"https://…\"), or leave it out", points=", ".join("facts." + k for k in bare)))
+                take["facts"] = {k: v for k, v in sent.items() if "facts." + k not in kept}
+                skipped += sorted("facts." + k for k in sent if "facts." + k in kept)
             official = _text(fields.get("name"), 80)
             if official and _key(official) != _key(c["name"]) and "aliases" not in kept:
                 al = take.get("aliases", c.get("aliases") or [])

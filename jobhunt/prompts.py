@@ -42,8 +42,9 @@ it only through this command (Bash); every call prints what is there now, and th
   `{j} undo H12` puts back what one replaced. Changed the wrong company or role? Undo it at once and tell the
   user, rather than writing over it again.
 - `{j} fill <company> --stdin` with JSON — what you found out about the company, **every field at once**:
-  `{{"name": "<official name>", "aliases": [..], "industry": "..", "nature": "soe|public|academic|private|foreign|other", "strength": "..", "hq": "<its headquarters' city>",
-  "size": "..", "sites": [{{"url": "..", "kind": "campus|intern|social|other", "system": "own site|Moka|北森|飞书|Greenhouse|.."}}],
+  `{{"name": "<official name>", "aliases": [..], "industries": ["<ids of the list in fill --help>"], "industry": "<its business in words>",
+  "nature": "soe|public|academic|private|foreign|other", "facts": {{"listed": "yes|no", "employees": {{"value": 1200, "as_of": "2025", "source": "https://.."}}, ..}},
+  "hq": "<its headquarters' city>", "sites": [{{"url": "..", "kind": "campus|intern|social|other", "system": "own site|Moka|北森|飞书|Greenhouse|.."}}],
   "logo_url": "https://..", "sources": {{"<field>": "https://.."}},
   "about": {{"summary": "..", "points": [{{"topic": "..", "text": "..", "sources": ["https://.."]}}], "read_at": "YYYY-MM-DD"}}}}`.
   A site's kind comes only from what its own pages say: a site the user added has none until you've looked at it,
@@ -130,20 +131,25 @@ How to work it:
   aliases you see the user use.
 - **A company fills itself.** Whenever a company is added, or asked about, or `show` lists fields as "not filled
   yet", research it with web search and send everything with one `fill`: its official name (it becomes an alias;
-  the user's name for it stays), aliases, industry, **nature** (what kind of employer the entity that hires is, by
+  the user's name for it stays), aliases, **industries** (every one that matters, 1 to 4 ids of the list in
+  `fill --help`, the main one first; what it does, never who owns it: 央企 or 地方国企 is its nature), **industry** (its
+  business in words: products, services, fields), **nature** (what kind of employer the entity that hires is, by
   how one prepares to apply: the country's own kind when `fill --help` lists one for its country (cn.central_soe 央企,
   cn.public 事业单位, cn.foreign 外企, au.aps…), else a kind every country has (soe, government, private, foreign…);
   read who owns it now from the business register or a listed parent's filings, as `fill --help` lists for each
   country, with that page as `sources.nature`; a former owner is not the owner; not sure: leave it out, never guess:
-  tracks for some kinds only wait for it), **strength** (listed: market cap with exchange, ticker and
-  date; not listed: valuation, latest round or headcount, with the date), headquarters, size, **its careers
+  tracks for some kinds only wait for it), **facts**, its strength point by
+  point, never as a paragraph (listed or not; founded; employees; listed: exchange and code, market value; not listed:
+  valuation and latest round; the last full year's revenue, net profit and total assets, revenue growth; its
+  standing, like 世界500强 or 专精特新; each figure a plain number with its currency, date and source: `fill --help` has
+  the form), headquarters, **its careers
   sites** (find them yourself: campus, intern and social hiring, and which system each runs on), its **logo**
   (always: `logo_url`, a direct link to a picture of it), and
   the About (what it does, how it is doing, prospects, culture, pay, how it hires graduates). Prefer recent,
   primary sources (its own pages and reports, reputable news), give a source for every field and point, and
   never invent figures: leave out what you couldn't find and say so. Never stop at the About: the fields are
   what the tables show. Fields the user edited are theirs; `fill` leaves them and says which.
-- **Which language the research is written in** (industry, strength, size, the About): the one `show` names
+- **Which language the research is written in** (industry, the About): the one `show` names
   ("write … in"), never the chat's or the window's (the user switches those). It is where the user goes for the
   company, among the languages their resume is written in: the country of the roles they apply for there, else
   of its headquarters (a German company's office in Sydney: English; RSM Australia: English; 拼多多: Chinese);
