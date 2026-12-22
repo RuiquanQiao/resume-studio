@@ -2303,7 +2303,7 @@ function directoryRow(r) {
     : h("button", { class: "btn sm dir-add" + (busy ? " is-busy" : ""), disabled: busy, onclick: () => addFromDirectory(r) },
       busy ? h("span", { class: "spin" }) : icon("plus"), t("Add"));
   return h("div", { class: "dir-row" + (r.added ? " is-added" : ""), role: "listitem", "data-id": r.id },
-    h("div", { class: "dir-name" },
+    h("div", { class: "dir-name" }, companyLogo(r, "", true),
       h("div", { class: "dir-title" }, h("span", { class: "dir-n" }, r.name), other.length > 0 && h("span", { class: "dir-other", title: other.join(", ") }, other.join(", "))),
       r.notes && h("div", { class: "dir-notes" }, icon("alert"), h("span", null, r.notes))),
     // side by side in columns when there is room; one wrapped line of facts under the name when there isn't
@@ -2325,6 +2325,9 @@ async function addFromDirectory(r, { different = false } = {}) {
     r.added = got.company;
     toast(t("{company} was added to your companies", { company: got.company.name }),
       { action: { label: t("Open"), fn: () => openHunt("company", got.company.id) } });
+    // the directory knows who it is and where it hires, not what it does or how it is doing: the AI finds that out
+    // at once, as for a company added by hand (user, 2026-12-22: companies added from here stayed half empty)
+    askFill([got.company], { adding: true });
     loadHunt({ quiet: true });
   } catch (e) {
     if (e.status === 409 && e.data && e.data.same) r.added = { id: e.data.same.id, name: e.data.same.name };

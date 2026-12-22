@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -375,3 +376,60 @@ def test_the_window_counts_hides_and_links_the_ones_on_the_list(server):
     assert r["rows"][0]["added"]["id"] == c["id"]
     st, r = server.req("POST", "/api/hunt/directory/same", {"id": cba["id"], "company": "C9999"})
     assert st == 404
+
+
+# ---------------------------------------------------------------- logos (2026-12-22)
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8L" + b"\0" * 8
+
+
+def test_a_rows_logo_is_downloaded_once_and_a_failure_is_not_asked_again_at_once(tmp_path):
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        if "bad" in url:
+            return b"<html>a login page</html>"
+        if "0ff" in url:
+            raise OSError("offline")
+        return WEBP
+
+    d = Directory(tmp_path / "cache", fetch=fetch)
+    p = d.logo("0123456789ab.webp")
+    assert p.read_bytes() == WEBP and d.logo("0123456789ab.webp") == p
+    assert asked == ["https://raw.githubusercontent.com/RuiquanQiao/campus-employers/main/docs/logos/0123456789ab.webp"]
+    for name in ("0ff000000000.webp", "bad000000000.webp"):       # offline; something else than a picture
+        assert d.logo(name) is None and d.logo(name) is None
+        assert sum(name in u for u in asked) == 1
+    for name in ("", "../../companies.json", "x.webp", "0123456789ab.svg"):   # never a path of the caller's making
+        assert d.logo(name) is None
+    assert len(asked) == 3
+
+
+def test_a_company_added_from_the_directory_takes_its_rows_logo(server):
+    hunt = server.inst.hunt
+    folder = hunt.dir.parent / ".cache" / "directory" / "logos"
+    st, r = server.req("GET", "/api/hunt/directory?country=au&q=commbank")
+    row_ = r["rows"][0]
+    assert row_["logo_url"] == f"/api/hunt/directory/logos/{row_['logo']}"
+    assert server.req("GET", row_["logo_url"])[0] == 200          # not to be had (tests have no network): empty, no error
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / row_["logo"]).write_bytes(WEBP)
+    assert server.req("GET", row_["logo_url"])[0] == 200
+    st, r = server.req("POST", "/api/hunt/directory/add", {"id": row_["id"]})
+    cid = r["company"]["id"]
+    end = time.time() + 10
+    while time.time() < end and not (hunt.company(cid).get("sources") or {}).get("logo"):
+        time.sleep(0.05)
+    c = hunt.company(cid)
+    assert hunt.logo_path(cid).read_bytes() == WEBP and c["sources"]["logo"] == row_["website"] and c["kept"] == []
+
+
+def test_a_logo_is_looked_for_on_the_homepage_before_a_hiring_systems_site(server):
+    hunt, looked = server.inst.hunt, []
+    hunt.find_logo = lambda sites, check: looked.append(sites)
+    server.req("POST", "/api/hunt/companies", {"name": "星河科技", "homepage": "https://xinghe.example",
+                                               "site": "https://xinghe.zhiye.com/campus"})
+    end = time.time() + 10
+    while time.time() < end and not looked:
+        time.sleep(0.05)
+    assert looked == [["https://xinghe.example", "https://xinghe.zhiye.com/campus"]]

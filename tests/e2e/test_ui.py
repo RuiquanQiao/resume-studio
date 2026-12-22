@@ -4877,6 +4877,9 @@ def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all
     assert pg.inner_text(".dir-page h1") == "公司库"
     total = pg.evaluate("() => DIR.data.total")
     assert total > 8000 and pg.locator("#dir-list [role=list] .dir-row").count() == 50   # one page, not 9,000 rows
+    # every row keeps the logo's slot, so the names line up whether or not a logo could be had
+    assert pg.locator("#dir-list [role=list] .dir-name > .co-logo").count() == 50
+    assert pg.evaluate("() => new Set([...document.querySelectorAll('#dir-list [role=list] .dir-n')].map((e) => Math.round(e.getBoundingClientRect().left))).size") == 1
     pg.fill("#dir-search", "宁德时代")
     pg.wait_for_function("() => DIR.data.total < 20 && DIR.q === '宁德时代'")
     first = pg.locator("#dir-list [role=list] .dir-row").first
@@ -4889,6 +4892,9 @@ def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all
     row.locator(".dir-added").wait_for()
     assert row.locator(".dir-added").inner_text() == "已添加"
     assert "已将CommonwealthBank添加至公司列表" in pg.inner_text("#toast").replace(" ", "")
+    # 2026-12-22: it was left half empty (no introduction, size or strength). The AI is asked at once to fill it in,
+    # as for a company added by hand, with no second click
+    pg.wait_for_function("() => ui.chat.messages.some((m) => /刚添加的公司 Commonwealth Bank/.test(JSON.stringify(m)))")
     st, d = server.req("GET", "/api/hunt")
     c = next(x for x in d["companies"] if x["name"] == "Commonwealth Bank")
     assert c["homepage"].startswith("https://") and c["note"] and len(c["places"]) >= 2 and "CBA" in c["aliases"]

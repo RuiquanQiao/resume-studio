@@ -2487,14 +2487,20 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
 .dir-toggle.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
 .dir-toggle .i { width: 14px; height: 14px; }
 .dir-count { color: var(--text-2); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dir-list { container-type: inline-size; background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
-.dir-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 4.4fr) auto; gap: 16px; align-items: center; padding: 11px 16px;
+/* the head and every row share the list's columns (subgrid): each on its own, the last one's width differed (a button,
+   nothing in the head) and the heads stood off their columns */
+.dir-list { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 4.4fr) auto; container-type: inline-size; background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
+.dir-list > [role="list"] { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.dir-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: 16px; align-items: center; padding: 11px 16px;
   font-size: var(--fs-body); }
 .dir-row + .dir-row, [role="list"] > .dir-row:first-child { border-top: 1px solid var(--line); }
 .dir-row:not(.dir-head):hover { background: var(--hover); }
 .dir-head { padding-top: 9px; padding-bottom: 9px; background: var(--panel-2); color: var(--text-3); font-size: var(--fs-meta); font-weight: 600; }
 .dir-facts { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .9fr); gap: 16px; align-items: center; min-width: 0; }
-.dir-name { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+/* the logo stands beside the name and the note under it; a row with none keeps the slot, so the names line up */
+.dir-name { min-width: 0; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: center; }
+.dir-name > .dir-notes { grid-column: 2; }
+.dir-head > div:first-child { padding-left: 36px; }
 .dir-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .dir-n { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 .dir-other { flex: 1 1 0; min-width: 0; color: var(--text-3); font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

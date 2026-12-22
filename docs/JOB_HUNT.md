@@ -830,6 +830,11 @@ time. Now each kind of change is pushed by a **write recipe** (`autofill/recipe.
   guessed private or foreign), headquarters and cities through the place list, the careers site with its system,
   the homepage as its own field (`homepage`, never a careers site the scan reads), and the notes (citizenship,
   work rights). A row whose name or alias is on the list shows 已添加; a close name asks first, as any new company does.
+- 2026-12-22, companies added from the directory were left half empty. Adding one now asks the AI to fill it in, as
+  adding by hand always did (`askFill`). Each row names its logo (`logo`, a file in the database's `docs/logos/`): the
+  window asks `GET /api/hunt/directory/logos/<file>`, which keeps it in `<data>/.cache/directory/logos/` the first
+  time it is shown (tens of thousands of pictures are too many to ship), and the added company takes it. A company's own
+  logo is looked for on its homepage before its careers sites: those are often a hiring system's, which are skipped.
 - The in-app agent: `hunt.py directory <words>` and `directory --add <id|whole name>` (recorded, undoable).
 - 2026-12-16, companies added by hand before the directory was found: a row is on the list when one of its names
   is a company's, as written or as a registered name without the place in front and the legal form behind

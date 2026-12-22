@@ -324,7 +324,10 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
     tried_lock = threading.Lock()
 
     def logo_sites(c: dict) -> tuple[str, ...]:
-        return tuple(u for u in dict.fromkeys([c.get("site") or "", *[s["url"] for s in c.get("sites") or []]]) if u)
+        """Where its icon is looked for: its homepage first (a careers site is often a hiring system's, whose icon is
+        the vendor's), then its careers sites."""
+        return tuple(u for u in dict.fromkeys([c.get("homepage") or "", c.get("site") or "",
+                                               *[s["url"] for s in c.get("sites") or []]]) if u)
 
     def find_logo(cid: str) -> None:
         try:
@@ -968,6 +971,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         for r in rows:
             hit = mine.find(r)
             out.append({**directory.public(r), "nature": directory.nature_of(r.get("nature") or "", r.get("parent") or ""),
+                        "logo_url": f"/api/hunt/directory/logos/{r['logo']}" if r.get("logo") else "",
                         "added": {"id": hit["id"], "name": hit["name"]} if hit else None})
         return out
 
@@ -988,6 +992,27 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
                                "employers": len(employers.rows(c["code"]))} for c in idx["countries"]],
                 **found, "rows": directory_rows(found["rows"], mine)}
 
+    @app.route("GET", "/api/hunt/directory/logos/{file}")
+    def directory_logo(req: Request):
+        """An empty answer when the picture can't be had now (offline): the row keeps its empty slot. A 404 per row
+        would fill the window's log with errors for something that is expected."""
+        path = employers.logo(req.params["file"])
+        return FileResponse(path) if path else BytesResponse(b"", "image/webp")
+
+    def directory_logo_or_site(cid: str, rec: dict) -> None:
+        """A company added from the directory: the logo its row shows, else the one its own site has."""
+        def run() -> None:
+            path = employers.logo(rec.get("logo") or "")
+            try:
+                c = hunt.company(cid)
+                if path and not c.get("logo") and "logo" not in (c.get("kept") or []):
+                    hunt.save_logo(cid, path.read_bytes(), "image/webp")
+                    hunt.update_company(cid, {"sources": {**(c.get("sources") or {}), "logo": rec.get("website") or ""}}, source="auto")
+            except (KeyError, ValueError, OSError):
+                pass
+            want_logos(cid)   # does nothing when it has one by now
+        threading.Thread(target=run, name="hunt-directory-logo", daemon=True).start()
+
     def directory_add(rid: str, different: bool) -> dict:
         rec = guard(lambda: employers.get(rid))
         try:
@@ -997,7 +1022,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
             raise HttpError(409, str(e), {"same": e.same and brief(e.same), "close": [brief(x) for x in e.close]})
         except ValueError as e:
             raise HttpError(400, str(e))
-        want_logos(c["id"])
+        directory_logo_or_site(c["id"], rec)
         sites_changed(c["id"], set())   # its careers site, with the system behind it: its roles come in now
         return c
 

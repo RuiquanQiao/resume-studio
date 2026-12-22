@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -29,8 +31,9 @@ from core.atomic import replace as atomic_replace
 
 BUNDLED = Path(__file__).resolve().parent / "data" / "directory"
 REMOTE = "https://raw.githubusercontent.com/RuiquanQiao/campus-employers/main/docs/data/"
+LOGO_FILE = re.compile(r"[0-9a-f]{12}\.webp")   # named by its own content: a changed logo is another file
 FIELDS = ["name", "full_name", "aliases", "nature", "industry", "sub", "parent", "hq", "cities", "listed", "scale",
-          "website", "campus_site", "system", "hires", "roles", "notes"]
+          "website", "campus_site", "system", "hires", "roles", "notes", "logo"]
 CHECK_EVERY = 24 * 3600   # seconds between two looks at GitHub
 PAGE = 50                 # rows per page in the window
 
@@ -319,6 +322,7 @@ class Directory:
         self._rows: dict[str, list[dict]] = {}   # code -> records, read once
         self._index: dict | None = None
         self.checking = False
+        self._no_logo: dict[str, float] = {}   # logo file -> when it may be asked for again
 
     def _log_file(self, msg: str) -> None:
         """A failed update is written down quietly, in the cache beside the copy (the last 50 lines)."""
@@ -428,6 +432,33 @@ class Directory:
         exact = [r for r in rows if k and k in r["_keys"]]
         return (exact or self.search(q, limit=limit)["rows"])[:limit]
 
+    # ---- logos ----
+    def logo(self, name: str) -> Path | None:
+        """A row's logo picture, by its file name in the database (docs/logos/): from the cache, else downloaded into it
+        the first time it is shown. 27,000 pictures are too many to ship with the app. None when it can't be had now;
+        an address that failed is left alone for ten minutes, so a page of rows offline doesn't ask over and over."""
+        if not self.cache or not LOGO_FILE.fullmatch(str(name or "")):
+            return None
+        p = self.cache / "logos" / name
+        if p.is_file():
+            return p
+        if self.fetch is _fetch and os.environ.get("STUDIO_LOGOS") == "off":   # tests: never the network
+            return None
+        if time.monotonic() < self._no_logo.get(name, 0):
+            return None
+        try:
+            data = self.fetch(urllib.parse.urljoin(self.remote, "../logos/") + name)
+            if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+                raise ValueError("not a WebP picture")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_name(f"{name}.{threading.get_ident()}.tmp")
+            tmp.write_bytes(data)
+            atomic_replace(tmp, p)
+            return p
+        except Exception:  # noqa: BLE001  (offline, GitHub cut off): the row shows no logo
+            self._no_logo[name] = time.monotonic() + 600
+            return None
+
     # ---- keeping up to date ----
     def _stamp(self) -> Path | None:
         return self.cache / "checked" if self.cache else None
@@ -496,7 +527,6 @@ class Directory:
 
     def check_later(self, delay: float = 20.0, on_update: Callable[[], None] | None = None) -> None:
         """The day's check off the start, on a thread of its own: the window never waits for it."""
-        import os
         if os.environ.get("STUDIO_DIRECTORY_UPDATE", "on") == "off" or not self.due():
             return
 
