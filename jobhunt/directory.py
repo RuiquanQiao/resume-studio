@@ -116,7 +116,8 @@ def figures_page(code: str) -> str:
 def facts_of(rec: dict) -> dict:
     """The database's figures as the app keeps a company's strength (jobhunt/strength.py)."""
     f = rec.get("facts") if isinstance(rec.get("facts"), dict) else {}
-    src = figures_page(f.get("code") or "")
+    item = str(f.get("item") or "")   # not a listed company: the figures come from its Wikidata item
+    src = f"https://www.wikidata.org/wiki/{item}" if re.fullmatch(r"Q\d+", item) else figures_page(f.get("code") or "")
     out: dict = {k: f[k] for k in ("founded", "growth", "standing", "group") if f.get(k)}
     if rec.get("listed"):
         out.update(listed="yes", ticker=str(rec["listed"]))

@@ -447,3 +447,10 @@ def test_a_records_figures_come_with_their_date_and_source():
     assert f["revenue"]["value"] == 28500000000 and f["revenue"]["currency"] == "AUD" and f["revenue"]["as_of"] == "2025-06"
     assert f["revenue"]["source"].startswith("https://") and f["employees"]["source"].startswith("https://")
     assert "listed" not in facts_of(dict(zip(FIELDS, APS)))        # not known is not the same as not listed
+
+
+def test_an_unlisted_employers_figures_name_their_wikidata_item():
+    from jobhunt.directory import facts_of
+    f = facts_of({"name": "Yooralla", "facts": {"item": "Q8055234", "period": "2024", "currency": "AUD", "revenue": 146963244, "employees": 1490}})
+    assert f["revenue"] == {"value": 146963244, "currency": "AUD", "as_of": "2024", "source": "https://www.wikidata.org/wiki/Q8055234"}
+    assert f["employees"]["source"].endswith("/Q8055234")
