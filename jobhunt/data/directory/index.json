@@ -1,78 +1,78 @@
 {
- "updated": "2026-12-22",
- "version": "2026-12-22T12:19:21Z",
+ "updated": "2026-12-23",
+ "version": "2026-12-22T17:15:36Z",
  "countries": [
   {
    "code": "cn",
-   "employers": 7573,
-   "careers": 1971,
-   "system": 1073,
-   "logos": 4177,
-   "intros": 7571,
-   "sha": "cab145244ece"
+   "employers": 7567,
+   "careers": 1967,
+   "system": 1071,
+   "logos": 4477,
+   "intros": 7565,
+   "sha": "19144aeb931e"
   },
   {
    "code": "au",
    "employers": 3798,
    "careers": 2229,
    "system": 443,
-   "logos": 3257,
+   "logos": 3274,
    "intros": 3795,
-   "sha": "7802c3a6c210"
+   "sha": "00867ff7487b"
   },
   {
    "code": "sg",
    "employers": 587,
    "careers": 367,
    "system": 101,
-   "logos": 513,
+   "logos": 519,
    "intros": 587,
-   "sha": "cce3976eb8c1"
+   "sha": "7dddf5ea613d"
   },
   {
    "code": "hk",
    "employers": 390,
    "careers": 180,
    "system": 45,
-   "logos": 315,
+   "logos": 322,
    "intros": 390,
-   "sha": "18793f60de1f"
+   "sha": "b3a2805b810c"
   },
   {
    "code": "gb",
-   "employers": 4099,
-   "careers": 3148,
+   "employers": 4092,
+   "careers": 3145,
    "system": 551,
-   "logos": 3804,
-   "intros": 4099,
-   "sha": "0d5acc277715"
+   "logos": 3830,
+   "intros": 4092,
+   "sha": "7fb6f7e7c1c8"
   },
   {
    "code": "us",
-   "employers": 5164,
-   "careers": 4354,
-   "system": 1315,
-   "logos": 4711,
-   "intros": 5164,
-   "sha": "4531e9b407ac"
+   "employers": 5146,
+   "careers": 4343,
+   "system": 1311,
+   "logos": 4773,
+   "intros": 5146,
+   "sha": "eb278481082d"
   },
   {
    "code": "jp",
-   "employers": 3635,
-   "careers": 3194,
+   "employers": 3634,
+   "careers": 3193,
    "system": 58,
-   "logos": 3342,
-   "intros": 3635,
-   "sha": "b803a4ed68bc"
+   "logos": 3361,
+   "intros": 3634,
+   "sha": "5b3c5a11ad2e"
   },
   {
    "code": "de",
-   "employers": 4007,
-   "careers": 3171,
+   "employers": 3999,
+   "careers": 3168,
    "system": 250,
-   "logos": 3710,
-   "intros": 4007,
-   "sha": "31eb96e7debe"
+   "logos": 3744,
+   "intros": 3999,
+   "sha": "9613a6d1c6aa"
   }
  ],
  "industries": {
