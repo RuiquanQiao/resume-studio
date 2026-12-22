@@ -22,6 +22,9 @@ const IV = {
   mockCfg: { count: 8, scope: "todo" },
   mock: null,          // a mock interview going on in the chat: {iid, before}
   recTimer: null,      // a record's edit, saved a moment after the last keystroke
+  recEdit: null,       // the record last edited, {iid, rec}
+  recSaving: 0,        // saves of a record on their way
+  recSeq: 0,           // counts a record's edits and saves
 };
 const IV_ORDER = ["intro", "entry", "tech", "behavior", "company", "reverse"];
 const ivCatName = (c) => ({ intro: t("Self-introduction"), entry: t("Your experience"), tech: t("Technical fundamentals"),
@@ -43,9 +46,36 @@ function ivInit() {
   if (IV.tab === null) IV.tab = store("iv-tab") || "bank";
 }
 
-async function loadInterviews() {
+// A record being edited stays the one on screen until what was typed is saved: an answer asked for before the save
+// had the old text, and a question just added vanished from the page and from the save after it (CI, 2026-12-22).
+// `n`: the record edits counted when the answer was asked for.
+function ivTake(data, n = IV.recSeq) {
+  const mine = IV.recEdit;
+  if (mine && (IV.recDirty || IV.recSaving || IV.recSeq !== n)) {
+    const iv = data.interviews.find((x) => x.id === mine.iid);
+    const i = iv ? (iv.sessions || []).findIndex((x) => x.id === mine.rec.id) : -1;
+    if (i >= 0) {
+      const { round, at, notes, items } = mine.rec;
+      iv.sessions[i] = Object.assign(mine.rec, iv.sessions[i], { round, at, notes, items });
+    }
+  }
+  IV.data = data;
+}
+
+// one request at a time, asked again when something changed meanwhile (as refresh() in app.js)
+function loadInterviews() {
+  if (IV.loadingAll) { IV.loadAgain = true; return IV.loadingAll; }
+  IV.loadingAll = (async () => {
+    do { IV.loadAgain = false; await loadInterviewsOnce(); } while (IV.loadAgain);
+  })().finally(() => { IV.loadingAll = null; });
+  return IV.loadingAll;
+}
+async function loadInterviewsOnce() {
   ivInit();
-  try { IV.data = await api("GET", "/api/interviews"); } catch (_) { return; }
+  const n = IV.recSeq;
+  let data;
+  try { data = await api("GET", "/api/interviews"); } catch (_) { return; }
+  ivTake(data, n);
   if (!ivList().some((x) => x.id === IV.cur)) IV.cur = IV.data.general;
   // a mock interview recorded by the AI: its record opens by itself
   if (IV.mock) {
@@ -178,7 +208,7 @@ async function ivAdd(src, { cat = null, path = null } = {}) {
   await ivFlushAll();
   let r;
   try { r = await api("POST", ivUrl(src), { cat, q: "", path }); } catch (e) { toast(e.message); return; }
-  if (src === "iv") IV.data = r;
+  if (src === "iv") ivTake(r);
   else { applyState(r); syncEditor(); scheduleRender(); }
   const list = path ? (ivAt(src, path).follow_ups || []) : ivSource(src);
   if (!path) IV.sel = { src, path: [list.length - 1] };
@@ -197,7 +227,7 @@ async function ivRemove(src, path) {
   await ivFlushAll();
   let r;
   try { r = await api("POST", ivUrl(src) + "/remove", { path }); } catch (e) { toast(e.message); return; }
-  if (src === "iv") IV.data = r;
+  if (src === "iv") ivTake(r);
   else { applyState(r); syncEditor(); scheduleRender(); }
   if (IV.sel && IV.sel.src === src && path.length === 1 && IV.sel.path[0] === path[0]) IV.sel = null;
   paintInterview();
@@ -299,7 +329,8 @@ function ivRecord(id) { const iv = ivCur(); return iv ? (iv.sessions || []).find
 // the user's edits to a record: kept on the record at once, saved a moment after the last one
 function ivRecEdit(rec, fn, { repaint = false } = {}) {
   fn(rec);
-  IV.recDirty = { iid: IV.cur, rec };
+  IV.recDirty = IV.recEdit = { iid: IV.cur, rec };
+  IV.recSeq += 1;
   setSaveStatus(t("Unsaved"));
   clearTimeout(IV.recTimer);
   IV.recTimer = setTimeout(ivRecFlush, 600);
@@ -310,6 +341,7 @@ async function ivRecFlush() {
   const d = IV.recDirty;
   if (!d) return;
   IV.recDirty = null;
+  IV.recSaving += 1;
   const r = d.rec;
   setSaveStatus(t("Saving…"));
   try {
@@ -317,6 +349,8 @@ async function ivRecFlush() {
       { round: r.round || "", at: r.at || "", notes: r.notes || "", items: r.items || [] });
     setSaveStatus(t("Saved"));
   } catch (e) { setSaveStatus(e.message, true); toast(e.message); }
+  IV.recSaving -= 1;
+  IV.recSeq += 1;
 }
 
 // a real round's review: the booked round's record, made the first time it is opened
@@ -330,7 +364,7 @@ async function ivOpenRound(round) {
     r = await api("POST", `/api/interviews/${encodeURIComponent(iv.id)}/sessions`,
       { kind: "real", round: round ? evTitle(round) : "", at: round ? round.at : today() });
   } catch (e) { toast(e.message); return; }
-  IV.data = r;
+  ivTake(r);
   IV.rec = r.session;
   paintInterview();
   if (!round) setTimeout(() => { const el = $(".iv-detail .iv-rec-round"); if (el) el.focus(); }, 0);
@@ -356,7 +390,7 @@ async function ivItemToBank(rec, i, cat) {
   await ivFlushAll();
   let r;
   try { r = await api("POST", ivUrl("iv"), { cat, q: it.q || "", a: it.a || "", asked: rec.round ? [rec.round] : [] }); } catch (e) { toast(e.message); return; }
-  IV.data = r;
+  ivTake(r);
   const now = ivRecord(rec.id);
   if (!now) return;
   ivRecEdit(now, (x) => { x.items[i].ref = String(ivCur().questions.length - 1); }, { repaint: true });
@@ -370,7 +404,7 @@ async function ivOpenApp(appId) {
   if (have) return have.id;
   let r;
   try { r = await api("POST", "/api/interviews", { app: appId }); } catch (e) { toast(e.message); return null; }
-  IV.data = r;
+  ivTake(r);
   return r.id;
 }
 async function prepareInterview(a) {

@@ -901,6 +901,59 @@ def test_interviews_review_a_round_run_a_mock_and_link_back_to_applying(page, se
     page.wait_for_selector(".dbv-td[data-key='prep'] .iv-prep:not(.none)")
 
 
+def held_answers(page, url):
+    """The first answer to GET `url` from now on is fetched at once and kept back; `held.pop()()` lets it through."""
+    held, seen = [], []
+
+    def keep(route):
+        if route.request.method != "GET" or seen:
+            return route.continue_()
+        seen.append(1)
+        answer = route.fetch()
+        held.append(lambda: route.fulfill(response=answer))
+    page.route(url, keep)
+    return held
+
+
+def test_a_question_typed_while_the_interviews_load_again_stays(page, server):
+    """CI, 2026-12-22: the round's record was asked for again just before a question was added; the answer, from
+    before it, took the question off the page and out of the save."""
+    h = server.inst.hunt
+    a = h.add_application(h.add_company({"name": "云帆数据"})["id"], {"role": "数据工程师"})
+    h.set_status(a["id"], "interview")
+    h.add_booked(a["id"], {"kind": "round1", "at": "2026-12-01 10:00"})
+    page.evaluate("() => { setWorkspace('fill'); return setHuntTab('apps'); }")
+    page.click(".dbv-td[data-key='prep'] .iv-prep.none")
+    page.click("#interviewspace .iv-tabs [data-tab='review']")
+    page.click("#interviewspace .iv-rec[data-round='一面']")
+    page.wait_for_selector("#interviewspace .iv-detail .iv-rec-round")
+    page.wait_for_function("() => !IV.loadingAll")
+    held = held_answers(page, "**/api/interviews")
+    page.evaluate("() => { loadInterviews(); }")
+    wait_until(lambda: page.evaluate("1") and held, msg="the older answer on its way")
+    page.click("#interviewspace .iv-item-add")
+    page.wait_for_selector("#interviewspace .iv-item-qin:focus")
+    held.pop()()
+    page.wait_for_timeout(150)
+    page.keyboard.type("为什么用 Spark？")
+    page.click("#interviewspace .iv-went-seg [data-value='poor']")
+    items = lambda: [x for iv in server.req("GET", "/api/interviews")[1]["interviews"] for r in iv["sessions"] for x in r["items"]]  # noqa: E731
+    wait_until(lambda: items() == [{"q": "为什么用 Spark？", "went": "poor"}] or items() == [{"q": "为什么用 Spark？", "a": "", "went": "poor"}],
+               msg="the question saved")
+    assert page.input_value("#interviewspace .iv-item-qin") == "为什么用 Spark？"
+
+
+def test_an_older_answer_never_replaces_a_newer_state(page, server):
+    """CI, 2026-12-22: two looks at the state answered in the wrong order and the older one stayed on screen."""
+    held = held_answers(page, "**/api/state")
+    page.evaluate("() => { refresh(); }")
+    wait_until(lambda: page.evaluate("1") and held, msg="the older answer on its way")
+    add_long_bullet(server)
+    page.wait_for_timeout(600)          # the change is told; a second look, if one is made now, answers first
+    held.pop()()
+    page.wait_for_function("() => (entryById('EXP-002').bullets || []).length === 3", timeout=5000)
+
+
 @needs_tex
 def test_export_and_overflow_warning(page, server, data_file):
     page.click("#export-btn")

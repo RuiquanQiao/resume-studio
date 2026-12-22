@@ -270,17 +270,30 @@ function entryMeta(e) {
 }
 
 // ================================================================ data sync
-async function refresh() {
-  if (ui.saving) { ui.refreshAfterSave = true; return; }
-  const s = await api("GET", "/api/state");
-  applyState(s);
-  syncEditor();
-  scheduleRender();
-  if (W.ws === "interview") paintInterview();   // an entry's questions, changed by the AI or the resume editor
+// One request at a time, asked again when something changed meanwhile: two in flight could answer in the wrong
+// order, and the older one then stayed on screen until the next change (CI, 2026-12-22).
+function refresh() {
+  if (ui.saving) { ui.refreshAfterSave = true; return Promise.resolve(); }
+  if (ui.refreshing) { ui.refreshAgain = true; return ui.refreshing; }
+  ui.refreshing = (async () => {
+    do {
+      ui.refreshAgain = false;
+      const n = ui.stateN;
+      const s = await api("GET", "/api/state");
+      // a save answered while this was on its way: this one may be from before it
+      if (ui.stateN !== n && S && s.digest !== S.digest) { ui.refreshAgain = true; continue; }
+      applyState(s);
+      syncEditor();
+      scheduleRender();
+      if (W.ws === "interview") paintInterview();   // an entry's questions, changed by the AI or the resume editor
+    } while (ui.refreshAgain);
+  })().finally(() => { ui.refreshing = null; });
+  return ui.refreshing;
 }
 
 function applyState(s) {
   S = s;
+  ui.stateN = (ui.stateN || 0) + 1;
   if (!subsets().some((v) => v.id === ui.subsetId)) {
     const saved = store("subset") || store("version");   // "version": remembered before subsets were named
     ui.subsetId = subsets().some((v) => v.id === saved) ? saved : ALL;
