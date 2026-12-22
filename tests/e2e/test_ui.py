@@ -91,6 +91,19 @@ def steady(pg, sel: str) -> None:
         const w = window.__steady = window.__steady && window.__steady.at === at ? { at, n: window.__steady.n + 1 } : { at, n: 0 }; return w.n >= 3; }''', arg=sel)
 
 
+def drag(pg, what: str, onto: str, marked: str, at: dict | None = None) -> None:
+    """Dragged as a person does it: let go only once the place it would land is marked. Playwright's drag_and_drop
+    moves once and lets go, and on a busy machine the drop never arrived (CI, 2026-12-23)."""
+    pg.locator(what).hover()
+    pg.mouse.down()
+    box = pg.locator(onto).bounding_box()
+    x, y = box["x"] + (at["x"] if at else box["width"] / 2), box["y"] + (at["y"] if at else box["height"] / 2)
+    pg.mouse.move(x + 3, y, steps=4)
+    pg.mouse.move(x, y, steps=2)
+    pg.wait_for_selector(marked)
+    pg.mouse.up()
+
+
 def wait_until(fn, timeout=8.0, msg="condition"):
     end = time.time() + timeout
     while time.time() < end:
@@ -3134,7 +3147,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.wait_for_function("() => dbvLastPane === dbvPane()")
     steady(pg, ".dbv-th")
     pg.locator(".dbv-th[data-key=company]").evaluate("(th) => { for (let n = th; n; n = n.parentElement) n.scrollLeft = 0; }")
-    pg.drag_and_drop(".dbv-th[data-key=referral]", ".dbv-th[data-key=company]", target_position={"x": 4, "y": 10})
+    drag(pg, ".dbv-th[data-key=referral]", ".dbv-th[data-key=company]", ".dbv-th[data-key=company].drop-l", {"x": 4, "y": 10})
     wait_until(lambda: pg.locator(".dbv-th").evaluate_all("(xs) => xs.map((x) => x.dataset.key)")[1:3] == ["referral", "company"], msg="column moved")
     before = pg.locator(".dbv-th[data-key=status]").bounding_box()["width"]   # the table fits the pane until a column is sized
     box = pg.locator(".dbv-th[data-key=status] .dbv-resize").bounding_box()
@@ -3172,7 +3185,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     # the board: a column per status; dragging a card changes its status
     pg.click(".dbv-tab[data-view=v3]")
     pg.wait_for_selector(".dbv-board .dbv-col[data-group=applied]")
-    pg.drag_and_drop(f".dbv-card[data-id='{a2}']", ".dbv-col[data-group=applied]")
+    drag(pg, f".dbv-card[data-id='{a2}']", ".dbv-col[data-group=applied]", ".dbv-col[data-group=applied].drop")
     wait_until(lambda: app(a2)["status"] == "applied", msg="dragged to Applied")
     pg.wait_for_selector(f".dbv-col[data-group=applied] .dbv-card[data-id='{a2}']")
     # a new view, renamed; then deleted
