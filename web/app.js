@@ -25,7 +25,7 @@ async function api(method, url, body) {
     method,
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }).catch(() => { throw new Error(t("Resume Studio's background service cannot be reached. Make sure it is running, then try again.")); });   // not the browser's "Failed to fetch"
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(data.error || r.statusText);
@@ -57,12 +57,17 @@ function store(key, val) {
 
 // promise-based dialogs (prettier than prompt/confirm and they work in every webview)
 // `optional`: an empty input is an answer too ("" rather than null, which is cancel); `message` may be a node
-function modal({ title, message = "", input = null, placeholder = "", ok = t("OK"), danger = false, optional = false }) {
+// `max`: the longest input it takes
+function modal({ title, message = "", input = null, placeholder = "", max = null, ok = t("OK"), danger = false, optional = false }) {
   return new Promise((resolve) => {
     const root = $("#modal-root");
-    const field = input !== null ? h("input", { value: input, placeholder, spellcheck: "false", maxlength: optional ? 300 : null }) : null;
+    const field = input !== null ? h("input", { value: input, placeholder, spellcheck: "false", maxlength: max || (optional ? 300 : null) }) : null;
+    const need = field && !optional ? h("p", { class: "modal-need hidden", role: "alert" }, t("This field cannot be empty")) : null;
     const close = (val) => { root.replaceChildren(); document.removeEventListener("keydown", onKey, true); resolve(val); };
-    const done = () => close(field ? (optional ? field.value.trim() : field.value.trim() || null) : true);
+    const done = () => {
+      if (need && !field.value.trim()) { need.classList.remove("hidden"); field.setAttribute("aria-invalid", "true"); field.focus(); return; }   // said, rather than closed as if saved
+      close(field ? field.value.trim() : true);
+    };
     // a dialog that destroys something opens on Cancel, and Enter answers with the focused button (Cancel, a button in
     // the message): a stray Enter never deletes (the destructive one is pressed on purpose, or tabbed to)
     const onKey = (e) => {
@@ -77,10 +82,11 @@ function modal({ title, message = "", input = null, placeholder = "", ok = t("OK
     document.addEventListener("keydown", onKey, true);
     root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(field ? null : false); } },
       h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
-        h("h3", null, title), message && (message instanceof Node ? message : h("p", null, message)), field,
+        h("h3", null, title), message && (message instanceof Node ? message : h("p", null, message)), field, need,
         h("div", { class: "acts" }, cancelBtn, okBtn))));
     setTimeout(() => (field || (danger ? cancelBtn : okBtn)).focus(), 0);
     if (field) field.select();
+    if (need) field.addEventListener("input", () => { need.classList.add("hidden"); field.removeAttribute("aria-invalid"); });
   });
 }
 
@@ -968,7 +974,21 @@ function hereName() {
 
 // ---- the outline: pinned as a rail, or collapsed into a strip that opens it on hover ----
 // a narrow window has no room for the rail beside the document: the strip, without touching the choice
-const outlinePinned = () => !NARROW.matches && store("outline") !== "strip";
+const outlinePinned = () => !NARROW.matches && (tight() ? store("outline") === "rail" : store("outline") !== "strip");
+// with the chat and the preview both open, a window just wide enough for three columns leaves the document 210px
+// beside the rail: the strip there too, unless the rail is pinned by hand in such a window
+const TIGHT = matchMedia("(max-width: 1229px)");
+const tight = () => TIGHT.matches && W.chat === "on" && previewShown();
+function fitOutline() {
+  const want = outlinePinned() ? "rail" : "strip";
+  if (document.body.dataset.outline === want) return;
+  document.body.dataset.outline = want;
+  if (!S) return;
+  closeFloat();
+  renderLibrary();
+  if (docMode()) paintDocument(); else paintEditor({ keepScroll: true });
+}
+TIGHT.addEventListener("change", fitOutline);
 NARROW.addEventListener("change", () => {
   if (chatFloats()) document.body.dataset.chatFloat = "closed";
   else delete document.body.dataset.chatFloat;
@@ -979,7 +999,7 @@ NARROW.addEventListener("change", () => {
   if (docMode()) paintDocument(); else paintEditor({ keepScroll: true });
 });
 function setOutline(pinned) {
-  store("outline", pinned ? null : "strip");
+  store("outline", !pinned ? "strip" : tight() ? "rail" : null);
   document.body.dataset.outline = pinned ? "rail" : "strip";
   closeFloat();
   renderLibrary();
@@ -1008,6 +1028,7 @@ const previewShown = () => store("preview") !== "off";
 function setPreview(on) {
   store("preview", on ? null : "off");
   document.body.dataset.preview = on ? "on" : "off";
+  fitOutline();
   for (const b of document.querySelectorAll(".preview-toggle")) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   if (on) { if (typeof applyZoom === "function") applyZoom(); scheduleRender(0); }
 }
