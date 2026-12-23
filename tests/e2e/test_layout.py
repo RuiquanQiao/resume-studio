@@ -658,6 +658,9 @@ def plan_versions(c):
                                        "why": "期末周，每天两道太多，先减到一道；这条原因写得很长，看版本列表里会不会好好换行", "base": st["digest"]})
 
 
+LONG_FAIL = "HTTP 500: C:/Users/someone/Documents/" + "a-very-long-folder-name/" * 8 + "plan.md"
+
+
 def plan(pg, c):
     pg.keyboard.press("Control+4")
     pg.wait_for_selector("#planspace .plan-empty:not(.loading), #planspace .plan-doc", timeout=20000)
@@ -1045,6 +1048,10 @@ STATES = [
     State("applying, a platform in trouble", then(open_platform, wait("#fill-tabs .fv-tab.on")),
           [".fill-banner.warn"], prepare=linkedin_in_trouble),
     State("plan, empty", plan, ["#planspace .plan-empty", "#chat .chat-welcome"]),
+    State("plan, not loaded", then(plan, js(f"() => {{ P.data = null; P.error = '{LONG_FAIL}'; paintPlan(); }}")),
+          ["#planspace .plan-empty.failed .btn"]),
+    State("interviews, not loaded", then(interviews, js(f"() => {{ IV.data = null; IV.error = '{LONG_FAIL}'; paintInterview(); }}")),
+          ["#interviewspace .load-failed .btn"]),
     State("plan, a long document", then(plan, wait("#planspace .plan-doc")), ["#planspace .plan-doc li.task .check", "#planspace .plan-doc table"],
           prepare=plan_versions),
     State("plan, being edited while Claude changed it", then(plan, click("#plan-edit"), wait("#planspace .plan-text"),
