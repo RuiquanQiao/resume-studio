@@ -5558,3 +5558,338 @@ def test_a_listed_companys_market_value_is_todays(page_all, server):
     pg.fill("#dir-search", "宁德时代")
     pg.wait_for_selector("#dir-list .dir-row:has(.dir-n:text-is('宁德时代')) .str-lines :text('2 万亿元')")
     pg.screenshot(path=str(ART / "quotes-directory.png"))
+
+
+# ---- Applying: the review of 2026-12-24 (cells, forms, views, the directory, the keyboard) ----
+def hunt_co(server, name: str, roles=(), **fields) -> tuple[str, list[str]]:
+    cid = server.req("POST", "/api/hunt/companies", {"name": name, "different": True})[1]["company"]["id"]
+    if fields:
+        st, d = server.req("PUT", f"/api/hunt/companies/{cid}", fields)
+        assert st == 200, d
+    return cid, [server.req("POST", f"/api/hunt/companies/{cid}/roles", {"role": r})[1]["application"]["id"] for r in roles]
+
+
+def hunt_open(pg, tab: str = "apps") -> None:
+    pg.evaluate("(tab) => { setWorkspace('fill'); return setHuntTab(tab); }", tab)
+    pg.wait_for_selector(f".dbv-view[data-table={tab}]")
+    quiet(pg)
+
+
+def refuse(pg, url: str, method: str) -> None:
+    pg.route(url, lambda r: r.fulfill(status=503, content_type="application/json", body='{"error": "测试错误"}') if r.request.method == method else r.fallback())
+
+
+def board_of(pg, table: str, group: str) -> None:
+    pg.evaluate("([t, g]) => { Object.assign(dbvView(DBV.tables[t]), { layout: 'board', group: g }); paintHunt(); }", [table, group])
+    pg.wait_for_selector(".dbv-board")
+
+
+def test_a_cell_whose_save_is_refused_shows_the_old_value_again(page_all, server):
+    """It went on showing the new one, over a tab change too, while the server had the old one."""
+    pg = page_all
+    cid, (aid,) = hunt_co(server, "星河科技", ["服务端"])
+    server.req("PUT", f"/api/hunt/apps/{aid}", {"referral": "OLD1"})
+    hunt_open(pg)
+    refuse(pg, "**/api/hunt/apps/**", "PUT")
+    cell = f".dbv-view tr[data-id='{aid}'] td[data-key=referral]"
+    pg.click(cell)
+    pg.fill(".dbv-textbox", "NEW2")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+    wait_until(lambda: pg.inner_text(cell) == "OLD1", msg="the old value back")
+    pg.unroute_all()
+
+
+def test_a_cell_being_saved_is_not_put_back_by_an_answer_from_before(page_all, server):
+    """A slow save and news in between: the typed text went back to the old one for a second. And one point of a
+    company's strength being saved left out the others."""
+    pg = page_all
+    cid, (aid,) = hunt_co(server, "星河科技", ["服务端"], facts={"founded": 2001, "employees": {"value": 5000}})
+    hunt_open(pg)
+    held = []
+    pg.route("**/api/hunt/apps/*", lambda r: held.append(r) if r.request.method == "PUT" else r.fallback())
+    pg.evaluate("(id) => { cellApp(H.data.applications.find((a) => a.id === id), { referral: 'NEW2' }); }", aid)
+    wait_until(lambda: held, msg="the save on its way")
+    hunt_co(server, "别处新增")
+    pg.wait_for_function("() => H.data.companies.length === 2")
+    assert pg.evaluate("(id) => H.data.applications.find((a) => a.id === id).referral", aid) == "NEW2"
+    held.pop().continue_()
+    wait_until(lambda: server.req("GET", f"/api/hunt/apps/{aid}")[1]["application"]["referral"] == "NEW2", msg="saved")
+    pg.unroute_all()
+    pg.route("**/api/hunt/companies/*", lambda r: held.append(r) if r.request.method == "PUT" else r.fallback())
+    pg.evaluate("(id) => { cellCompany(H.data.companies.find((c) => c.id === id), { facts: { listed: 'no' } }); }", cid)
+    facts = pg.evaluate("(id) => H.data.companies.find((c) => c.id === id).facts", cid)
+    assert facts["listed"] == "no" and facts["founded"] == 2001 and facts["employees"]["value"] == 5000
+    wait_until(lambda: held, msg="the save on its way")
+    held.pop().continue_()
+    pg.unroute_all()
+
+
+def test_enter_on_a_dialogs_button_presses_that_button(page_all, server):
+    """Enter on 取消 added the company; on "打开 Westpac Institutional" it added a second one; in a plain question
+    it answered yes."""
+    pg = page_all
+    hunt_co(server, "Westpac Institutional")
+    hunt_open(pg, "companies")
+    pg.click("#hunt-new-company")
+    pg.fill("#fm-name", "不要的公司")
+    pg.focus(".modal .acts .btn:not(.primary)")
+    pg.keyboard.press("Enter")
+    pg.wait_for_selector(".modal", state="detached")
+    pg.click("#hunt-new-company")
+    pg.fill("#fm-name", "Westpac")
+    pg.click(".modal .btn.primary")
+    pg.wait_for_selector(".fm-same .btn")
+    pg.focus(".fm-same .btn")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => H.page && H.page.kind === 'company'")
+    assert [c["name"] for c in server.req("GET", "/api/hunt")[1]["companies"]] == ["Westpac Institutional"]
+    pg.evaluate("() => { window.__said = null; modal({ title: '?' }).then((v) => { window.__said = v; }); }")
+    pg.wait_for_function("() => document.activeElement.closest('.modal')")
+    pg.focus(".modal .acts .btn:not(.primary)")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => window.__said === false")
+
+
+def test_a_new_application_opens_and_a_double_click_moves_it_two_places(page_all, server):
+    pg = page_all
+    cid, ids = hunt_co(server, "星河科技", ["甲岗", "乙岗", "丙岗"])
+    hunt_open(pg)
+    pg.click("#hunt-new-app")
+    pg.fill("#fm-company", "星河科技")
+    pg.fill("#fm-role", "丁岗")
+    pg.click(".modal .btn.primary")
+    pg.wait_for_function("() => H.page && H.page.kind === 'app' && H.view && H.view.application.role === '丁岗'")
+    pg.evaluate("(id) => openHunt('company', id)", cid)
+    pg.wait_for_selector(".su-role")
+    quiet(pg)
+    # both presses before the first is saved, as a double click on a slow machine
+    pg.evaluate("() => { const b = document.querySelector('.su-role .su-acts button:nth-child(2)'); b.click(); b.click(); }")
+    pg.wait_for_function("() => [...document.querySelectorAll('.su-name')].map((x) => x.innerText).join() === '乙岗,丙岗,甲岗,丁岗'")
+
+
+def test_a_field_that_was_not_saved_says_so_and_is_saved_when_left_again(page_all, server):
+    pg = page_all
+    cid, _ = hunt_co(server, "星河科技")
+    pg.evaluate("(id) => { setWorkspace('fill'); return openHunt('company', id); }", cid)
+    pg.wait_for_selector("#company-homepage")
+    quiet(pg)
+    refuse(pg, "**/api/hunt/companies/**", "PUT")
+    pg.fill("#company-homepage", "https://www.example.com")
+    pg.keyboard.press("Tab")
+    pg.wait_for_selector("#company-homepage.unsaved")
+    assert "未保存" in pg.inner_text(".field:has(#company-homepage) label")
+    pg.evaluate("() => paintHunt()")   # drawn anew: still there
+    assert pg.input_value("#company-homepage") == "https://www.example.com"
+    pg.unroute_all()
+    pg.focus("#company-homepage")
+    pg.keyboard.press("Tab")
+    wait_until(lambda: server.req("GET", f"/api/hunt/companies/{cid}")[1]["company"].get("homepage") == "https://www.example.com", msg="saved")
+    pg.wait_for_selector("#company-homepage:not(.unsaved)")
+
+
+def test_default_views_follow_the_language_and_a_hundred_are_kept(page_all, server):
+    pg = page_all
+    hunt_co(server, "星河科技", ["服务端"])
+    hunt_open(pg)
+    pg.click(".dbv-tab[data-view=v2]")   # any change saves the views
+    wait_until(lambda: server.req("GET", "/api/hunt/views")[1].get("apps", {}).get("active") == "v2", msg="saved")
+    server.req("PUT", "/api/prefs", {"ui_lang": "en"})
+    pg.reload()
+    pg.wait_for_selector(".dbv-tab")
+    assert pg.inner_text(".dbv-tab[data-view=v2]").strip() == "All"
+    server.req("PUT", "/api/prefs", {"ui_lang": "zh"})
+    pg.reload()
+    pg.wait_for_selector(".dbv-tab")
+    pg.evaluate("() => { const tb = DBV.tables.apps; while (tb.views.length < 100) dbvAddView({ table: 'apps', props: appProps() }, tb, 'table', null); paintHunt(); }")
+    assert pg.is_disabled(".dbv-addview") and "100" in pg.get_attribute(".dbv-addview", "data-tip")
+    wait_until(lambda: len(server.req("GET", "/api/hunt/views")[1]["apps"]["views"]) == 100, msg="all kept")
+
+
+def test_table_values_filter_and_sort_as_they_read(page_all, server):
+    """No match score is no value, not -1; money sorts by worth, not by its number; Latest and Next step are
+    searched as shown."""
+    pg = page_all
+    cap = lambda v, cur: {"cap": {"value": v, "currency": cur}}
+    c1, (a1, a2) = hunt_co(server, "甲", ["有分", "无分"], facts=cap(40e12, "JPY"))
+    hunt_co(server, "乙", facts=cap(3.7e12, "USD"))
+    hunt_co(server, "丙", facts=cap(1e12, "CNY"))
+    hunt_open(pg)
+    got = pg.evaluate("""([a1, a2]) => {
+      const P = Object.fromEntries([...appProps(), ...companyProps()].map((p) => [p.key, p]));
+      const [x, y] = [a1, a2].map((id) => ({ ...H.data.applications.find((a) => a.id === id) }));
+      x.fit_ai = { score: 71 }; delete x.fit; delete y.fit; delete y.fit_ai;
+      y.last = { at: new Date().toISOString(), kind: 'note', note: '已沟通' };
+      y.schedule = [{ id: 'E1', kind: 'interview', at: '2030-11-05' }];
+      const pass = (key, op, value, r) => dbvPass({ key, op, value }, P[key], r);
+      const cos = dbvRows({ sorts: [{ key: 'fact_cap', dir: 'desc' }] }, companyProps(), H.data.companies).map((c) => c.name).join('');
+      return [pass('fit', 'empty', '', y), pass('fit', 'contains', '1', y), pass('fit', 'contains', '71', x), pass('last', 'contains', '已沟通', y),
+        pass('last', 'contains', 'T', y), pass('events', 'contains', '11月', y), cos];
+    }""", [a1, a2])
+    assert got == [True, False, True, True, False, True, "乙甲丙"]
+
+
+def test_the_directory_keeps_its_length_and_says_when_it_cannot_search(page_all, server):
+    pg = page_all
+    pg.evaluate("() => { setWorkspace('fill'); return setHuntTab('companies'); }")
+    pg.click("#hunt-directory")
+    pg.wait_for_selector("#dir-list")
+    pg.evaluate("async () => { while (DIR.rows.length < 250) await loadDirectory({ more: true }); }")
+    pg.evaluate("() => loadDirectory({ again: true })")
+    assert pg.evaluate("() => DIR.rows.length") == 250
+    refuse(pg, "**/api/hunt/directory?**", "GET")
+    pg.fill("#dir-search", "腾讯")
+    pg.wait_for_selector("#dir-failed")
+    assert pg.locator("#dir-list").count() == 0 and "测试错误" in pg.inner_text("#dir-failed")
+    pg.unroute_all()
+    pg.click("#dir-retry")
+    pg.wait_for_function("() => { const n = document.querySelector('#dir-list .dir-n'); return n && n.innerText.includes('腾讯'); }")
+    pg.hover("#dir-search")
+    pg.click(".search-wrap:has(#dir-search) .search-x")   # the app's own cross
+    pg.wait_for_function("() => DIR.q === '' && document.activeElement.id === 'dir-search'")
+
+
+def test_a_strength_figure_that_cannot_be_saved_stays_in_its_dialog(page_all, server):
+    pg = page_all
+    cid, _ = hunt_co(server, "星河科技")
+    pg.evaluate("(id) => { setWorkspace('fill'); return openHunt('company', id); }", cid)
+    quiet(pg)
+    pg.click(".str-tile[data-point=founded] .str-edit")
+    pg.fill("#fm-v", "一九九八")
+    pg.click(".modal .btn.primary")
+    assert "四位数字" in pg.inner_text(".fm-notice") and pg.input_value("#fm-v") == "一九九八"
+    pg.fill("#fm-v", "1998")
+    pg.click(".modal .btn.primary")
+    pg.wait_for_selector(".modal", state="detached")
+    pg.click(".str-tile[data-point=employees] .str-edit")
+    for field, bad, says in (("value", "-5", "负数"), ("source", "年报", "https://")):
+        pg.fill("#fm-value", "23000")
+        pg.fill(f"#fm-{field}", bad)
+        pg.click(".modal .btn.primary")
+        assert says in pg.inner_text(".fm-notice"), field
+    refuse(pg, "**/api/hunt/companies/**", "PUT")   # the server's own refusal: in the dialog too
+    pg.fill("#fm-source", "")
+    pg.click(".modal .btn.primary")
+    pg.wait_for_selector(".fm-notice:has-text('测试错误')")
+    pg.unroute_all()
+    assert server.req("GET", f"/api/hunt/companies/{cid}")[1]["company"]["facts"] == {"founded": 1998}
+
+
+def test_a_long_text_is_edited_within_the_window_and_its_row_stays_short(page_all, server):
+    pg = page_all
+    _, (aid,) = hunt_co(server, "星河科技", ["服务端"])
+    server.req("PUT", f"/api/hunt/apps/{aid}", {"jd": "\n".join(f"{i} 熟悉 Python" for i in range(200))})
+    hunt_open(pg)
+    pg.evaluate("() => { const v = dbvView(DBV.tables.apps), cs = dbvColumns(v, appProps()); cs.forEach((c) => { c.hidden = !['role', 'jd'].includes(c.key); }); dbvSetColumns(v, cs); paintHunt(); }")
+    assert pg.evaluate("() => document.querySelector('.dbv-body tbody tr').offsetHeight") < 260
+    pg.click("td[data-key=jd]")
+    box = pg.evaluate("""() => { const p = document.querySelector('.dbv-textpanel').getBoundingClientRect(), t = document.querySelector('.dbv-textbox');
+      return { top: p.top, bottom: p.bottom, h: innerHeight, scrolls: t.scrollHeight > t.clientHeight + 100, atEnd: t.scrollTop + t.clientHeight >= t.scrollHeight - 2 }; }""")
+    assert box["top"] >= 0 and box["bottom"] <= box["h"] and box["scrolls"] and box["atEnd"], box
+    pg.keyboard.press("Escape")
+
+
+def test_a_board_of_many_options_names_its_empty_columns_and_a_card_drops_on_one(page_all, server):
+    pg = page_all
+    cid, _ = hunt_co(server, "星河科技")
+    hunt_open(pg, "companies")
+    board_of(pg, "companies", "nature")
+    assert pg.locator(".dbv-col:not(.dbv-emptycol)").count() == 1
+    assert pg.evaluate("() => { const c = document.querySelector('.dbv-card').getBoundingClientRect(), b = document.querySelector('.dbv-board').getBoundingClientRect(); return c.left >= b.left && c.right <= b.right; }")
+    to = pg.locator(".dbv-emptygroup").first.get_attribute("data-group")
+    drag(pg, ".dbv-card", ".dbv-emptygroup >> nth=0", ".dbv-emptygroup.drop")
+    wait_until(lambda: server.req("GET", f"/api/hunt/companies/{cid}")[1]["company"].get("nature") == to, msg="dropped there")
+    n = pg.evaluate("() => natureOptions().length")
+    pg.click("#dbv-companies-empties")   # all of them, and kept so
+    assert pg.locator(".dbv-col[data-group]:not([data-group=''])").count() == n
+    wait_until(lambda: server.req("GET", "/api/hunt/views")[1]["companies"]["views"][0].get("empties") is True, msg="kept")
+    # few options (an application's statuses): every column shows, as before
+    hunt_co(server, "别处", ["后台"])
+    hunt_open(pg)
+    board_of(pg, "apps", "status")
+    assert pg.locator(".dbv-emptycol").count() == 0 and pg.locator(".dbv-col").count() == 9
+
+
+def test_a_table_is_one_tab_stop_and_its_cells_are_reached_by_the_arrows(page_all, server):
+    pg = page_all
+    _, (aid,) = hunt_co(server, "星河科技", ["服务端"])
+    hunt_open(pg)
+    assert pg.locator(".dbv-wrap [tabindex='0']").count() == 1
+    assert pg.evaluate("() => ['dbv-head', 'dbv-body', 'dbv-hbar'].every((c) => document.querySelector('.' + c).tabIndex === -1)")
+    at = lambda: pg.evaluate("() => { const c = document.activeElement.closest('th, td'); return c && [c.tagName, c.dataset.key]; }")
+    pg.focus(".dbv-wrap [tabindex='0']")
+    assert at() == ["TD", "role"]
+    pg.keyboard.press("ArrowUp")
+    assert at() == ["TH", "role"]
+    pg.keyboard.press("ArrowDown")
+    for _ in range(20):
+        if at()[1] == "referral":
+            break
+        pg.keyboard.press("ArrowRight")
+    pg.keyboard.press("Enter")
+    pg.wait_for_selector(".dbv-textbox:focus")
+    pg.keyboard.type("ABC123")
+    pg.keyboard.press("Enter")
+    assert at() == ["TD", "referral"]
+    wait_until(lambda: server.req("GET", f"/api/hunt/apps/{aid}")[1]["application"]["referral"] == "ABC123", msg="saved")
+    quiet(pg)
+    assert at() == ["TD", "referral"]   # the saved row came back: the keyboard is still there
+    pg.keyboard.press("Enter")
+    pg.keyboard.press("Escape")
+    assert pg.locator(".float").count() == 0 and at() == ["TD", "referral"]
+    pg.keyboard.press("Home")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => H.page && H.page.kind === 'app'")
+
+
+def test_frozen_columns_leave_room_and_a_far_date_draws_only_the_days_in_sight(page_all, server):
+    pg = page_all
+    _, (aid,) = hunt_co(server, "星河科技", ["服务端"])
+    assert server.req("POST", f"/api/hunt/apps/{aid}/schedule", {"title": "一面", "at": "2206-01-05"})[0] == 200
+    hunt_open(pg)
+    pg.evaluate("() => { const v = dbvView(DBV.tables.apps), cs = dbvColumns(v, appProps()); cs.forEach((c) => { c.width = 240; }); dbvSetColumns(v, cs); v.freeze = 9; paintHunt(); }")
+    assert pg.evaluate("() => { const b = document.querySelector('.dbv-body'); return [...b.querySelectorAll('tr:first-child td.frz')].reduce((n, x) => n + x.offsetWidth, 0) <= b.clientWidth - 160; }")
+    pg.click(".dbv-tab[data-view=v5]")
+    pg.wait_for_selector(".dbv-gantt")
+    pg.evaluate("() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))")   # it opens at today
+    pg.evaluate("() => { document.querySelector('.dbv-gantt').scrollLeft = 1e9; }")
+    pg.wait_for_function("() => [...document.querySelectorAll('.dbv-gmonth')].some((x) => x.innerText.includes('2206'))")
+    assert pg.locator(".dbv-gday").count() < 800
+
+
+def test_the_ais_changes_read_in_words(page_all, server):
+    page_all.evaluate("() => { setWorkspace('fill'); return setHuntTab('companies'); }")
+    quiet(page_all)
+    got = page_all.evaluate("""() => [changeValue('facts', { listed: 'yes', revenue: { value: 420000000000, currency: 'CNY', as_of: '2025' } }),
+      changeValue('nature', 'private'), changeValue('subset', 'RES-TECH-EN'), changeValue('industries', [STR().industries[0].id]), STR().industries[0].name]""")
+    assert "4,200 亿元" in got[0] and "{" not in got[0] and got[1] != "private" and got[2] != "RES-TECH-EN" and got[3] == got[4]
+
+
+def test_controls_are_the_apps_own_and_long_text_ends_in_an_ellipsis(page_all, server):
+    """The filter's ticks and dates were the browser's; long names ran past their boxes; the quiet text was too pale."""
+    pg = page_all
+    long = "一个非常长的名称用于测试" * 12
+    cid, (aid,) = hunt_co(server, "星河科技", ["服务端"])
+    server.req("PUT", f"/api/hunt/apps/{aid}", {"places": [{"kind": "onsite", "area": long}]})
+    hunt_open(pg)
+    pg.click(".dbv-chip[data-key=status]")
+    pg.wait_for_selector(".dbv-filterpanel .dbv-check")
+    assert pg.locator(".dbv-filterpanel input[type=checkbox]").count() == 0
+    was = pg.get_attribute(".dbv-filterpanel .dbv-check", "aria-checked")
+    pg.click(".dbv-filterpanel .dbv-check >> nth=0")
+    assert pg.get_attribute(".dbv-filterpanel .dbv-check >> nth=0", "aria-checked") != was
+    pg.keyboard.press("Escape")
+    pg.evaluate("(long) => { const v = dbvView(DBV.tables.apps); v.filters = [{ key: 'role', op: 'not_contains', value: long }]; v.name = long; delete v.src; paintHunt(); }", long)
+    assert pg.evaluate("() => { const c = document.querySelector('.dbv-chip'), i = c.querySelector('svg:last-child'); return i.getBoundingClientRect().right <= c.getBoundingClientRect().right && document.querySelector('.dbv-tab.on').offsetWidth < 400; }")
+    board_of(pg, "apps", "status")
+    assert pg.evaluate("() => Math.max(...[...document.querySelectorAll('.dbv-col')].map((c) => c.offsetWidth))") == 260
+    assert pg.evaluate("() => [...document.querySelectorAll('.dbv-card')].every((c) => c.scrollWidth <= c.clientWidth)")
+    ratio = """() => { const n = (c) => { const x = document.createElement('i'); x.style.color = `var(${c})`; document.body.append(x); const v = getComputedStyle(x).color.match(/[0-9.]+/g).slice(0, 3)
+        .map((k) => k / 255).map((k) => (k <= .03928 ? k / 12.92 : ((k + .055) / 1.055) ** 2.4)); x.remove(); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+      const r = (a, b) => { const [x, y] = [n(a), n(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+      return [r('--text-3', '--panel'), r('--text-3', '--panel-2'), 1.05 / (n('--accent-fill') + .05), r('--text-2', '--panel') - r('--text-3', '--panel')]; }"""
+    for scheme in ("light", "dark"):
+        pg.emulate_media(color_scheme=scheme)
+        a, b, c, quieter = pg.evaluate(ratio)
+        assert min(a, b, c) >= 4.5 and quieter > 1, (scheme, a, b, c, quieter)
+    pg.emulate_media(color_scheme="light")

@@ -135,11 +135,13 @@ async function loadHunt({ quiet = false } = {}) {
 // the overview, asked with the fingerprint of the one in hand: unchanged, the server answers with nothing (304) and
 // the one in hand stays, the very same object (the tables kept for going back stay good)
 async function huntFetch() {
+  const saves = [...CELL_SAVES];   // asked for before these were saved: the answer may not have them yet
   const r = (!H.data && await early("/api/hunt")) || await fetch("/api/hunt", { headers: H.data && H.etag ? { "If-None-Match": H.etag } : {} });
   if (r.status === 304 && H.data) return H.data;
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || r.statusText), { status: r.status, data: data.data });
   H.etag = r.headers.get("ETag");
+  for (const s of new Set([...saves, ...CELL_SAVES])) if (!s.failed) { layCell(data, s); H.etag = null; }
   return data;
 }
 
@@ -377,8 +379,8 @@ function paintHuntNow(el) {
 
 // a search box filters as you type; with an IME (pinyin, kana), once the word is finished (ui.js repaintKeeping)
 function searchBox(id, value, placeholder, set) {
-  return h("input", { class: "hunt-search", type: "search", id, value, placeholder, spellcheck: "false", "aria-label": placeholder,
-    oninput: (e) => { set(e.target.value); paintHunt(); } });
+  return clearable(h("input", { class: "hunt-search", type: "search", id, value, placeholder, spellcheck: "false", "aria-label": placeholder,
+    oninput: (e) => { set(e.target.value); paintHunt(); } }));
 }
 const HUNT_SCROLL = {};   // pageKey → how far down a table was scrolled, for this window's life
 const pageKey = () =>(H.page ? H.page.kind + ":" + H.page.id : "table:" + H.tab);
@@ -401,28 +403,46 @@ function lastText(ev) {
 
 // ---- the tables are Notion-style database views (web/dbview.js; docs/JOB_HUNT.md, 2026-10-19) ----
 
-// a change made in a table's cell: shown at once, then saved; the "hunt" event brings the saved row back
-async function cellApp(a, fields) {
-  Object.assign(a, fields);
+// a change made in a table's cell: shown at once, then saved; the "hunt" event brings the saved row back. Until it
+// is saved it is laid over every answer that comes in (one asked for before the save put the old value back for a
+// second); refused, the old value comes back.
+const CELL_SAVES = new Set();   // {list, id, fields, was, failed}
+function layCell(data, s) {
+  const row = data && (data[s.list] || []).find((x) => x.id === s.id);
+  if (!row) return;
+  s.was = Object.fromEntries(Object.keys(s.fields).map((k) => [k, row[k]]));
+  // facts are sent point by point: the points not sent stay as they are (jobhunt/strength.py merge)
+  Object.assign(row, s.fields, s.fields.facts ? { facts: { ...(row.facts || {}), ...s.fields.facts } } : {});
+}
+async function saveCell(list, row, fields, send) {
+  const s = { list, id: row.id, fields, was: {}, failed: false };
+  CELL_SAVES.add(s);
+  layCell(H.data, s);
   paintHunt();
-  try { await api("PUT", `/api/hunt/apps/${encodeURIComponent(a.id)}`, fields); }
-  catch (e) { toast(e.message); }
+  try { await send(); }
+  catch (e) {
+    s.failed = true;
+    toast(e.message);
+    const now = H.data && H.data[list].find((x) => x.id === s.id);
+    // the old values back, except where a later edit of the same field is on its way: that one falls back to them
+    const later = [...CELL_SAVES].filter((x) => x !== s && x.list === list && x.id === s.id);
+    for (const [k, v] of Object.entries(s.was)) {
+      const next = later.find((x) => k in x.fields);
+      if (next) next.was[k] = v; else if (now) now[k] = v;
+    }
+    H.etag = null;   // and the server's own row, whole
+    if (dbvBusy()) DBV.pending = true; else paintHunt();
+  }
+  CELL_SAVES.delete(s);
   loadHunt({ quiet: true });
 }
-async function cellStatus(a, status) {
-  a.status = status;
-  paintHunt();
-  try { await api("POST", `/api/hunt/apps/${encodeURIComponent(a.id)}/status`, { status }); }   // a timeline event, as on the role's page
-  catch (e) { toast(e.message); }
-  loadHunt({ quiet: true });
-}
-async function cellCompany(c, fields) {
-  Object.assign(c, fields);
-  paintHunt();
-  try { await api("PUT", `/api/hunt/companies/${encodeURIComponent(c.id)}`, fields); }
-  catch (e) { toast(e.message); }
-  loadHunt({ quiet: true });
-}
+const cellApp = (a, fields) => saveCell("applications", a, fields, () => api("PUT", `/api/hunt/apps/${encodeURIComponent(a.id)}`, fields));
+const cellStatus = (a, status) => saveCell("applications", a, { status },
+  () => api("POST", `/api/hunt/apps/${encodeURIComponent(a.id)}/status`, { status }));   // a timeline event, as on the role's page
+const cellCompany = (c, fields) => saveCell("companies", c, fields, () => api("PUT", `/api/hunt/companies/${encodeURIComponent(c.id)}`, fields));
+
+const fitScore = (a) => (a.fit_ai ? a.fit_ai.score : a.fit ? (a.fit.real ?? a.fit.score) : null);
+const rulesFitText = (f) => (f.real == null ? t("Coverage {n}%", { n: f.score }) : t("Mastery {n}%", { n: f.real }));
 
 function appProps() {
   const d = H.data;
@@ -446,13 +466,14 @@ function appProps() {
     { key: "skills", label: t("Skills"), type: "relation", width: 260, get: (a) => a.skills || [],
       render: (a) => h("span", { class: "trk-tags c-skills" }, (a.skills || []).map((x) => h("span", { class: "trk-tag" }, x))) },
     // the AI's score once it has read the role, else the rules' (its skills found in the resume); sorts as a number
-    { key: "fit", label: t("Match score"), type: "text", width: 110, get: (a) => (a.fit_ai ? a.fit_ai.score : a.fit ? (a.fit.real ?? a.fit.score) : -1),
+    { key: "fit", label: t("Match score"), type: "text", width: 110, get: (a) => fitScore(a) ?? "", sort: fitScore,
+      text: (a) => (a.fit_ai ? a.fit_ai.score + " AI" : a.fit ? rulesFitText(a.fit) : ""),
       render: (a) => (a.fit_ai ? h("span", { class: "c-fit" + (a.fit_ai.score >= 60 ? " hi" : a.fit_ai.score < 30 ? " lo" : ""), title: a.fit_ai.why || null },
         h("span", { class: "c-fit-n" }, String(a.fit_ai.score)), h("span", { class: "c-fit-by" }, "AI"))
         : a.fit ? h("span", { class: "c-fit rules" + ((a.fit.real ?? a.fit.score) >= 60 ? " hi" : (a.fit.real ?? a.fit.score) < 30 ? " lo" : ""),
           title: [fitLabel(a.fit),
             t("its skills found in “{name}”, no AI", { name: subsetName(subsets().find((x) => x.id === a.fit.subset)) || a.fit.subset }), ...masteryTip(a.fit)].join("\n") },
-          h("span", { class: "c-fit-n" }, a.fit.real == null ? t("Coverage {n}%", { n: a.fit.score }) : t("Mastery {n}%", { n: a.fit.real }))) : "") },
+          h("span", { class: "c-fit-n" }, rulesFitText(a.fit))) : "") },
     { key: "url", label: t("Link"), type: "text", width: 200, get: (a) => a.url || "", set: (a, v) => cellApp(a, { url: v }),
       render: (a) => !/^https?:\/\//.test(a.url || "") ? h("span", { class: "c-muted" }, a.url || "") : h("a", { href: a.url, class: "c-link", title: a.url },
         a.url.replace(/^https?:\/\//, "")) },
@@ -465,12 +486,16 @@ function appProps() {
       render: (a) => h("span", { class: "c-muted c-resume" }, a.sent && a.sent.length ? sentText(a.sent[a.sent.length - 1]) : "", resumeButton(a)),
       edit: (td, a) => openSentPop(td, a) },
     { key: "last", label: t("Latest"), type: "custom", width: 220, get: (a) => (a.last ? a.last.at : ""),
+      text: (a) => (a.last ? huntWhen(a.last.at) + " " + lastText(a.last) : ""),
       render: (a) => a.last ? h("span", { class: "c-last" }, h("span", { class: "c-when" }, huntWhen(a.last.at)), h("span", { class: "c-what" }, lastText(a.last))) : "" },
     // one cell for one thing to do: what and when together, sorted by when (an apply with no date, 招满即止, last)
     { key: "events", label: t("Next step"), type: "custom", width: 220, get: (a) => { const e = nextSteps(a)[0]; return e ? `${e.at || "~"} ${evTitle(e)}` : ""; },
+      // a filter searches the cell as it reads, and the steps after the first ("+1 more")
+      text: (a) => [(bookedCell(a) || {}).textContent, ...nextSteps(a).slice(1).map((e) => `${evTitle(e)} ${bookedWhenOf(e)}`)].join(" "),
       render: (a) => bookedCell(a), edit: (td, a) => openEvents(a) },
     // its interview's preparation (docs/INTERVIEW.md): how far it is, and the way there; sorted by the share prepared
-    { key: "prep", label: t("Interview preparation"), type: "custom", width: 150, min: 110, get: (a) => (ivEnsure(), ivPrepValue(a)),
+    { key: "prep", label: t("Interview preparation"), type: "custom", width: 150, min: 110, get: (a) => { ivEnsure(); const v = ivPrepValue(a); return v < 0 ? "" : v; },
+      text: (a) => (ivPrepCell(a) || {}).textContent || "",
       render: (a) => ivPrepCell(a) },
     { key: "note", label: t("Notes"), type: "text", width: 220, hidden: true, get: (a) => a.note || "", set: (a, v) => cellApp(a, { note: v }) },
     { key: "jd", label: t("JD"), type: "text", width: 260, hidden: true, get: (a) => a.jd || "", set: (a, v) => cellApp(a, { jd: v }) },
@@ -562,7 +587,7 @@ function placesEditor(list, change, { single = false, draft = null } = {}) {
     wrap.dataset.kind = kind;
     const input = h("input", { type: "text", class: "pl-input", "data-draft": draft, spellcheck: "false", autocomplete: "off", role: "combobox", "aria-expanded": "false",
       "aria-autocomplete": "list", "aria-label": kind === "remote" ? t("Region") : t("City"),
-      placeholder: kind === "remote" ? t("Open to which region? 中国大陆, APAC, 不限…") : t("City: 南京, 上海…") });
+      placeholder: kind === "remote" ? t("Region: Chinese mainland, APAC, anywhere…") : t("City: Nanjing, Shanghai…") });
     const sugg = h("div", { class: "pl-sugg", role: "listbox", hidden: true });
     let found = [], active = 0, asked = 0, timer = 0;
     const pick = (o) => { PLACE_SEEN[o.id] = o; set([...cur, { kind, area: o.name, id: o.id }]); };
@@ -627,7 +652,7 @@ function placesEditor(list, change, { single = false, draft = null } = {}) {
     const used = [...usedMap.values()].slice(0, 14);
     wrap.replaceChildren(
       h("div", { class: "pl-list" }, cur.length ? cur.map((p, i) => placeChip(p, () => set(cur.filter((_, j) => j !== i))))
-        : h("span", { class: "muted" }, t("Not said yet"))),
+        : h("span", { class: "muted" }, t("Not filled in"))),
       h("div", { class: "pl-add" },
         !single && uiSeg(Object.entries(PLACE_KINDS).map(([value, label]) => ({ value, label: t(label) })), kind, (k) => { kind = k; paint(); wrap.querySelector(".pl-input").focus(); },
           { cls: "sm", label: t("Kind of place") }),
@@ -824,7 +849,7 @@ function appsTable() {
     h("div", { class: "hunt-head" }, h("h1", null, t("Your applications")),
       h("p", null, t("Every role you apply for, wherever it goes in. Tell the AI on the left what happened (“Xinghe 一面过了”), or change it here."))),
     tableTools(
-      h("button", { class: "btn sm primary", id: "hunt-new-app", onclick: newApplication }, icon("plus"), t("Add an application")),
+      h("button", { class: "btn sm primary", id: "hunt-new-app", onclick: () => newApplication() }, icon("plus"), t("Add an application")),
       linkButton(),
       h("button", { class: "btn sm", id: "hunt-ics", title: t("Every interview, test and deadline as an .ics file, opened in your calendar app (Outlook…)"),
         disabled: !d.applications.some((a) => (a.schedule || []).some((e) => e.at)), onclick: () => exportIcs({}) }, icon("calendar"), t("Add to my calendar"))),
@@ -1680,6 +1705,9 @@ H.progress = {};
 const systemName = (id) => ({ beisen: t("Beisen"), feishu: t("Feishu"), "feishu-jobs": t("Feishu"), hotjob: t("HotJob"),
   alitalent: t("Alibaba"), alibaba: t("Alibaba"), iguopin: t("Guopin"), mokahr: t("Moka"), tencent: t("Tencent"),
   bytedance: t("ByteDance"), meituan: t("Meituan") })[id] || "";
+// a system as the directory or the AI wrote it ("own site" is the value the AI is told to write, jobhunt/prompts.py), in the interface's language
+const systemSaid = (s) => ({ 自建: t("Built by the company"), 北森: t("Beisen"), 飞书: t("Feishu"), 国聘: t("Guopin"), 阿里系: t("Alibaba"),
+  前程无忧: t("51job"), 智联: t("Zhaopin") })[s] || s.replace(/^own site\b/i, t("Built by the company"));
 function scanProgressOf(cid, seed) {
   return cid in H.progress ? H.progress[cid] : seed || ((H.data && H.data.scan.progress) || {})[cid] || null;
 }
@@ -1841,13 +1869,13 @@ function companyProps() {
     // its industries as chips, its business in words under them; grouped by the main one
     { key: "industry", label: t("Industry"), type: "custom", width: 190, min: 140, group: true, get: (c) => (c.industries || []).map(industryName)[0] || "",
       text: (c) => [...(c.industries || []).map(industryName), c.industry || ""].join(" "),
-      render: (c) => h("div", { class: "ind-cell" }, (c.industries || []).length > 0 && industryChips(c.industries), c.industry && h("span", { class: "ind-words" }, c.industry)),
+      render: (c) => h("div", { class: "ind-cell" }, (c.industries || []).length > 0 && industryChips(c.industries), c.industry && h("span", { class: "ind-words dbv-long" }, c.industry)),
       edit: (td, c) => pickIndustries(td, c, (v) => cellCompany(c, { industries: v })) },
     // not filled in: an empty cell (no chip on most of the rows); "No Nature" when grouped, "is empty" when filtered
     { key: "nature", label: t("Nature"), type: "select", width: 190, get: (c) => c.nature || "", options: (c) => (c ? companyNatureOptions(c) : natureOptions()),   // without a row: every one (filters, sorting)
       set: (c, v) => cellCompany(c, { nature: v }) },
     { key: "strength", label: t("Strength"), type: "custom", width: 230, min: 160, get: (c) => strengthWords(c),
-      render: (c) => strengthCell(c.facts) || h("span", null, c.strength || "") },
+      render: (c) => strengthCell(c.facts) || h("span", { class: "dbv-long" }, c.strength || "") },
     // in the user's own words, typed in the cell as before industries and strength were structured (2026-12-22)
     { key: "business", label: t("Business"), type: "text", width: 200, hidden: true, get: (c) => c.industry || "", set: (c, v) => cellCompany(c, { industry: v }) },
     { key: "strength_notes", label: t("Other notes on its strength"), type: "text", width: 200, hidden: true, get: (c) => c.strength || "", set: (c, v) => cellCompany(c, { strength: v }) },
@@ -1873,7 +1901,7 @@ function companyProps() {
       options: () => [{ value: "yes", label: t("Listed"), cls: "s-plain" }, { value: "no", label: t("Not listed"), cls: "s-plain" }],
       set: (c, v) => cellCompany(c, { facts: { listed: v } }) },
     ...["employees", "cap", "revenue", "profit"].map((k) => ({ key: "fact_" + k, label: t(POINT_NAMES[k]), type: "custom", width: 130, hidden: true,
-      get: (c) => pointText(c.facts || {}, k), sort: (c) => ((c.facts || {})[k] || {}).value })),
+      get: (c) => pointText(c.facts || {}, k), sort: (c) => { const v = (c.facts || {})[k]; return !v ? null : k === "employees" ? v.value : usdRoughly(v); } })),
     text("site", t("Careers site"), 220, { hidden: true }),
     // the 网申 profile on the company's careers site, as the user goes through it: kept → its page under Job sites;
     // an address but no copy yet → set it up in one click; no address → the company's page, where it goes
@@ -1987,6 +2015,8 @@ function platformsTable() {
   // a check that didn't finish comes first: "Not read yet" or "In step" would hide it
   const profile = (s) => s.check_error ? "failed" : !s.synced_at ? "unread" : s.conflicts ? "conflicts" : s.changes ? "changes" : "step";
   const PROFILE = { failed: t("The last check didn't finish."), unread: t("Not read yet"), conflicts: t("Has conflicts"), changes: t("Changes to push"), step: t("In step") };
+  const profileSaid = (s) => (s.check_error ? PROFILE.failed : !s.synced_at ? PROFILE.unread : s.conflicts ? t("{n} conflict", { n: s.conflicts }, "{n} conflicts")
+    : s.changes ? t("{n} change to push", { n: s.changes }, "{n} changes to push") : PROFILE.step);
   const KIND = { platform: t("Job platform"), company: t("Company careers site") };
   const kind = (s) => (s.kind === "company" ? "company" : "platform");
   const nApps = (s) => apps.filter((a) => (s.kind === "company" ? a.company === s.company : a.channel === "platform" && a.platform === s.id)).length;
@@ -2005,14 +2035,12 @@ function platformsTable() {
         ? h("button", { class: "linkish", title: t("Open {company}", { company: companies[s.company].name }),
           onclick: (e) => { e.stopPropagation(); openHunt("company", s.company); } }, KIND.company)
         : h("span", { class: "c-muted" }, KIND[kind(s)]) },
-    { key: "profile", label: t("Profile status"), type: "custom", width: 180, group: true, get: (s) => PROFILE[profile(s)],
-      render: (s) => s.check_error ? h("span", { class: "fs-status bad" }, icon("alert"), PROFILE.failed)
-        : h("span", { class: "c-muted" }, !s.synced_at ? t("Not read yet") : s.conflicts ? t("{n} conflict", { n: s.conflicts }, "{n} conflicts")
-        : s.changes ? t("{n} change to push", { n: s.changes }, "{n} changes to push") : t("In step")) },
+    { key: "profile", label: t("Profile status"), type: "custom", width: 180, group: true, get: (s) => PROFILE[profile(s)], text: profileSaid,
+      render: (s) => s.check_error ? h("span", { class: "fs-status bad" }, icon("alert"), PROFILE.failed) : h("span", { class: "c-muted" }, profileSaid(s)) },
     { key: "signin", label: t("Sign-in"), type: "custom", width: 130, get: (s) => (s.signed_out ? t("Sign in") : s.synced_at ? t("Signed in") : ""),
       render: (s) => s.signed_out ? h("span", { class: "state-chip s-warn" }, t("Sign in")) : h("span", { class: "c-muted" }, s.synced_at ? t("Signed in") : "") },
     { key: "apps", label: t("Applications"), type: "custom", width: 120, get: (s) => nApps(s) || "", render: (s) => h("span", { class: "c-muted" }, String(nApps(s) || "")) },
-    { key: "checked", label: t("Last checked"), type: "custom", width: 140, get: (s) => s.synced_at || "", render: (s) => h("span", { class: "c-muted" }, s.synced_at ? relTime(s.synced_at) : "") },
+    { key: "checked", label: t("Last checked"), type: "custom", width: 140, get: (s) => s.synced_at || "", text: (s) => (s.synced_at ? relTime(s.synced_at) : ""), render: (s) => h("span", { class: "c-muted" }, s.synced_at ? relTime(s.synced_at) : "") },
   ];
   return [
     h("div", { class: "hunt-head" }, h("h1", null, t("Job sites")),
@@ -2080,7 +2108,7 @@ function formModal({ title, message = "", fields, ok = t("OK"), onOk = null }) {
     const onKey = (e) => {
       const open = suggests.find((s) => !s.hidden);
       if (e.key === "Escape") { e.stopPropagation(); if (open) { open.hidden = true; return; } close(null); }
-      if (e.key === "Enter" && e.target.closest(".fm-suggest")) return;   // the option's own click picks it
+      if (e.key === "Enter" && e.target.closest && e.target.closest("button, a, summary")) return;   // the button in focus does its own work (Cancel, an option, "Open …")
       if (e.key === "Enter" && !e.isComposing && e.target.tagName !== "TEXTAREA") { e.preventDefault(); done(); }
     };
     document.addEventListener("keydown", onKey, true);
@@ -2112,7 +2140,7 @@ function formModal({ title, message = "", fields, ok = t("OK"), onOk = null }) {
     };
     const rows = fields.map((f) => {
       inputs[f.key] = h("input", { id: "fm-" + f.key, value: f.value || "", placeholder: f.placeholder || "", spellcheck: "false", autocomplete: "off",
-        oninput: reset });
+        maxlength: f.max, oninput: reset });
       return h("div", { class: "field" + (f.list && f.list.length ? " fm-combo" : "") }, h("label", { for: "fm-" + f.key }, f.label, f.hint && h("span", { class: "hint" }, f.hint)), inputs[f.key],
         f.list && f.list.length > 0 && suggest(f, inputs[f.key]));
     });
@@ -2190,6 +2218,15 @@ function changeValue(k, v) {
   if (k === "about") return v.summary || t("{n} points", { n: (v.points || []).length });
   if (k === "sources") return Object.entries(v).map(([f, u]) => `${t(CHANGE_FIELDS[f] || f)}: ${u}`).join("\n");
   if (k === "status") return huntState(v);
+  if (k === "nature") return natureName(v);
+  if (k === "industries") return v.map(industryName).join(", ");
+  if (k === "subset") return subsetName(subsets().find((x) => x.id === v)) || v;
+  if (k === "platform") return platformName(v);
+  if (k === "facts") {
+    const points = Object.keys(POINT_NAMES).map((p) => [p, pointText(v, p)]).filter(([, text]) => text)
+      .map(([p, text]) => `${t(POINT_NAMES[p])}: ${text}` + (v[p] && v[p].as_of ? ` (${t("as of {date}", { date: v[p].as_of })})` : ""));
+    return [v.group && t("Figures of its group"), ...points].filter(Boolean).join("\n") || t("(empty)");
+  }
   if (k === "channel") return t(HCHANNELS[v] || v);
   if (k === "batch") return t(BATCH_NAMES[v] || v);
   if (k === "sent") return v.map(sentText).join("\n");
@@ -2255,22 +2292,24 @@ async function historyModal({ target = "", name = "" } = {}) {
 // ---- the employer directory (公司库, jobhunt/directory.py): every employer of the open campus-employers database,
 // read-only and apart from the user's own list, which only gets the ones they add (2026-11-20). The server pages and
 // filters it (9,000 rows and more): the window holds one page at a time, and "Load more" adds the next.
-const DIR = { q: "", country: "", industry: "", nature: "", careers: false, unadded: false, data: null, rows: [], seq: 0, timer: null, busy: new Set() };
+const DIR = { q: "", country: "", industry: "", nature: "", careers: false, unadded: false, data: null, rows: [], error: "", shownFor: null, seq: 0, timer: null, busy: new Set() };
 
 async function loadDirectory({ more = false, again = false } = {}) {
   const seq = ++DIR.seq;
-  const keep = again ? Math.min(200, Math.max(50, DIR.rows.length)) : 50;
+  const keep = again ? Math.max(50, DIR.rows.length) : 50;   // read again: as many as are on the page, which stays where it is
   const q = new URLSearchParams({ q: DIR.q, country: DIR.country, industry: DIR.industry, nature: DIR.nature,
-    careers: DIR.careers ? "1" : "", unadded: DIR.unadded ? "1" : "", offset: more ? String(DIR.rows.length) : "0", limit: String(keep) });
+    careers: DIR.careers ? "1" : "", unadded: DIR.unadded ? "1" : "" });
+  const asked = q.toString();
   try {
-    const r = await api("GET", "/api/hunt/directory?" + q.toString());
+    const r = await api("GET", `/api/hunt/directory?${asked}&offset=${more ? DIR.rows.length : 0}&limit=${keep}`);
     if (seq !== DIR.seq) return;   // a newer search was sent meanwhile: its answer is the one shown
-    DIR.data = r;
+    DIR.data = r; DIR.error = ""; DIR.shownFor = asked;
     DIR.rows = more ? [...DIR.rows, ...r.rows] : r.rows;
   } catch (e) {
     if (seq !== DIR.seq) return;
-    DIR.data = DIR.data || { error: e.message };
-    toast(e.message, { warn: true });
+    // the rows in hand answer other words or filters: the error takes their place, with a way to ask again
+    if (asked !== DIR.shownFor) DIR.error = e.message;
+    else toast(e.message, { warn: true });
   }
   if (H.page && H.page.kind === "directory") paintHunt();
 }
@@ -2284,12 +2323,14 @@ function directorySet(fields, { now = true } = {}) {
 
 function directoryPage() {
   const d = DIR.data;
+  const failed = () => h("div", { class: "dir-none", id: "dir-failed", role: "alert" }, h("div", { class: "t" }, t("The employer directory could not be loaded")),
+    h("p", null, DIR.error), h("button", { class: "btn", id: "dir-retry", onclick: (e) => { e.currentTarget.disabled = true; loadDirectory(); } }, icon("refresh"), t("Try again")));
+  if (!d && DIR.error) return [backTo("companies", t("Employer directory")), failed()];
   if (!d) { loadDirectory(); return [backTo("companies", t("Employer directory")), h("div", { class: "muted" }, t("Loading…"))]; }
-  if (d.error) return [backTo("companies", t("Employer directory")), h("div", { class: "muted" }, d.error)];
   const all = d.countries.reduce((n, c) => n + c.employers, 0);
-  const search = h("input", { class: "hunt-search dir-search", type: "search", id: "dir-search", value: DIR.q, spellcheck: "false",
+  const search = clearable(h("input", { class: "hunt-search dir-search", type: "search", id: "dir-search", value: DIR.q, spellcheck: "false",
     placeholder: t("Search by name, industry or city"), "aria-label": t("Search by name, industry or city"),
-    oninput: (e) => directorySet({ q: e.target.value }, { now: false }) });
+    oninput: (e) => directorySet({ q: e.target.value }, { now: false }) }));
   const country = uiSelect({ id: "dir-country", label: t("Country or region"), value: DIR.country, menuWidth: 260, cls: "dir-pick",
     options: [{ value: "", label: t("All countries and regions"), hint: String(all) },
       ...d.countries.map((c) => ({ value: c.code, label: c.name, hint: String(c.employers) }))],
@@ -2317,8 +2358,8 @@ function directoryPage() {
       h("p", null, t("Employers that hire graduates, from the open campus-employers database: {n} in {k} countries and regions, updated {date}. Adding one puts it in your companies; the others stay here.",
         { n: all.toLocaleString(), k: d.countries.length, date: d.updated || "—" }))),
     h("div", { class: "hunt-tools dir-tools" }, search, country.el, industry.el, nature.el, careers, unadded,
-      h("span", { class: "spacer" }), h("span", { class: "dir-count", id: "dir-count" }, count)),
-    shown.length
+      h("span", { class: "spacer" }), !DIR.error && h("span", { class: "dir-count", id: "dir-count" }, count)),
+    DIR.error ? failed() : shown.length
       ? h("div", { class: "dir-list", id: "dir-list" },
         h("div", { class: "dir-row dir-head", "aria-hidden": "true" }, h("div", null, t("Company")),
           h("div", { class: "dir-facts" }, h("div", null, t("Industry")), h("div", null, t("Strength")), h("div", null, t("Headquarters and cities")), h("div", null, t("Nature")), h("div", null, t("Careers site"))),
@@ -2326,7 +2367,7 @@ function directoryPage() {
         h("div", { role: "list" }, shown.map(directoryRow)))
       : h("div", { class: "dir-none", id: "dir-none" }, h("div", { class: "t" }, t("No matching employers")),
         h("p", null, t("Try other words or fewer filters. A company that is not in the directory can be added from your companies with Add a company."))),
-    shown.length < d.total && h("div", { class: "dir-more" },
+    !DIR.error && shown.length < d.total && h("div", { class: "dir-more" },
       h("button", { class: "btn", id: "dir-more", onclick: (e) => { e.currentTarget.disabled = true; loadDirectory({ more: true }); } },
         t("Load more ({n} of {total} shown)", { n: shown.length.toLocaleString(), total: d.total.toLocaleString() }))))];
 }
@@ -2353,7 +2394,7 @@ function directoryRow(r) {
       h("div", { class: "dir-cell dir-where", title: where.join(", ") }, where.length ? where.join(", ") : "—"),
       h("div", { class: "dir-cell dir-nat" }, r.nature ? natureName(r.nature) : t("Unclassified")),
       h("div", { class: "dir-cell dir-site" }, r.campus_site
-        ? h("a", { href: r.campus_site, "data-ext": "", title: r.campus_site }, r.system ? t("Careers site ({system})", { system: r.system }) : t("Careers site"))
+        ? h("a", { href: r.campus_site, "data-ext": "", title: r.campus_site }, r.system ? t("Careers site ({system})", { system: systemSaid(r.system) }) : t("Careers site"))
         : r.website ? h("a", { href: r.website, "data-ext": "", class: "dir-home", title: r.website }, t("Homepage")) : h("span", { class: "dir-sub" }, "—"))),
     h("div", { class: "dir-act" }, act));
 }
@@ -2485,25 +2526,47 @@ async function newApplication(companyId = null) {
 }
 
 // ================================================================ a company's page
-async function editCompany(id, fields, { repaint = true } = {}) {
+async function editCompany(id, fields, { repaint = true, failed = null } = {}) {
   try {
     const v = await api("PUT", `/api/hunt/companies/${encodeURIComponent(id)}`, fields);
     if (H.page && H.page.id === id) H.view = v;   // the user may be on another page by now
     if (H.data) H.data.companies = H.data.companies.map((c) => (c.id === id ? { ...c, ...v.company } : c));
     if (repaint) paintHunt();
     return true;
-  } catch (e) { toast(e.message); if (repaint) paintHunt(); return false; }
+  } catch (e) { (failed || toast)(e.message); if (repaint) paintHunt(); return false; }
 }
 
-// a text field on a page: saved when it changes, without repainting (the caret stays)
-function hfield(label, value, save, { placeholder = "", hint = "", multiline = false, rows = 2, type = "text", id = null, link = false } = {}) {
-  const attrs = { value: value || "", placeholder, spellcheck: "false", id,
-    onchange: (e) => { const v = e.target.value.trim(); if (v !== (value || "")) { value = v; save(v); } } };
+// a text field on a page: saved when it changes, without repainting (the caret stays). `save` says false when it was
+// refused: the field then keeps what was typed, says it is not saved, and saves it again when it is next left.
+const HF_UNSAVED = new Map();   // page and field -> what was typed, so a repaint doesn't lose it either
+function hfield(label, value, save, { placeholder = "", hint = "", multiline = false, rows = 2, type = "text", id = null, link = false, on = pageKey() } = {}) {
+  const key = on + "|" + label, unsaved = h("span", { class: "hint hf-unsaved", role: "status" });
+  let busy = 0;
+  const mark = () => {
+    const bad = HF_UNSAVED.has(key);
+    unsaved.textContent = bad ? t("Not saved") : "";
+    input.classList.toggle("unsaved", bad);
+    input.setAttribute("aria-invalid", String(bad));
+  };
+  const keepText = async (v) => {
+    const was = value;
+    value = v; busy++;
+    const ok = (await save(v)) !== false;
+    busy--;
+    if (value !== v) return;   // changed again meanwhile: that save says how it stands
+    if (ok) HF_UNSAVED.delete(key); else { value = was; HF_UNSAVED.set(key, v); }
+    mark();
+  };
+  const now = HF_UNSAVED.get(key) ?? (value || "");
+  const attrs = { value: now, placeholder, spellcheck: "false", id,
+    onchange: (e) => { const v = e.target.value.trim(); if (v !== (value || "")) keepText(v); else { HF_UNSAVED.delete(key); mark(); } },
+    onblur: (e) => { if (!busy && HF_UNSAVED.has(key)) keepText(e.target.value.trim()); } };
   // rows 1: one value that wraps when long; Enter keeps it, like an input, rather than starting a second line
   const keep = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.blur(); } };
-  const input = multiline ? h("textarea", { ...attrs, rows, ...(rows === 1 ? { class: "one-value", onkeydown: keep } : {}) }, value || "")
+  const input = multiline ? h("textarea", { ...attrs, rows, ...(rows === 1 ? { class: "one-value", onkeydown: keep } : {}) }, now)
     : h("input", { ...attrs, type });
-  return h("div", { class: "field" }, h("label", null, label, hint && h("span", { class: "hint" }, hint)), link ? linkOpen(input) : input);
+  mark();
+  return h("div", { class: "field" }, h("label", null, label, hint && h("span", { class: "hint" }, hint), unsaved), link ? linkOpen(input) : input);
 }
 
 // a page's breadcrumb: the list it belongs to (named as its tab is), the pages between, then this page's name. It
@@ -2541,6 +2604,7 @@ function companyPage(v) {
   const apps = v.applications;
   const save = (key) => (val) => editCompany(c.id, { [key]: val }, { repaint: false }).then((ok) => {
     if (ok && key === "name") { const hd = $(".hunt-wrap .ed-head h1"); if (hd) hd.textContent = val; }
+    return ok;
   });
   const choices = subsets().filter((x) => x.id !== ALL);
   const pick = uiSelect({ id: "company-subset", label: t("Subset"), menuWidth: 300, value: c.subset || null, placeholder: t("Pick a subset"),
@@ -2571,8 +2635,8 @@ function companyPage(v) {
       h("span", { class: "su-name" }, a.role), h("span", { class: "su-url" }, channelText(a), a.sent && a.sent.length ? " · " + sentText(a.sent[a.sent.length - 1]) : "")),
     hChip(a.status),
     h("span", { class: "su-acts" },
-      h("button", { class: "btn icon sm ghost", title: t("Move up"), "aria-label": t("Move up"), disabled: i === 0, onclick: () => moveApp(a, i) }, icon("up")),
-      h("button", { class: "btn icon sm ghost", title: t("Move down"), "aria-label": t("Move down"), disabled: i === apps.length - 1, onclick: () => moveApp(a, i + 2) }, icon("down")))));
+      h("button", { class: "btn icon sm ghost", title: t("Move up"), "aria-label": t("Move up"), disabled: i === 0, onclick: () => moveApp(a, -1) }, icon("up")),
+      h("button", { class: "btn icon sm ghost", title: t("Move down"), "aria-label": t("Move down"), disabled: i === apps.length - 1, onclick: () => moveApp(a, 1) }, icon("down")))));
   const ab = c.about;
   return [
     backTo("companies", c.name),
@@ -2743,8 +2807,7 @@ function sitesEditor(c, scans = {}, tried = {}, missed = {}) {
       onChange: (v) => { x.kind = v; save(); } }).el,
     h("input", { class: "co-site-input", value: x.url, spellcheck: "false", "aria-label": t("Address"),
       onchange: (e) => { const v = e.target.value.trim(); if (v === x.url) return; if (v) x.url = v; else sites.splice(i, 1); save(); } }),
-    // "own site" is the value the AI is told to write (jobhunt/prompts.py): said in the interface's language
-    x.system && h("span", { class: "muted" }, x.system.replace(/^own site\b/i, t("Built by the company"))),
+    x.system && h("span", { class: "muted" }, systemSaid(x.system)),
     siteScanChip(scans[x.url], x.list, tried[x.url]),
     // readable, but the last scan read nothing or only some pages of it: said beside the tick, never hidden by it
     missed[x.url] && h("span", { class: "site-scan warn site-missed", title: missed[x.url] === "refused"
@@ -2913,10 +2976,18 @@ function askFill(cs, { adding = false } = {}) {
   }, check);
 }
 
-async function moveApp(a, place) {
-  try { await api("PUT", `/api/hunt/apps/${encodeURIComponent(a.id)}`, { order: place }); }
-  catch (e) { toast(e.message); }
-  await loadHunt({ quiet: true });
+// one place up or down from where the role is once the presses before this one are saved: a double click moves it two
+let APPS_MOVING = Promise.resolve();
+function moveApp(a, by) {
+  APPS_MOVING = APPS_MOVING.then(async () => {
+    const c = ((H.data && H.data.companies) || []).find((x) => x.id === a.company);
+    const i = c ? (c.apps || []).findIndex((x) => x.id === a.id) : -1;
+    if (i < 0 || !c.apps[i + by]) return;
+    try { await api("PUT", `/api/hunt/apps/${encodeURIComponent(a.id)}`, { order: i + by + 1 }); }
+    catch (e) { toast(e.message); }
+    await loadHunt({ quiet: true });
+  });
+  return APPS_MOVING;
 }
 
 
@@ -2965,6 +3036,7 @@ function appPage(v) {
   const c = v.company;
   const save = (key) => (val) => editApp(a.id, { [key]: val }, { repaint: false }).then((ok) => {
     if (ok && key === "role") { const hd = $(".hunt-wrap .ed-head h1 .r"); if (hd) hd.textContent = val; }
+    return ok;
   });
   const status = uiSelect({ id: "app-status", label: t("Status"), menuWidth: 220, value: a.status, marks: true, cls: "st-select",
     options: ((H.data && H.data.states) || []).map((s) => ({ value: s.id, label: huntState(s.id), mark: () => huntMark(s.id) })),

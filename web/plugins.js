@@ -347,8 +347,8 @@ function pluginTable(tab) {
   const q = PW.q.trim().toLowerCase();
   const texts = (r) => c.properties.map((x) => x.type === "select" ? optionLabel(x, r[x.key]) : x.type === "relation" ? relText(p, x, r[x.key]) : r[x.key]);
   const shown = q ? rows.filter((r) => texts(r).some((x) => String(x || "").toLowerCase().includes(q))) : rows;
-  const search = h("input", { class: "hunt-search", type: "search", id: "plugin-search", value: PW.q, placeholder: t("Search"), spellcheck: "false",
-    "aria-label": t("Search"), oninput: (e) => { PW.q = e.target.value; paintPluginspace(); } });
+  const search = clearable(h("input", { class: "hunt-search", type: "search", id: "plugin-search", value: PW.q, placeholder: t("Search"), spellcheck: "false",
+    "aria-label": t("Search"), oninput: (e) => { PW.q = e.target.value; paintPluginspace(); } }));
   return [
     h("div", { class: "hunt-head" }, h("h1", null, L(c.name)), h("p", null, L(m.description))),
     err ? h("p", { class: "fs-status bad" }, icon("alert"), err) : null,
@@ -402,7 +402,7 @@ async function closePluginRecord(pid) {
 
 function pluginField(tab, prop) {
   const { p, c, row } = tab;
-  const save = (v) => savePluginField(p.id, c.id, row, prop.key, v).catch((e) => toast(e.message));
+  const save = (v) => savePluginField(p.id, c.id, row, prop.key, v).catch((e) => { toast(e.message); return false; });
   const hint = L(prop.hint);
   if (prop.type === "relation") {
     const tc = relTarget(p, prop);
@@ -425,7 +425,7 @@ function pluginField(tab, prop) {
     return h("div", { class: "field" }, h("label", null, L(prop.label), hint && h("span", { class: "hint" }, hint)), input);
   }
   const value = prop.type === "number" && row[prop.key] != null ? String(row[prop.key]) : row[prop.key];
-  return hfield(L(prop.label), value, save, { hint, link: prop.type === "url", multiline: prop.type === "longtext" || prop.type === "text" || prop.type === "title",
+  return hfield(L(prop.label), value, save, { on: [p.id, c.id, row.id].join(":"), hint, link: prop.type === "url", multiline: prop.type === "longtext" || prop.type === "text" || prop.type === "title",
     rows: prop.type === "longtext" ? 3 : 1, placeholder: prop.type === "url" ? "https://" : "" });
 }
 

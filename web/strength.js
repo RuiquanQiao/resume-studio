@@ -12,6 +12,12 @@ const MONEY_POINTS = ["cap", "valuation", "revenue", "profit", "assets"];
 const POINT_NAMES = { listed: "Listing status", ticker: "Exchange and code", cap: "Market value", valuation: "Valuation", funding: "Funding",
   employees: "Employees", revenue: "Revenue", profit: "Net profit", assets: "Total assets", founded: "Founded", standing: "Standing", growth: "Revenue growth" };
 const CURRENCY_ZH = { CNY: "元", USD: "美元", HKD: "港元", EUR: "欧元", GBP: "英镑", JPY: "日元", AUD: "澳元", SGD: "新加坡元", KRW: "韩元", CHF: "瑞士法郎", TWD: "新台币", CAD: "加元" };
+// What one unit is worth in US dollars, roughly, as of 2026-12: only to put figures in different currencies in order,
+// never shown. (campus-employers' docs/index.html sorts by the same idea.) A currency not here sorts last.
+const USD_ROUGHLY = { USD: 1, CNY: 0.14, HKD: 0.128, EUR: 1.15, GBP: 1.33, JPY: 0.0065, AUD: 0.66, SGD: 0.77, KRW: 0.0007, CHF: 1.25, TWD: 0.032, CAD: 0.72,
+  NZD: 0.58, INR: 0.0115, SEK: 0.105, NOK: 0.098, DKK: 0.154, MYR: 0.24, THB: 0.031, IDR: 0.00006, PHP: 0.017, VND: 0.000038, MOP: 0.124, AED: 0.272,
+  SAR: 0.267, ILS: 0.3, TRY: 0.024, ZAR: 0.057, BRL: 0.185, MXN: 0.054, PLN: 0.27, CZK: 0.047 };
+const usdRoughly = (v) => (v && USD_ROUGHLY[v.currency] ? v.value * USD_ROUGHLY[v.currency] : null);
 const strZh = () => I18N.lang.startsWith("zh");
 
 // 423701834000 → 4,237 亿 / 423.7 billion
@@ -109,7 +115,8 @@ function pickMany(anchor, { label, options, value, onDone, cls = "" }) {
 const pickIndustries = (anchor, c, save) => pickMany(anchor, { label: t("Industry"), options: STR().industries, value: c.industries, onDone: save });
 
 // ---------------------------------------------------------------- a company's page: the points, each edited on its own
-const saveFacts = (c, facts) => editCompany(c.id, { facts });
+const saveFacts = (c, facts, opts) => editCompany(c.id, { facts }, opts);
+const isDay = (s) => /^(19|20)\d\d(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/.test(s);
 
 async function editPoint(c, k, tile) {
   const f = c.facts || {};
@@ -121,11 +128,18 @@ async function editPoint(c, k, tile) {
     return;
   }
   if (k === "standing") { pickMany(tile, { label: t("Standing"), options: STR().standing, value: f.standing, onDone: (v) => saveFacts(c, { standing: v }) }); return; }
+  // what can't be saved is said in the dialog, which stays open with what was typed in it (the server's own checks,
+  // jobhunt/strength.py, are worded for the AI)
+  const refuse = (m) => (text) => m.notice(h("div", { class: "fm-notice", role: "alert" }, h("p", null, text)));
+  const send = async (m, value) => { if (await saveFacts(c, { [k]: value }, { failed: refuse(m) })) m.close(true); };
   if (!MONEY_POINTS.includes(k) && k !== "employees") {
-    const v = await formModal({ title: t(POINT_NAMES[k]), ok: t("Save"), message: t("Leave it empty to clear it."),
+    await formModal({ title: t(POINT_NAMES[k]), ok: t("Save"), message: t("Leave it empty to clear it."),
       fields: [{ key: "v", label: t(POINT_NAMES[k]), value: f[k] == null ? "" : String(f[k]),
-        placeholder: { ticker: t("e.g. NASDAQ: XHT"), funding: t("e.g. Series D, 2026-03"), founded: "1998" }[k] || "" }] });
-    if (v) saveFacts(c, { [k]: v.v });
+        placeholder: { ticker: t("e.g. NASDAQ: XHT"), funding: t("e.g. Series D, 2026-03"), founded: "1998" }[k] || "", max: 120 }],
+      onOk: async ({ v }, m) => {
+        if (k === "founded" && v && !(/^\d{4}$/.test(v) && +v >= 1000 && +v <= 2100)) { refuse(m)(t("Enter the year as four digits, for example {example}.", { example: "1998" })); return; }
+        await send(m, v);
+      } });
     return;
   }
   const money = MONEY_POINTS.includes(k), cur = f[k] || {};
@@ -136,11 +150,16 @@ async function editPoint(c, k, tile) {
     { key: "as_of", label: t("Date"), value: cur.as_of || "", placeholder: "2025-12", hint: t("a year, a month or a day") },
     { key: "source", label: t("Source"), value: cur.source || "", placeholder: "https://…", hint: t("optional") }],
   onOk: async (v, m) => {
-    if (!v.value) { saveFacts(c, { [k]: null }); m.close(null); return; }
+    if (!v.value) { await send(m, null); return; }
     // the amount as it was shown is the figure it was, not the figure rounded for reading
     const n = v.value === plain ? cur.value : parseAmount(v.value);
-    if (n == null) { m.notice(h("div", { class: "fm-notice" }, h("p", null, t("Enter the amount as a number, for example {example}.", { example: money ? (strZh() ? "4237 亿" : "423.7 billion") : "23,000" })))); return; }
-    if (await saveFacts(c, { [k]: { value: n, ...(money ? { currency: v.currency.toUpperCase() } : {}), as_of: v.as_of, source: v.source } })) m.close(true);
+    const no = n == null || Math.abs(n) > 1e16 ? t("Enter the amount as a number, for example {example}.", { example: money ? (strZh() ? "4237 亿" : "423.7 billion") : "23,000" })
+      : n < 0 && k !== "profit" ? t("This figure cannot be negative.")
+      : money && !/^[A-Za-z]{3}$/.test(v.currency) ? t("Enter the currency as a three-letter code, for example {example}.", { example: "CNY" })
+      : v.as_of && !isDay(v.as_of) ? t("Enter the date as a year, a month or a day, for example {example}.", { example: "2025-12" })
+      : v.source && !/^https?:\/\/\S+$/.test(v.source) ? t("Enter the source as a web address starting with https://.") : "";
+    if (no) { refuse(m)(no); return; }
+    await send(m, { value: n, ...(money ? { currency: v.currency.toUpperCase() } : {}), as_of: v.as_of, source: v.source });
   } });
 }
 
