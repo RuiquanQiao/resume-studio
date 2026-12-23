@@ -24,6 +24,7 @@ Standard library only: scripts/interviews.py uses it without the window."""
 from __future__ import annotations
 
 import json
+import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -162,6 +163,38 @@ def remove(items: list, path: Any) -> None:
     del parent[p[-1]]
     if len(p) > 1 and not parent:
         node(items, p[:-1]).pop("follow_ups", None)
+
+
+_REF = re.compile(r"(?:(.+)/)?(\d+(?:\.\d+)*)")
+
+
+def ref_after(ref: str, gone: list[int], entry: str = "") -> str:
+    """A record's link to a bank question once the one at `gone` is deleted: links count places, so those behind it
+    move up one, and a link to what went is dropped (""). `entry`: the entry the list belongs to, "" the interview's."""
+    m = _REF.fullmatch(ref)
+    if not m or (m[1] or "") != entry:
+        return ref
+    p, k = [int(x) for x in m[2].split(".")], len(gone) - 1
+    if p[:k] != gone[:k] or len(p) <= k or p[k] < gone[k]:
+        return ref
+    if p[k] == gone[k]:
+        return ""
+    p[k] -= 1
+    return (entry + "/" if entry else "") + ".".join(map(str, p))
+
+
+def _move_refs(iv: dict, gone: list[int], entry: str = "") -> bool:
+    changed = False
+    for it in (x for s in iv["sessions"] for x in s.get("items") or []):
+        if it.get("ref"):
+            to = ref_after(it["ref"], gone, entry)
+            if to != it["ref"]:
+                changed = True
+                if to:
+                    it["ref"] = to
+                else:
+                    del it["ref"]
+    return changed
 
 
 def count(items: list) -> int:
@@ -352,7 +385,19 @@ class Interviews:
         return self._change(iid, lambda qs: dict(edit(qs, path, fields, cats=True)))
 
     def remove(self, iid: str, path: Any) -> None:
-        self._change(iid, lambda qs: remove(qs, path))
+        def run(data: dict, iv: dict) -> None:
+            remove(iv["questions"], path)
+            _move_refs(iv, _path(path))
+        self._session_change(iid, run)
+
+    def entry_removed(self, eid: str, path: Any) -> bool:
+        """A question of a resume entry was deleted (resume.yaml): every record that links to that entry's follows."""
+        with self.lock:
+            data = self._load()
+            if not any([_move_refs(iv, _path(path), eid) for iv in data["interviews"]]):   # a list: each is moved
+                return False
+            self._save(data)
+            return True
 
     # ---- sessions
     def _session_change(self, iid: str, fn) -> Any:

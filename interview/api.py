@@ -166,6 +166,9 @@ def register(app: App, studio: Studio, chats: ChatRunner, hunt: Any = None, *,
 
     @app.route("POST", "/api/entries/{eid}/questions/remove")
     def entry_remove(req: Request):
-        return on_entry(req.params["eid"], lambda xs: qs.remove(xs, body(req).get("path")))
+        path = body(req).get("path")
+        out = on_entry(req.params["eid"], lambda xs: qs.remove(xs, path))
+        guard(lambda: ivs.entry_removed(req.params["eid"], path))
+        return out
 
     return ivs, watcher
