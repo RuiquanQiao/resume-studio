@@ -23,6 +23,17 @@ from . import langs as L
 SCHEMA_VERSION = 3
 
 
+def check(doc: Any) -> None:
+    """ValueError when a parsed file is no resume of this app: another program's YAML, a list, a plain text, or a part
+    of the wrong kind. The window can draw none of them (it stayed blank, 2026-12-24)."""
+    if not isinstance(doc, dict) or not any(k in doc for k in ("profile", "entries", "subsets", "versions", "sections")):
+        raise ValueError(t("it has no profile, entries or subsets"))
+    for key, kind in (("profile", dict), ("settings", dict), ("sections", list), ("entries", list), ("subsets", list), ("versions", list)):
+        v = doc.get(key)
+        if v is not None and not (isinstance(v, kind) and (kind is dict or all(isinstance(x, dict) for x in v))):
+            raise ValueError(t("“{key}” is not in the form a resume uses", key=key))
+
+
 def migrate(doc: Any) -> bool:
     """Bring an older file up to date in place (keys keep their place and comments). True when what the file says
     changed; a new schema number alone is set in memory and goes to disk with the next save, so opening a file

@@ -971,6 +971,441 @@ def test_a_question_typed_while_the_interviews_load_again_stays(page, server):
     assert page.input_value("#interviewspace .iv-item-qin") == "为什么用 Spark？"
 
 
+def iv_ready(pg, server, rounds=(), kind="app"):
+    """An application with an interview open in the Interviews workspace; its id, and a look at it on the server."""
+    h = server.inst.hunt
+    a = h.add_application(h.add_company({"name": "云帆数据"})["id"], {"role": "数据工程师"})
+    h.set_status(a["id"], "interview")
+    for k, at in rounds:
+        h.add_booked(a["id"], {"kind": k, "at": at})
+    iid = server.req("POST", "/api/interviews", {"app": a["id"]})[1]["id"]
+    iv = lambda: next(x for x in server.req("GET", "/api/interviews")[1]["interviews"] if x["id"] == iid)  # noqa: E731
+    return iid, iv
+
+
+def iv_open(pg, iid, tab="bank", sel=None):
+    pg.evaluate("""async ([iid, tab, sel]) => { setWorkspace('interview'); await loadInterviews(); ivPick(iid); ivSetTab(tab); IV.sel = sel;
+        paintInterview(); }""", [iid, tab, sel])
+    pg.wait_for_selector(f"#interviewspace .iv-tabs [data-tab='{tab}'].on")
+
+
+def plan_open(pg, server, text):
+    server.req("PUT", "/api/plan", {"text": text, "why": ""})
+    pg.evaluate("setWorkspace('plan')")
+    pg.wait_for_selector("#planspace .plan-doc")
+
+
+def test_an_interview_answer_whose_save_is_refused_is_kept_and_saved_later(page_all, server):
+    """The text left the screen's own store on a refusal: the next redraw or load showed the old answer."""
+    pg = page_all
+    iid, iv = iv_ready(pg, server)
+    server.req("POST", f"/api/interviews/{iid}/questions", {"cat": "tech", "q": "什么是索引？", "a": "旧答案"})
+    iv_open(pg, iid, sel={"src": "iv", "path": [0]})
+    refuse(pg, "**/api/interviews/*/questions", "PUT")
+    pg.fill("#interviewspace .iv-ans", "新答案")
+    pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+    pg.evaluate("() => loadInterviews()")
+    pg.evaluate("() => { ivSetTab('mock'); paintInterview(); ivSetTab('bank'); paintInterview(); }")
+    assert pg.input_value("#interviewspace .iv-ans") == "新答案"
+    # another interview's question at the same place doesn't show it
+    server.req("POST", "/api/interviews/G/questions", {"cat": "tech", "q": "通用问题", "a": "通用答案"})
+    pg.evaluate("async () => { await loadInterviews(); ivPick('G'); IV.sel = { src: 'iv', path: [0] }; paintInterview(); }")
+    assert pg.input_value("#interviewspace .iv-ans") == "通用答案"
+    pg.unroute_all()
+    pg.evaluate("() => ivFlushAll()")
+    wait_until(lambda: iv()["questions"][0]["a"] == "新答案", msg="saved once the server takes it")
+
+
+def test_an_interview_record_whose_save_is_refused_is_kept_and_saved_later(page_all, server):
+    pg = page_all
+    iid, iv = iv_ready(pg, server, [("round1", "2026-03-02T10:00")])
+    sid = server.req("POST", f"/api/interviews/{iid}/sessions", {"kind": "real", "round": "一面", "at": "2026-03-02T10:00"})[1]["session"]
+    iv_open(pg, iid, "review")
+    pg.click(f"#interviewspace .iv-rec[data-rec='{sid}']")
+    refuse(pg, "**/api/interviews/*/sessions/*", "PUT")
+    pg.fill("#interviewspace .iv-rec-notes", "面试官很关注一致性")
+    pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+    pg.evaluate("() => loadInterviews()")
+    assert pg.input_value("#interviewspace .iv-rec-notes") == "面试官很关注一致性"
+    pg.unroute_all()
+    pg.evaluate("() => ivFlushAll()")
+    wait_until(lambda: iv()["sessions"][0].get("notes") == "面试官很关注一致性", msg="saved once the server takes it")
+
+
+def test_an_answer_typed_just_before_a_reload_is_saved(page_all, server):
+    """The save waits half a second after the last key; the page closed before it."""
+    pg = page_all
+    iid, iv = iv_ready(pg, server, [("round1", "2026-03-02T10:00")])
+    server.req("POST", f"/api/interviews/{iid}/questions", {"cat": "tech", "q": "什么是索引？"})
+    iv_open(pg, iid, sel={"src": "iv", "path": [0]})
+    pg.fill("#interviewspace .iv-ans", "刚写下的答案")
+    pg.reload()
+    wait_until(lambda: iv()["questions"][0]["a"] == "刚写下的答案", msg="the answer saved on the way out")
+    sid = server.req("POST", f"/api/interviews/{iid}/sessions", {"kind": "real", "round": "一面", "at": "2026-03-02T10:00"})[1]["session"]
+    pg.wait_for_function("() => typeof ui !== 'undefined' && ui.started")
+    iv_open(pg, iid, "review")
+    pg.click(f"#interviewspace .iv-rec[data-rec='{sid}']")
+    pg.fill("#interviewspace .iv-rec-notes", "刚写下的笔记")
+    pg.reload()
+    wait_until(lambda: iv()["sessions"][0].get("notes") == "刚写下的笔记", msg="the record saved on the way out")
+
+
+def test_two_rounds_on_one_day_each_have_their_own_review(page_all, server):
+    pg = page_all
+    iid, iv = iv_ready(pg, server, [("round1", "2026-03-02T10:00"), ("round2", "2026-03-02T15:00")])
+    iv_open(pg, iid, "review")
+    assert pg.locator("#interviewspace .iv-rec[data-round]").count() == 2
+    pg.click("#interviewspace .iv-rec[data-round='二面']")
+    pg.wait_for_selector("#interviewspace .iv-rec-round")
+    assert pg.input_value("#interviewspace .iv-rec-round") == "二面"
+    pg.click("#interviewspace .iv-rec[data-round='一面']")          # not taken for the other one's
+    pg.wait_for_function("() => document.querySelector('#interviewspace .iv-rec-round').value === '一面'")
+    assert sorted(s["at"] for s in iv()["sessions"]) == ["2026-03-02 10:00", "2026-03-02 15:00"]
+
+
+def test_a_double_click_adds_one_question_and_opens_one_record(page_all, server):
+    pg = page_all
+    iid, iv = iv_ready(pg, server)
+    iv_open(pg, iid)
+    pg.evaluate("() => { const b = document.querySelector('#interviewspace .iv-group[data-cat=tech] .iv-add'); b.click(); b.click(); }")
+    pg.wait_for_selector("#interviewspace .iv-detail .iv-qtext")
+    iv_open(pg, iid, "review")
+    pg.evaluate("() => { const b = document.querySelector('#interviewspace .iv-rev-other'); b.click(); b.click(); }")
+    pg.wait_for_selector("#interviewspace .iv-rec-round")
+    pg.evaluate("() => loadInterviews()")
+    assert (len(iv()["questions"]), len(iv()["sessions"])) == (1, 1)
+
+
+def test_a_question_of_a_review_is_deleted_only_when_confirmed(page_all, server):
+    pg = page_all
+    iid, iv = iv_ready(pg, server, [("round1", "2026-03-02T10:00")])
+    sid = server.req("POST", f"/api/interviews/{iid}/sessions", {"kind": "real", "round": "一面", "at": "2026-03-02T10:00",
+                                                                  "items": [{"q": "什么是索引？", "a": "加快查找"}, {"q": "", "a": ""}]})[1]["session"]
+    iv_open(pg, iid, "review")
+    pg.click(f"#interviewspace .iv-rec[data-rec='{sid}']")
+    pg.click("#interviewspace .iv-item[data-n='0'] .iv-item-head .danger")
+    pg.wait_for_selector("#modal-root .modal")
+    pg.keyboard.press("Escape")
+    assert pg.locator("#interviewspace .iv-item").count() == 2
+    pg.click("#interviewspace .iv-item[data-n='1'] .iv-item-head .danger")     # nothing written in it: nothing to ask
+    pg.wait_for_function("() => document.querySelectorAll('#interviewspace .iv-item').length === 1")
+    pg.click("#interviewspace .iv-item[data-n='0'] .iv-item-head .danger")
+    pg.click("#modal-root .danger-soft")
+    wait_until(lambda: not iv()["sessions"][0]["items"], msg="deleted once confirmed")
+
+
+def test_a_mock_interview_going_on_is_still_there_after_a_reload(page_all, server):
+    pg = page_all
+    iid, _ = iv_ready(pg, server)
+    server.req("POST", f"/api/interviews/{iid}/questions", {"cat": "tech", "q": "什么是索引？"})
+    iv_open(pg, iid, "mock")
+    pg.click("#interviewspace .iv-mock-start")
+    pg.wait_for_selector("#interviewspace .iv-mock-card.going")
+    pg.wait_for_function("() => ui.chat.id && ui.chat.messages.length && !ui.chat.running")
+    pg.reload()
+    pg.wait_for_function("() => typeof ui !== 'undefined' && ui.started")
+    pg.wait_for_selector("#interviewspace .iv-mock-card.going")
+    pg.click("#interviewspace .iv-mock-card .btn.ghost")
+    pg.wait_for_selector("#interviewspace .iv-mock-start")
+    pg.reload()
+    pg.wait_for_selector("#interviewspace .iv-mock-start")
+
+
+def test_the_plan_and_the_interviews_say_when_they_cannot_be_loaded(page_all, server):
+    """"Loading…" stayed for good, with no way to ask again."""
+    pg = page_all
+    for ws, url, space, there in (("plan", "**/api/plan", "#planspace", ".plan-empty:not(.loading):not(.failed)"),
+                                  ("interview", "**/api/interviews", "#interviewspace", ".iv-list")):
+        refuse(pg, url, "GET")
+        pg.evaluate("(w) => setWorkspace(w)", ws)
+        pg.wait_for_selector(f"{space} [role=alert] >> text=测试错误")
+        pg.unroute_all()
+        pg.click(f"{space} [role=alert] .btn >> text=重试")
+        pg.wait_for_selector(f"{space} {there}")
+
+
+def test_the_applicant_information_says_when_it_cannot_be_loaded(page_all):
+    pg = page_all
+    refuse(pg, "**/api/facts", "GET")
+    pg.evaluate("() => { FX.data = null; select('details'); }")
+    pg.wait_for_selector("#editor [role=alert] >> text=测试错误")
+    pg.unroute_all()
+    pg.click("#editor [role=alert] .btn")
+    pg.wait_for_selector("#editor .fx-card")
+
+
+def test_a_plan_being_edited_survives_a_reload(page_all, server):
+    """A language picked in Settings, another data file or F5 dropped the text without a word."""
+    pg = page_all
+    plan_open(pg, server, "# 计划\n\n第一段\n")
+    pg.click("#plan-edit")
+    pg.fill("#planspace .plan-text", "# 计划\n\n改写后的第一段\n")
+    pg.fill("#planspace .plan-why", "方向变了")
+    pg.reload()
+    pg.wait_for_selector("#planspace .plan-text")
+    assert pg.input_value("#planspace .plan-text") == "# 计划\n\n改写后的第一段\n"
+    assert pg.input_value("#planspace .plan-why") == "方向变了"
+    assert not pg.locator(".pe-stale").count()
+    pg.click("#plan-save")
+    pg.wait_for_selector("#planspace .plan-doc >> text=改写后的第一段")
+    pg.reload()
+    pg.wait_for_selector("#planspace .plan-doc >> text=改写后的第一段")          # saved: nothing left to offer
+    # discarded, it doesn't come back; changed elsewhere meanwhile, the editor says so
+    pg.click("#plan-edit")
+    pg.fill("#planspace .plan-text", "另一稿")
+    server.req("PUT", "/api/plan", {"text": "别处写的\n", "why": ""})
+    pg.reload()
+    pg.wait_for_selector("#planspace .pe-stale")
+    assert pg.input_value("#planspace .plan-text") == "另一稿"
+    pg.click("#planspace .plan-edit-bar .btn:not(.primary)")
+    pg.click("#modal-root .danger-soft")
+    pg.wait_for_selector("#planspace .plan-doc >> text=别处写的")
+    pg.reload()
+    pg.wait_for_selector("#planspace .plan-doc >> text=别处写的")
+
+
+def test_what_is_typed_while_the_plan_is_being_saved_stays(page_all, server):
+    """A slow save closed the editor over it; two presses made two versions."""
+    pg = page_all
+    plan_open(pg, server, "第一稿\n")
+    n = len(server.req("GET", "/api/plan")[1]["versions"])
+    pg.click("#plan-edit")
+    pg.fill("#planspace .plan-text", "第二稿\n")
+    held = []
+    pg.route("**/api/plan", lambda r: held.append(r) if r.request.method == "PUT" else r.fallback())
+    pg.click("#plan-save")
+    wait_until(lambda: held, msg="the save on its way")
+    pg.click("#plan-save", force=True)
+    pg.focus("#planspace .plan-text")
+    pg.keyboard.press("Control+End")
+    pg.keyboard.type("保存时写下的")
+    rest(0.2)
+    assert len(held) == 1
+    held.pop().continue_()
+    pg.wait_for_function("() => document.querySelector('#toast').classList.contains('show')")
+    assert pg.input_value("#planspace .plan-text").endswith("保存时写下的")
+    rest(0.8)                                                                 # the event of our own save has come
+    assert not pg.locator(".pe-stale").count()
+    pg.unroute_all()
+    pg.click("#plan-save")
+    pg.wait_for_selector("#planspace .plan-doc >> text=保存时写下的")
+    assert len(server.req("GET", "/api/plan")[1]["versions"]) == n + 2
+
+
+def test_boxes_of_the_plan_ticked_quickly_all_stay(page_all, server):
+    """Each tick named the version before the last one's: all but the first were refused."""
+    pg = page_all
+    plan_open(pg, server, "\n".join(f"- [ ] 第 {i} 项" for i in range(5)) + "\n")
+    pg.evaluate("() => { for (const c of document.querySelectorAll('#planspace li.task > .check')) c.click(); }")
+    wait_until(lambda: server.req("GET", "/api/plan")[1]["text"].count("- [x]") == 5, msg="all five ticked")
+    pg.wait_for_function("() => document.querySelectorAll('#planspace li.task > .check.on').length === 5")
+
+
+def test_a_file_that_is_no_resume_leaves_a_window_that_says_so(page_all, server, data_file, tmp_path, monkeypatch):
+    """A blank window, on every start after too: the first look at the file had no way to fail."""
+    pg = page_all
+    good = data_file.read_text(encoding="utf-8")
+    data_file.write_text("- 1\n- 2\n", encoding="utf-8")
+    pg.reload()
+    pg.wait_for_selector("#cannot-open")
+    assert "无法将此文件读取为简历" in pg.inner_text("#cannot-open")
+    assert data_file.read_text(encoding="utf-8") == "- 1\n- 2\n"
+    other = tmp_path / "other" / "cv.yaml"
+    other.parent.mkdir()
+    other.write_text(good, encoding="utf-8")
+    monkeypatch.setenv("STUDIO_FAKE_PICK", json.dumps([str(other)]))
+    pg.click("#cannot-open .btn.primary")
+    pg.wait_for_selector(".entry")
+    assert state(server)["data_path"] == str(other)
+
+
+def test_settings_that_were_refused_are_sent_again_by_a_second_done(page_all, server):
+    """The first Done let the picks go before the server had them: the second one closed the dialog, nothing saved."""
+    pg = page_all
+    pg.click("#settings-btn")
+    pg.click(".plugin-row[data-plugin='civil-service'] .check-row")
+    pg.click("#ai-new-chat .check-row")
+    was = pg.get_attribute("#ai-new-chat .check-row", "aria-checked") == "true"
+    refuse(pg, "**/api/prefs", "PUT")
+    refuse(pg, "**/api/plugins/*", "PUT")
+    pg.click(".modal.settings > .acts .btn.primary")
+    pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+    pg.unroute_all()
+    pg.click(".modal.settings > .acts .btn.primary")
+    pg.wait_for_selector(".modal.settings", state="detached")
+    assert next(p for p in server.req("GET", "/api/plugins")[1]["plugins"] if p["id"] == "civil-service")["on"]
+    assert pg.evaluate("() => aiNewChat()") is was
+    server.req("PUT", "/api/plugins/civil-service", {"on": False})
+
+
+def test_escape_on_a_plugins_settings_goes_back_to_the_list(page_all, server):
+    pg = page_all
+    pg.click("#settings-btn")
+    pg.click(".plugin-row[data-plugin='civil-service'] .check-row")
+    pg.click(".plugin-gear[data-open='civil-service']")
+    pg.wait_for_selector(".settings-sub")
+    pg.keyboard.press("Escape")
+    pg.wait_for_selector(".settings-sub", state="detached")
+    assert pg.get_attribute(".plugin-row[data-plugin='civil-service'] .check-row", "aria-checked") == "true"   # still picked
+    pg.keyboard.press("Escape")
+    pg.wait_for_selector(".modal.settings", state="detached")
+
+
+def test_the_focus_stays_in_a_dialog_and_goes_back_after_it(page_all, server):
+    """Tab left Settings and questions for the page behind; Ctrl+4 changed the workspace under them."""
+    pg = page_all
+    inside = "() => !!document.activeElement.closest('#modal-root')"
+    pg.focus("#settings-btn")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => document.activeElement.matches('.modal .select')")
+    for key in ("Shift+Tab", "Tab", "Tab"):
+        pg.keyboard.press(key)
+        assert pg.evaluate(inside), key
+    pg.focus(".modal.settings > .acts .btn")
+    pg.keyboard.press("Tab")
+    assert pg.evaluate(inside)
+    pg.keyboard.press("Control+4")
+    assert pg.evaluate("W.ws") == "resume"
+    # a switch pressed with Space keeps the focus, though its list is drawn anew; the market takes it, and gives it back
+    pg.focus(".plugin-row[data-plugin='civil-service'] .check-row")
+    pg.keyboard.press("Space")
+    assert pg.evaluate("() => document.activeElement.matches(\"[data-plugin='civil-service'] .check-row[aria-checked=true]\")")
+    pg.focus("#plugin-market-open")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => document.activeElement.closest('.modal.market')")
+    pg.keyboard.press("Tab")
+    assert pg.evaluate("() => !!document.activeElement.closest('.modal.market')")
+    pg.keyboard.press("Escape")
+    pg.wait_for_function("() => document.activeElement.id === 'plugin-market-open'")
+    pg.keyboard.press("Escape")
+    pg.wait_for_function("() => document.activeElement.id === 'settings-btn'")
+    # a question asked from a button on the page: back on that button
+    pg.evaluate("() => { document.querySelector('#export-btn').focus(); modal({ title: '?', danger: true }); }")
+    pg.wait_for_function(inside)
+    pg.keyboard.press("Tab")
+    pg.keyboard.press("Tab")
+    assert pg.evaluate(inside)
+    pg.keyboard.press("Escape")
+    pg.wait_for_function("() => document.activeElement.id === 'export-btn'")
+
+
+def test_menus_tabs_and_choices_are_worked_with_the_keyboard(page_all, server):
+    pg = page_all
+    focused = "() => document.activeElement.className"
+    pg.focus("#subset-menu-btn")
+    pg.keyboard.press("Enter")                                      # opened with the keyboard: in it at once
+    pg.wait_for_function("() => document.activeElement.matches('.menu [role=menuitem]')")
+    pg.keyboard.press("Tab")                                        # and out of it again, past its button
+    assert pg.locator(".float").count() == 0
+    assert pg.evaluate("() => document.activeElement !== document.body")
+    pg.click("#subset-menu-btn")                                    # with the mouse: Down goes in
+    assert not pg.evaluate("() => !!document.activeElement.closest('.menu')")
+    pg.keyboard.press("ArrowDown")
+    assert pg.evaluate("() => document.activeElement.matches('.menu [role=menuitem]')"), pg.evaluate(focused)
+    pg.keyboard.press("Escape")
+    # a text's own menu, with the keyboard: the item acts on the text
+    pg.fill("#chat-input", "一段文字")
+    pg.click("#chat-input", button="right")
+    pg.keyboard.press("ArrowDown")
+    pg.keyboard.press("End")
+    pg.keyboard.press("Enter")                                      # select all
+    assert pg.evaluate("() => { const a = document.activeElement; return [a.id, a.selectionStart, a.selectionEnd]; }") == ["chat-input", 0, 4]
+    pg.fill("#chat-input", "")
+    # the workspaces, a tab list; one stop for Tab per choice, its arrows pick
+    pg.focus(".ws-btn[data-ws=resume]")
+    pg.keyboard.press("ArrowRight")
+    assert pg.evaluate("() => document.activeElement.dataset.ws") == pg.evaluate(
+        "() => [...document.querySelectorAll('.ws-btn')].filter((b) => b.getClientRects().length)[1].dataset.ws")
+    server.req("POST", "/api/interviews/G/questions", {"cat": "tech", "q": "什么是索引？"})
+    iv_open(pg, "G", sel={"src": "iv", "path": [0]})
+    pg.focus("#interviewspace .iv-status [data-value=todo]")
+    pg.keyboard.press("ArrowRight")
+    wait_until(lambda: server.req("GET", "/api/interviews")[1]["interviews"][0]["questions"][0].get("status") == "weak", msg="picked")
+    assert pg.evaluate("() => document.activeElement.matches('.iv-status [data-value=weak][aria-checked=true]')")
+    assert pg.locator("#interviewspace .iv-status [tabindex='0']").count() == 1
+
+
+def test_every_control_has_a_name_also_when_the_window_is_narrow(page_all, server):
+    """Icons alone below about 1000 px, plan boxes, the chat box, resume and plugin fields: a screen reader said
+    "button", "checkbox", "edit"."""
+    pg = page_all
+    server.req("PUT", "/api/plan", {"text": "- [ ] 每天两道题\n  - [ ] 其中一道难题\n", "why": "一"})
+    server.req("PUT", "/api/plugins/phd-applications", {"on": True})
+    rid = server.req("POST", "/api/plugins/phd-applications/records/universities", {"title": "某大学"})[1]["id"]
+    pg.wait_for_function("() => wsPlugin('p.phd-applications')")
+    nameless = """() => [...document.querySelectorAll('button, a[href], input, textarea, [role=checkbox]')].filter((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: false })
+        && !(x.getAttribute('aria-label') || '').trim() && !x.getAttribute('aria-labelledby') && !(x.innerText || '').trim() && !(x.placeholder || '').trim()
+        && !(x.labels && x.labels.length)).map((x) => x.outerHTML.slice(0, 160))"""
+    for width in (900, 1440):
+        pg.set_viewport_size({"width": width, "height": 800})
+        for ws in ("resume", "plan", "interview", "p.phd-applications"):
+            pg.evaluate("""([ws, rid]) => { setWorkspace(ws); return ws[1] === '.' ? openPluginRecord('phd-applications', 'universities', rid) : 0; }""", [ws, rid])
+            quiet(pg)
+            assert pg.evaluate(nameless) == [], (width, ws)
+            assert all(pg.evaluate("() => [...document.querySelectorAll('.topbar button')].filter((b) => b.getClientRects().length).map((b) => !!(b.innerText.trim() || b.getAttribute('aria-label')))"))
+    pg.evaluate("setWorkspace('plan')")
+    boxes = "() => [...document.querySelectorAll('#planspace li.task > .check')].map((x) => x.getAttribute('aria-label'))"
+    assert pg.evaluate(boxes) == ["每天两道题", "其中一道难题"]
+    server.req("PUT", "/api/plugins/phd-applications", {"on": False})
+
+
+def test_a_long_address_stays_in_dialogs_and_toasts(page_all):
+    pg = page_all
+    long = "https://example.com/" + "a" * 400
+    pg.evaluate("(x) => { modal({ title: x, message: x }); toast(x, { action: { label: '打开文件夹', fn() {} } }); }", long)
+    pg.wait_for_selector("#toast.show")
+    out = pg.evaluate("() => ['.modal', '#toast'].map((s) => { const e = document.querySelector(s); return e.scrollWidth - e.clientWidth; })")
+    assert out == [0, 0]
+    pg.keyboard.press("Escape")
+
+
+def test_the_answer_keeps_its_room_beside_a_wide_question_list(page_all, server):
+    pg = page_all
+    pg.set_viewport_size({"width": 1280, "height": 800})
+    pg.evaluate("store('iv-list-w', '1100')")
+    server.req("POST", "/api/interviews/G/questions", {"cat": "tech", "q": "什么是索引？"})
+    iv_open(pg, "G", sel={"src": "iv", "path": [0]})
+    assert pg.evaluate("() => document.querySelector('#interviewspace .iv-detail').getBoundingClientRect().width") >= 355
+
+
+def test_a_plugins_search_belongs_to_its_table(page_all, server):
+    """Typed in one plugin it hid the rows of the next, which then said it had none."""
+    pg = page_all
+    for p in ("civil-service", "phd-applications"):
+        server.req("PUT", f"/api/plugins/{p}", {"on": True})
+    server.req("POST", "/api/plugins/civil-service/records/positions", {"title": "某局科员"})
+    server.req("POST", "/api/plugins/phd-applications/records/universities", {"title": "某大学"})
+    pg.wait_for_function("() => wsPlugin('p.phd-applications') && wsPlugin('p.civil-service')")
+    pg.evaluate("() => { PW.col['civil-service'] = 'positions'; PW.col['phd-applications'] = 'universities'; setWorkspace('p.civil-service'); }")
+    pg.fill("#plugin-search", "没有的词")
+    pg.wait_for_selector("#pluginspace .hunt-empty >> text=无匹配")
+    pg.evaluate("setWorkspace('p.phd-applications')")
+    pg.wait_for_selector("#pluginspace tbody tr >> text=某大学")
+    assert pg.input_value("#plugin-search") == ""
+    for p in ("civil-service", "phd-applications"):
+        server.req("PUT", f"/api/plugins/{p}", {"on": False})
+
+
+def test_a_skill_in_other_letter_case_is_not_added_twice(page_all, server):
+    pg = page_all
+    open_entry(pg, "EXP-002")
+    pg.evaluate("() => { ui.ed.draft.tech = ['Next.js']; touch(); paintEditor(); }")
+    box = "#active .skx-field input"
+    pg.fill(box, "next.js")
+    pg.press(box, "Enter")
+    pg.fill(box, "Redis")
+    pg.press(box, "Enter")
+    wait_until(lambda: next(e for e in state(server)["doc"]["entries"] if e["id"] == "EXP-002")["tech"] == ["Next.js", "Redis"], msg="one Next.js")
+
+
+def test_a_lost_connection_is_said_in_the_windows_language(page_all):
+    pg = page_all
+    pg.route("**/api/plan", lambda r: r.abort())
+    pg.evaluate("setWorkspace('plan')")
+    pg.wait_for_selector("#planspace [role=alert] >> text=无响应")
+    pg.unroute_all()
+
+
 def test_an_older_answer_never_replaces_a_newer_state(page, server):
     """CI, 2026-12-22: two looks at the state answered in the wrong order and the older one stayed on screen."""
     held = held_answers(page, "**/api/state")

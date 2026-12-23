@@ -60,8 +60,29 @@ function h(tag, attrs, ...kids) {
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
   if (tip) setTip(el, tip);
+  if (el.classList.contains("field")) nameField(el);
   if (attrs && attrs["data-ai"] != null) markWorking(el);
   return el;
+}
+
+// a field's label is the name of the one control under it, also for a screen reader (its hint is not part of it)
+function nameField(el) {
+  const label = el.firstElementChild;
+  if (!label || label.tagName !== "LABEL" || label.htmlFor) return;
+  const bare = [...el.querySelectorAll("input, textarea")].filter((x) => !x.hasAttribute("aria-label") && !x.hasAttribute("aria-labelledby") && !x.closest("label"));
+  const name = [...label.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").trim();
+  if (bare.length === 1 && name) bare[0].setAttribute("aria-label", name);
+}
+
+// a button pressed twice does its work once: the second press while the first is out does nothing, nor does the
+// second click of a double click (`ev`) once it is back
+const ONCE = new Map();
+function once(key, fn, ev = null) {
+  if (ONCE.has(key)) return ONCE.get(key);
+  if (ev && ev.detail > 1) return Promise.resolve();
+  const p = Promise.resolve(fn()).finally(() => ONCE.delete(key));
+  ONCE.set(key, p);
+  return p;
 }
 
 // ---- buttons that start work running past the click (the AI, a scan) ----
@@ -117,22 +138,32 @@ function putDrafts(root, drafts) {
     if (box && !box.value) box.value = value;
   }
 }
-// a button the keyboard was on (a choice picked, a tick, a row's ✕) has it again in the new page, so the next Tab goes
-// on from there: the page took the focus with the old button. Tables keep their own place (dbview.js dbvGo).
-function focusAgain(el, root) {
-  if (!el.matches("button, summary, a[href]") || el.closest("table")) return null;
-  const label = el.getAttribute("aria-label"), key = fieldKey(el, root), text = el.textContent;
-  const same = () => [...root.querySelectorAll(el.id ? "#" + CSS.escape(el.id) : el.tagName)]
-    .filter((x) => x.getAttribute("aria-label") === label && fieldKey(x, root) === key);
-  const were = same(), nth = were.indexOf(el);
-  return () => {
-    if (document.activeElement && document.activeElement !== document.body) return;
-    const now = same();
-    const spot = now.length === were.length ? now[nth] : now.find((x) => x.textContent === text);   // rows came or went: only the very same one
-    if (spot) spot.focus({ preventScroll: true });
-  };
-}
 let repainting = false;   // the page is being drawn anew: a field taken off it was not left by the user
+// The button in focus goes with the old page: its place in the new one takes the focus, so the keyboard goes on from
+// there. Its spot is what names it and everything around it, compared from the inside out.
+const spotPart = (n) => [n.tagName, n.id, ...Object.entries(n.dataset).filter(([k]) => !["tip", "tipLabel", "aiOff"].includes(k)).flat(),
+  n.getAttribute("role"), n.getAttribute("name"), n.getAttribute("placeholder")].join("|");
+function spotOf(el, root) {
+  const parts = [];
+  for (let n = el; n && n !== root; n = n.parentElement) { parts.push(spotPart(n)); if (n.id) break; }
+  return parts;
+}
+function atSpot(el, root, parts) {
+  let i = 0;
+  for (let n = el; n && n !== root; n = n.parentElement) { if (spotPart(n) !== parts[i++]) return false; if (n.id) break; }
+  return i === parts.length;
+}
+function keepFocus(root, draw) {
+  const a = document.activeElement;
+  if (!root || !a || a === root || !root.contains(a)) { draw(); return; }
+  const parts = spotOf(a, root);
+  const all = () => [...root.querySelectorAll(a.tagName)].filter((x) => atSpot(x, root, parts));
+  const nth = Math.max(0, all().indexOf(a));
+  draw();
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const now = all(), spot = now[nth] || now[now.length - 1];
+  if (spot) spot.focus({ preventScroll: true });
+}
 function repaintKeeping(root, draw) {
   const paint = () => {
     const drafts = root ? takeDrafts(root) : [], was = repainting;
@@ -143,12 +174,7 @@ function repaintKeeping(root, draw) {
   const a = document.activeElement;
   const typing = root && a && a !== root && root.contains(a) && a.matches("input, textarea, select") ? a : null;
   if (typing && imeComposing) { imeLater = () => repaintKeeping(root, draw); return; }
-  if (!typing) {
-    const back = root && a && a !== root && root.contains(a) ? focusAgain(a, root) : null;
-    paint();
-    if (back) back();
-    return;
-  }
+  if (!typing) { keepFocus(root, paint); return; }
   const key = fieldKey(typing, root);
   const same = (r) => [...r.querySelectorAll(typing.tagName)].filter((x) => fieldKey(x, root) === key);
   const nth = Math.max(0, same(root).indexOf(typing));
@@ -186,8 +212,8 @@ function besideDialog(close) {
 }
 
 // what a page shows when its data could not be loaded: why, and a way to try again (it said "Loading…" for good)
-function loadFailed(why, again) {
-  return h("div", { class: "dir-none load-failed", role: "alert" }, h("div", { class: "t" }, t("This page could not be loaded")),
+function loadFailed(why, again, what = t("This page could not be loaded")) {
+  return h("div", { class: "dir-none load-failed", role: "alert" }, h("div", { class: "t" }, what),
     h("p", null, why), h("button", { class: "btn", onclick: (e) => { e.currentTarget.disabled = true; again(); } }, icon("refresh"), t("Try again")));
 }
 
@@ -592,18 +618,6 @@ function externalLink(e) {
   api("POST", "/api/open", { url: url.href }).catch((err) => toast(err.message));
 }
 document.addEventListener("click", externalLink, true);
-// Tab stays inside an open dialog (the last one, when one opened over another) instead of walking the page behind it
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Tab" || Float.cur) return;
-  const root = $("#modal-root"), top = root && root.lastElementChild;
-  if (!top) return;
-  const stops = [...top.querySelectorAll("button, input, textarea, select, a[href], summary, [tabindex]")]
-    .filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
-  if (!stops.length) { e.preventDefault(); return; }
-  const at = document.activeElement, first = stops[0], last = stops[stops.length - 1];
-  if (!top.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
-  else if (e.shiftKey ? at === first : at === last) { e.preventDefault(); (e.shiftKey ? first : last).focus(); }
-}, true);
 document.addEventListener("auxclick", externalLink, true);
 window.addEventListener("resize", closeFloat);
 window.addEventListener("blur", closeFloat);
@@ -613,10 +627,22 @@ document.addEventListener("keydown", (e) => {
     const a = Float.cur.anchor;
     closeFloat();
     if (a.focus) a.focus();
+    return;
+  }
+  // a menu opened with the mouse leaves the focus where it was: the arrows go into it
+  const f = Float.cur;
+  if (f && f.menu && ["ArrowDown", "ArrowUp"].includes(e.key) && !f.panel.contains(document.activeElement)) {
+    e.stopPropagation();
+    menuKeys(e, f.panel, MENU_ITEMS);
   }
 }, true);
+// opened with the keyboard, a menu takes the focus at once; with the mouse it doesn't (a text keeps its caret)
+let byKeys = false;
+document.addEventListener("keydown", () => { byKeys = true; }, true);
+document.addEventListener("pointerdown", () => { byKeys = false; }, true);
 
 // ---- menus: [{label, icon, onClick, danger, disabled, hint, tip}] | "sep" | {header} ----
+const MENU_ITEMS = "[role=menuitem]:not(:disabled)";
 function menuPanel(items, { cls = "" } = {}) {
   const panel = h("div", { class: "menu " + cls, role: "menu" });
   for (const it of items) {
@@ -626,25 +652,107 @@ function menuPanel(items, { cls = "" } = {}) {
     panel.append(h("button", {
       type: "button", role: "menuitem", class: "menu-item" + (it.danger ? " danger" : ""), disabled: it.disabled,
       title: it.tip, onpointerdown: it.keepFocus ? (e) => e.preventDefault() : null,
-      onclick: () => { closeFloat(); it.onClick(); },
+      onclick: () => {   // the focus goes back to what opened the menu, unless the item takes it elsewhere
+        const a = Float.cur && Float.cur.panel === panel && panel.contains(document.activeElement) ? Float.cur.anchor : null;
+        closeFloat();
+        if (a && a.focus) a.focus({ preventScroll: true });
+        it.onClick();
+      },
     }, it.icon ? icon(it.icon) : h("span", { class: "i-pad" }), h("span", { class: "mi-label" }, it.label), it.hint && h("span", { class: "mi-hint" }, it.hint)));
   }
-  panel.addEventListener("keydown", (e) => menuKeys(e, panel, "[role=menuitem]:not(:disabled)"));
+  panel.addEventListener("keydown", (e) => menuKeys(e, panel, MENU_ITEMS));
   return panel;
 }
 function openMenu(anchor, items, opts = {}) {
   const panel = menuPanel(items, opts);
-  return openFloat(anchor, panel, { minWidth: 200, ...opts, focus: opts.focusFirst ? panel.querySelector("[role=menuitem]:not(:disabled)") : null });
+  const f = openFloat(anchor, panel, { minWidth: 200, ...opts, focus: opts.focusFirst || byKeys ? panel.querySelector(MENU_ITEMS) : null });
+  f.menu = true;
+  return f;
 }
 function menuKeys(e, panel, sel) {
   const items = [...panel.querySelectorAll(sel)];
   if (!items.length) return;
   const i = items.indexOf(document.activeElement);
   if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); items[i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length].focus(); }
   else if (e.key === "Home") { e.preventDefault(); items[0].focus(); }
   else if (e.key === "End") { e.preventDefault(); items[items.length - 1].focus(); }
-  else if (e.key === "Tab") closeFloat();
+  else if (e.key === "Tab") leaveFloat();
+}
+// Tab goes on from what opened the panel, not from the end of the page, where the panel is
+function leaveFloat() {
+  const f = Float.cur, a = f && f.panel.contains(document.activeElement) ? f.anchor : null;
+  closeFloat();
+  if (a && a.focus) a.focus({ preventScroll: true });
+}
+
+// ================================================================ dialogs: the focus stays inside, and goes back
+// Every dialog is a layer in #modal-root, whichever file opens it. While one is open Tab goes round inside the topmost
+// one; closed, the focus is again where it was (what a menu opened from counts for its item). WAI-ARIA dialog pattern.
+const FOCUSABLE = "a[href], button, input, textarea, select, summary, [tabindex]";
+const topDialog = () => { const r = $("#modal-root"); return r ? r.lastElementChild : null; };
+function initDialogs() {
+  const root = $("#modal-root"), backs = new Map();
+  let last = null;
+  const spot = (el) => ({ el, parts: spotOf(el, document.body) });
+  document.addEventListener("focusin", (e) => {
+    const f = Float.cur, layer = [...root.children].find((x) => x.contains(e.target));
+    if (layer && !backs.has(layer)) return;   // the new dialog's own first focus: what was before it is asked for next
+    const el = f && f.panel.contains(e.target) ? f.anchor : e.target;
+    if (el instanceof Element) last = spot(el);
+  });
+  const back = (b) => {
+    if (!b || (document.activeElement && document.activeElement !== document.body)) return;
+    let el = b.el;
+    if (!el.isConnected) {   // drawn anew meanwhile: its place, when only one is like it
+      const all = [...document.querySelectorAll(el.tagName)].filter((x) => atSpot(x, document.body, b.parts));
+      el = all.length === 1 ? all[0] : null;
+    }
+    if (el) el.focus({ preventScroll: true });
+  };
+  new MutationObserver((muts) => {
+    let gone = null;
+    for (const m of muts) for (const n of m.removedNodes) if (backs.has(n)) { gone = gone || backs.get(n); backs.delete(n); }
+    for (const n of root.children) {
+      if (backs.has(n)) continue;
+      backs.set(n, gone && !(last && last.el.isConnected) ? gone : last);
+      setTimeout(() => {   // a dialog that focuses nothing itself takes the focus as a whole
+        const box = n.querySelector("[role=dialog]") || n;
+        if (!n.isConnected || topDialog() !== n || n.contains(document.activeElement) || Float.cur) return;
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+      }, 0);
+    }
+    if (gone) back(gone);
+  }).observe(root, { childList: true });
+  document.addEventListener("keydown", (e) => {
+    const top = e.key === "Tab" && topDialog();
+    if (!top || (Float.cur && Float.cur.panel.contains(document.activeElement))) return;
+    const all = [...top.querySelectorAll(FOCUSABLE)].filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+    if (!all.length) { e.preventDefault(); return; }
+    const a = document.activeElement, at = all.indexOf(a), inside = top.contains(a);
+    if (e.shiftKey ? at === 0 || !inside || (at < 0 && a.matches("[role=dialog]")) : at === all.length - 1 || !inside) {
+      e.preventDefault();
+      all[e.shiftKey ? all.length - 1 : 0].focus();
+    }
+  }, true);
+}
+
+// tabs: the arrows go along the row, Enter or Space opens the one reached
+document.addEventListener("keydown", (e) => {
+  const tab = e.target.closest && e.target.closest("[role=tab]"), row = tab && tab.closest("[role=tablist]");
+  if (!row || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || e.target !== tab) return;
+  stepTo(e, [...row.querySelectorAll("[role=tab]")].filter((x) => !x.disabled && x.getClientRects().length), tab, false);
+});
+// Left / Right (and Up / Down), Home and End along a row of buttons; the one reached, or null
+function stepTo(e, all, from, upDown = true) {
+  const i = all.indexOf(from), n = all.length;
+  const to = e.key === "ArrowRight" || (upDown && e.key === "ArrowDown") ? (i + 1) % n : e.key === "ArrowLeft" || (upDown && e.key === "ArrowUp") ? (i - 1 + n) % n
+    : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+  if (to < 0) return null;
+  e.preventDefault();
+  all[to].focus();
+  return all[to];
 }
 
 // ================================================================ select
@@ -740,7 +848,7 @@ function uiSelect(o) {
       if (e.key === "ArrowDown" && n) { e.preventDefault(); active = (active + 1) % n; paintList(); }
       else if (e.key === "ArrowUp" && n) { e.preventDefault(); active = (active - 1 + n) % n; paintList(); }
       else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (found[active]) choose(found[active].value); }
-      else if (e.key === "Tab") closeFloat();
+      else if (e.key === "Tab") leaveFloat();
     });
     // open on the chosen one
     const at = opts.filter((x) => !x.disabled).findIndex((x) => same(x.value, val));
@@ -791,15 +899,35 @@ function uiSelect(o) {
 // (a dialog waiting for Done) needs no repaint; callers that repaint simply replace it.
 function uiSeg(options, value, onChange, { cls = "", disabled = false, label = "" } = {}) {
   let cur = value;
-  const btns = options.map((x) => h("button", { type: "button", role: "radio", "aria-checked": String(x.value === cur),
-    class: x.value === cur ? "on" : "", disabled, title: x.tip, "data-value": x.value,
+  const btns = options.map((x) => h("button", { type: "button", role: "radio",
+    disabled, title: x.tip, "data-value": x.value,
     onclick: () => {
       if (x.value === cur) return;
       cur = x.value;
-      for (const b of btns) { const on = b.dataset.value === String(cur); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); }
+      paint();
       onChange(x.value);
     } }, x.label));
-  return h("div", { class: "seg " + cls, role: "radiogroup", "aria-label": label }, btns);
+  // one stop for Tab, the chosen one; the arrows choose the next, as in any radio group
+  const paint = () => btns.forEach((b, i) => {
+    const on = options[i].value === cur;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on || (i === 0 && !options.some((x) => x.value === cur)) ? 0 : -1;
+  });
+  paint();
+  return h("div", { class: "seg " + cls, role: "radiogroup", "aria-label": label,
+    onkeydown: (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const to = stepTo(e, btns.filter((b) => !b.disabled), e.target);
+      if (!to) return;
+      const row = e.currentTarget.parentElement;
+      to.click();
+      if (to.isConnected || document.activeElement !== document.body) return;
+      // the pick drew its part of the page anew: the same button there takes the focus
+      const again = [...((row && row.isConnected ? row : document).querySelectorAll(`.seg [data-value="${CSS.escape(to.dataset.value)}"]`))]
+        .find((b) => b.closest(".seg").getAttribute("aria-label") === label);
+      if (again) again.focus({ preventScroll: true });
+    } }, btns);
 }
 
 // ================================================================ colour picker
@@ -851,14 +979,15 @@ function initContextMenu() {
     if (!field && !selected) return;
     e.preventDefault();
     const ro = field && (field.readOnly || field.disabled);
+    const back = () => { if (field && document.activeElement !== field) field.focus({ preventScroll: true }); };   // opened by the keyboard, the menu had the focus
     const items = [
-      field && { label: t("Cut"), icon: "scissors", hint: "Ctrl+X", disabled: ro || !hasFieldSel, keepFocus: true, onClick: () => document.execCommand("cut") },
-      { label: t("Copy"), icon: "copy", hint: "Ctrl+C", disabled: field ? !hasFieldSel : !selected, keepFocus: true, onClick: () => document.execCommand("copy") },
+      field && { label: t("Cut"), icon: "scissors", hint: "Ctrl+X", disabled: ro || !hasFieldSel, keepFocus: true, onClick: () => { back(); document.execCommand("cut"); } },
+      { label: t("Copy"), icon: "copy", hint: "Ctrl+C", disabled: field ? !hasFieldSel : !selected, keepFocus: true, onClick: () => { back(); document.execCommand("copy"); } },
       field && { label: t("Paste"), icon: "clipboard", hint: "Ctrl+V", disabled: ro, keepFocus: true, onClick: () => pasteInto(field) },
       field && "sep",
       field && { label: t("Select all"), icon: "selectAll", hint: "Ctrl+A", keepFocus: true, onClick: () => { field.focus(); field.select(); } },
     ];
-    openMenu(pointAnchor(e.clientX, e.clientY), items, { minWidth: 168 });
+    openMenu({ ...pointAnchor(e.clientX, e.clientY), focus: back }, items, { minWidth: 168 });
   });
 }
 async function pasteInto(field) {

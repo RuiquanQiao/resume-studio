@@ -11,22 +11,52 @@ const P = {
   side: false,       // the versions list is open
   view: null,        // an old version open instead of the plan: {n, at, why, by, text}
   compare: false,    // that version shown as its changes against the plan now
+  error: "",         // why the plan could not be loaded, while there is none to show
+  busy: 0,           // ticks and a save on their way: an answer asked for before them is older than what is on screen
+  seq: 0,            // counts them
+  again: false,      // the plan is asked for again once they are done
+  ticks: null, ticking: 0,   // the boxes ticked and not saved yet, one after the other
 };
 
 async function loadPlan() {
-  try { P.data = await api("GET", "/api/plan"); } catch (_) { return; }
+  const n = P.seq;
+  let data;
+  try { data = await api("GET", "/api/plan"); }
+  catch (e) { P.error = e.message; if (!P.data && W.ws === "plan") paintPlan(); return; }
+  if (P.busy) { P.again = true; return; }
+  if (n !== P.seq) return loadPlan();
+  P.data = data;
+  P.error = "";
+  if (!P.editing) takePlanDraft();
+  if (P.editing) P.stale = data.digest !== P.base;
   if (P.view && !P.data.versions.some((v) => v.n === P.view.n)) P.view = null;
   if (W.ws !== "plan") return;
   paintPlan();
   renderWsTools();
   renderComposerState();
 }
+function planBusy(on) {
+  P.busy += on ? 1 : -1;
+  P.seq += 1;
+  if (!P.busy && P.again) { P.again = false; loadPlan(); }
+}
 
 function listenPlan(es) {
-  es.addEventListener("plan", () => {
-    if (P.editing && P.data) P.stale = true;
-    loadPlan();
-  });
+  es.addEventListener("plan", () => loadPlan());
+}
+
+// What is typed and not saved yet is kept on this computer, per data file, and is in the editor again when the
+// window opens anew (a language picked in Settings, another data file, F5)
+const planDraftKey = () => "plan-draft:" + (S ? S.data_path : "");
+function keepPlanDraft() {
+  store(planDraftKey(), P.editing && (P.draft !== P.orig || P.why) ? JSON.stringify({ draft: P.draft, orig: P.orig, why: P.why, base: P.base }) : null);
+}
+function takePlanDraft() {
+  let d = null;
+  try { d = JSON.parse(store(planDraftKey()) || "null"); } catch (_) { /* none */ }
+  if (!d || typeof d.draft !== "string" || d.draft === P.data.text) { if (d) store(planDraftKey(), null); return; }
+  Object.assign(P, { editing: true, view: null, draft: d.draft, orig: d.orig, why: d.why || "", base: d.base });
+  toast(t("Your unsaved changes to the plan have been restored"));
 }
 
 const planWhen = (iso) => String(iso || "").slice(0, 16).replace("T", " ");
@@ -39,6 +69,10 @@ function paintPlan() {
   // a field being typed in keeps its focus and caret: only the bar above it follows
   if (P.editing && el.querySelector(".plan-text")) { paintPlanEditBar(); return; }
   // "loading" tells it from the plan that is empty: both sit in the middle the same way
+  if (!P.data && P.error) {
+    el.replaceChildren(h("div", { class: "plan-empty failed" }, loadFailed(P.error, () => { P.error = ""; paintPlan(); loadPlan(); }, t("The plan could not be loaded"))));
+    return;
+  }
   if (!P.data) { el.replaceChildren(h("div", { class: "plan-empty loading" }, h("p", { class: "muted" }, t("Loading…")))); return; }
   let main;
   if (P.editing) main = planEditor();
@@ -61,6 +95,9 @@ function planDoc(text, live) {
   art.querySelectorAll("li.task > .check").forEach((c, i) => {
     if (!live) { c.classList.add("ro"); return; }
     c.tabIndex = 0;
+    const words = c.parentElement.cloneNode(true);   // named by its own line, without the lines under it
+    words.querySelectorAll("ul, ol").forEach((x) => x.remove());
+    c.setAttribute("aria-label", words.textContent.trim());
     setTip(c, c.classList.contains("on") ? t("Mark as not done") : t("Mark as done"));
     const go = () => tickPlan(i, !c.classList.contains("on"), c);
     c.addEventListener("click", go);
@@ -69,20 +106,33 @@ function planDoc(text, live) {
   return art;
 }
 
-async function tickPlan(index, done, box) {
+// Ticks go one after the other, each naming the version the last one made; the page is drawn anew after the last, so
+// the ones ticked meanwhile keep their sign. One refused: the rest are not sent, the plan as it is shows again.
+const planBoxes = () => [...document.querySelectorAll("#planspace .plan-doc li.task > .check")];
+function tickPlan(index, done, box) {
   box.classList.toggle("on", done);
   box.setAttribute("aria-checked", String(done));
-  const focused = document.activeElement === box;
-  try {
-    P.data = await api("POST", "/api/plan/tick", { index, done, base: P.data.digest });
-    paintPlan();
-    const again = document.querySelectorAll("#planspace .plan-doc li.task > .check")[index];
-    if (focused && again) again.focus();
-  }
-  catch (e) {
-    toast(e.status === 409 ? t("The plan changed meanwhile; look again and tick it once more") : e.message);
-    loadPlan();
-  }
+  planBusy(true);
+  P.ticking += 1;
+  P.ticks = (P.ticks || Promise.resolve(true)).then(async (fine) => {
+    if (fine) {
+      try { P.data = await api("POST", "/api/plan/tick", { index, done, base: P.data.digest }); }
+      catch (e) {
+        toast(e.status === 409 ? t("The plan changed meanwhile; look again and tick it once more") : e.message);
+        P.again = true;
+        fine = false;
+      }
+    }
+    P.ticking -= 1;
+    if (!P.ticking) {
+      const at = planBoxes().indexOf(document.activeElement);
+      P.ticks = null;
+      if (W.ws === "plan") paintPlan();
+      if (at >= 0 && planBoxes()[at]) planBoxes()[at].focus({ preventScroll: true });
+    }
+    planBusy(false);
+    return fine;
+  });
 }
 
 // ---------------------------------------------------------------- editing it yourself
@@ -98,6 +148,7 @@ function startPlanEdit() {
 
 function endPlanEdit() {
   P.editing = false; P.stale = false;
+  keepPlanDraft();
   paintPlan();
   renderWsTools();
   renderComposerState();
@@ -111,9 +162,15 @@ async function cancelPlanEdit() {
 }
 
 async function savePlanEdit(force = false) {
+  if (P.saving) return;   // pressed twice: one version
+  const sent = P.draft, why = P.why;
+  P.saving = true;
+  planBusy(true);
   try {
-    P.data = await api("PUT", "/api/plan", { text: P.draft, why: P.why, base: force ? null : P.base });
+    P.data = await api("PUT", "/api/plan", { text: sent, why, base: force ? null : P.base });
   } catch (e) {
+    P.saving = false;
+    planBusy(false);
     if (e.status !== 409) { toast(e.message); return; }
     const ok = await modal({ title: t("The plan changed while you were editing it"),
       message: t("The AI or another editor changed it after you started. Save yours anyway? What it said now stays in the versions."),
@@ -121,14 +178,22 @@ async function savePlanEdit(force = false) {
     if (ok) savePlanEdit(true);
     return;
   }
+  P.saving = false;
   const v = P.data.versions[P.data.versions.length - 1];
-  endPlanEdit();
+  if (P.editing && P.draft !== sent) {   // typed on while it was being saved: that is still to be saved
+    Object.assign(P, { orig: sent, base: P.data.digest, stale: false });
+    if (P.why === why) { P.why = ""; const w = $("#planspace .plan-why"); if (w) w.value = ""; }
+    keepPlanDraft();
+    paintPlanEditBar();
+    renderWsTools();
+  } else endPlanEdit();
+  planBusy(false);
   if (v) toast(t("Saved as v{n}", { n: v.n }));
 }
 
 function planEditor() {
   const ta = h("textarea", { class: "plan-text", spellcheck: "false", "aria-label": t("Your plan, in Markdown"), value: P.draft,
-    oninput: (e) => { P.draft = e.target.value; },
+    oninput: (e) => { P.draft = e.target.value; keepPlanDraft(); },
     onkeydown: (e) => {
       if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "s" || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); savePlanEdit(); }
       if (e.key === "Escape" && !Float.cur) { e.preventDefault(); cancelPlanEdit(); }
@@ -148,7 +213,7 @@ function paintPlanEditBar() {
   bar.replaceChildren(...[
     P.stale && planStale(),
     h("input", { class: "plan-why", value: P.why, maxlength: 300, placeholder: t("Why it changed (optional, kept with the version)"),
-      "aria-label": t("Why it changed"), oninput: (e) => { P.why = e.target.value; },
+      "aria-label": t("Why it changed"), oninput: (e) => { P.why = e.target.value; keepPlanDraft(); },
       onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); savePlanEdit(); } } }),
     h("button", { class: "btn", onclick: cancelPlanEdit }, t("Cancel")),
     h("button", { class: "btn primary", id: "plan-save", title: "Ctrl+S", onclick: () => savePlanEdit() }, t("Save"))].filter(Boolean));
@@ -193,7 +258,8 @@ function planVersionView() {
       : planDoc(v.text || "", false));
 }
 
-async function restorePlan(n) {
+const restorePlan = (n) => once("plan-restore", () => restorePlanNow(n));
+async function restorePlanNow(n) {
   try { P.data = await api("POST", `/api/plan/versions/${n}/restore`); } catch (e) { toast(e.message); return; }
   P.view = null;
   const v = P.data.versions[P.data.versions.length - 1];

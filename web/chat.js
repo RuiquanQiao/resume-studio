@@ -147,30 +147,30 @@ let pendingAiNewChat;
 function aiNewChatField() {
   pendingAiNewChat = undefined;
   const box = h("div", { class: "field", id: "ai-new-chat" });
-  const paint = () => {
+  const paint = () => keepFocus(box, () => {
     const on = pendingAiNewChat ?? aiNewChat();
     box.replaceChildren(h("button", { type: "button", class: "check-row", role: "checkbox", "aria-checked": String(on),
       onclick: () => { pendingAiNewChat = !on; paint(); } }, h("span", { class: "check" + (on ? " on" : "") }),
     h("span", null, t("Buttons that ask the AI start a new chat"),
       h("span", { class: "hint" }, t("A new chat starts small, so each button uses less of your plan than going on in a long chat. Off: buttons go on in the chat that is open")))));
-  };
+  });
   paint();
   return box;
 }
 async function applyAiNewChat() {
   if (pendingAiNewChat === undefined) return;
-  const v = pendingAiNewChat;
+  const v = pendingAiNewChat;   // like every pick in Settings, let go only once it is saved: refused, Done sends it again
+  if (v !== aiNewChat()) {
+    const r = await api("PUT", "/api/prefs", { ai_new_chat: v });
+    if (S && S.claude) S.claude.ai_new_chat = r.ai_new_chat;
+  }
   pendingAiNewChat = undefined;
-  if (v === aiNewChat()) return;
-  const r = await api("PUT", "/api/prefs", { ai_new_chat: v });
-  if (S && S.claude) S.claude.ai_new_chat = r.ai_new_chat;
 }
 let pendingAgentSetting;
 async function applyAgentSetting() {
   if (!pendingAgentSetting) return;
-  const id = pendingAgentSetting;
+  await pickAgent(agentOf(pendingAgentSetting));
   pendingAgentSetting = undefined;
-  await pickAgent(agentOf(id));
 }
 function agentShortOf(chatId) {
   const c = ui.chat.list.find((x) => x.id === chatId);

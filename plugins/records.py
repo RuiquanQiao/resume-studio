@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from core.i18n import t
+from core.i18n import current, t
 
 from . import manifest
 from core.atomic import replace as atomic_replace
@@ -105,11 +105,12 @@ class Records:
             if not p:
                 raise ValueError(t("{plugin} {collection} has no property “{name}”; it has: {keys}", plugin=self.m["id"], collection=cid, name=k, keys=", ".join(props)))
             out[k] = self._link(p, v, data if data is not None else self._load()) if p["type"] == "relation" else value(p, v)
-        title = next(p["key"] for p in c["properties"] if p["type"] == "title")
+        tp = next(p for p in c["properties"] if p["type"] == "title")
+        title = tp["key"]
         if new and not out.get(title):
-            raise ValueError(t("Give it a {field}", field=title))
+            raise ValueError(t("Give it a {field}", field=_name(tp)))
         if not new and title in out and not out[title]:
-            raise ValueError(t("The {field} can't be empty", field=title))
+            raise ValueError(t("The {field} can't be empty", field=_name(tp)))
         return out
 
     def _link(self, p: dict, v: Any, data: dict) -> Any:
@@ -121,19 +122,19 @@ class Records:
         many = bool(p.get("multiple"))
         xs = v if isinstance(v, list) else [] if v in (None, "") else [v]
         if not many and len(xs) > 1:
-            raise ValueError(t("{field}: one record, not a list", field=p["key"]))
+            raise ValueError(t("{field}: one record, not a list", field=_name(p)))
         out: list[str] = []
         for x in xs:
             s = " ".join(str(x).split()) if isinstance(x, (str, int)) and not isinstance(x, bool) else None
             if s is None:
-                raise ValueError(t("{field}: a record's id or title", field=p["key"]))
+                raise ValueError(t("{field}: a record's id or title", field=_name(p)))
             if not s:
                 continue
             hit = next((r for r in rows if r["id"] == s), None) or next(
                 (r for r in rows if str(r.get(tkey) or "").casefold() == s.casefold()), None)
             if not hit:
-                raise ValueError(t("{field}: {collection} has no record “{value}”", field=p["key"],
-                                   collection=manifest.local(target["name"], "en"), value=s))
+                raise ValueError(t("{field}: {collection} has no record “{value}”", field=_name(p),
+                                   collection=manifest.local(target["name"], current()), value=s))
             if hit["id"] not in out:
                 out.append(hit["id"])
         return out if many else (out[0] if out else "")
@@ -191,6 +192,11 @@ class Records:
             raise KeyError(f"no record {rid!r} in {self.m['id']} {cid}")
 
 
+def _name(p: dict) -> str:
+    """The property as the window calls it: an error names the field the user sees, not its key."""
+    return manifest.local(p.get("label") or p["key"], current())
+
+
 def value(p: dict, v: Any) -> Any:
     """`v` as property `p` keeps it; ValueError says what is wrong. "" or None clears it."""
     if v is None or (isinstance(v, str) and not v.strip()):
@@ -198,23 +204,23 @@ def value(p: dict, v: Any) -> Any:
     kind = p["type"]
     if kind == "number":
         if isinstance(v, bool):
-            raise ValueError(t("{field}: a number", field=p["key"]))
+            raise ValueError(t("{field}: a number", field=_name(p)))
         try:
             n = float(str(v).replace(",", "").strip())
         except ValueError:
-            raise ValueError(t("{field}: a number, not “{value}”", field=p["key"], value=v))
+            raise ValueError(t("{field}: a number, not “{value}”", field=_name(p), value=v))
         return int(n) if n.is_integer() else n
     if not isinstance(v, (str, int, float)) or isinstance(v, bool):
-        raise ValueError(t("{field}: a text value", field=p["key"]))
+        raise ValueError(t("{field}: a text value", field=_name(p)))
     s = str(v).strip()
     if kind == "date":
         try:
             return dt.date.fromisoformat(s[:10]).isoformat()
         except ValueError:
-            raise ValueError(t("{field}: a date as YYYY-MM-DD, not “{value}”", field=p["key"], value=s))
+            raise ValueError(t("{field}: a date as YYYY-MM-DD, not “{value}”", field=_name(p), value=s))
     if kind == "url":
         if not re.match(r"^https?://\S+$", s):
-            raise ValueError(t("{field}: an http(s):// address, not “{value}”", field=p["key"], value=s))
+            raise ValueError(t("{field}: an http(s):// address, not “{value}”", field=_name(p), value=s))
         return s[:2000]
     if kind == "select":
         vals = [o["value"] for o in p["options"]]
@@ -224,7 +230,7 @@ def value(p: dict, v: Any) -> Any:
         for o in p["options"]:
             if s.casefold() in {x.casefold() for x in o["label"].values()}:
                 return o["value"]
-        raise ValueError(t("{field}: one of {values}, not “{value}”", field=p["key"], values=", ".join(vals), value=s))
+        raise ValueError(t("{field}: one of {values}, not “{value}”", field=_name(p), values=", ".join(vals), value=s))
     if kind in ("title", "text"):
         return " ".join(s.split())[:300]
     return s[:20000]   # longtext

@@ -157,7 +157,7 @@ const repaintCopy = () => { if (W.ws === "fill") paintFill(); };
 
 // typing in a field: saved a moment after the last key. What is typed is kept beside the page until the server has it,
 // so a page drawn anew meanwhile shows it, and a save that was refused loses nothing
-const draftOf = (item, field) => F.drafts.get(`${F.site}|${item}|${field}`);
+const fieldDraft = (item, field) => F.drafts.get(`${F.site}|${item}|${field}`);
 function draftSet(item, field, value) {
   const key = `${F.site}|${item}|${field}`, was = F.drafts.get(key);
   if (was) clearTimeout(was.timer);
@@ -787,7 +787,7 @@ function fieldEdit(v, it, b, f, refValue, busy) {
   const site = fillSite();
   const item = it.id;
   const key = `${item}|${f}`;
-  const draft = draftOf(item, f), bad = !!draft && draft.bad;
+  const draft = fieldDraft(item, f), bad = !!draft && draft.bad;
   const value = draft ? draft.value : String((it.fields || {})[f] || "");
   const was = b ? String((b.fields || {})[f] || "") : null;
   const conflict = v.conflicts[(item === "basics" ? "basics" : item) + "." + f];
@@ -849,7 +849,7 @@ function dateEdit(it, f, key, value, busy, mark) {
 
 function skillsCard(v, local, base, ref, busy) {
   const site = fillSite();
-  const draft = draftOf("skills", "skills"), bad = !!draft && draft.bad;
+  const draft = fieldDraft("skills", "skills"), bad = !!draft && draft.bad;
   const value = draft ? draft.value : (local.skills || []).join("\n");
   const ta = h("textarea", { class: "ff-to" + (bad ? " unsaved" : ""), rows: 3, onblur: () => leftField("skills", "skills"), spellcheck: "false", disabled: busy, "aria-label": t("Skills"), "data-edit": "skills|skills",
     oninput: (e) => { autosizeFull(e.target); typed("skills", "skills", e.target.value); } }, value);

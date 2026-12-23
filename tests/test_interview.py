@@ -251,3 +251,23 @@ def test_the_window_records_a_round_and_the_buttons_run_a_mock_and_a_review(serv
     m = server.req("POST", f"/api/interviews/{iid}/sessions", {"items": []})[1]["session"]
     assert send(action="iv_review", interview_id=iid, session_id=m)[0] == 400      # a mock interview is not reviewed
     assert server.req("DELETE", f"/api/interviews/{iid}/sessions/{sid}")[0] == 200
+
+
+def test_a_records_links_follow_the_question_they_name_when_one_is_deleted(server):
+    """A record names a bank question by its place: with one deleted before it, the feedback showed under another."""
+    qs = "/api/interviews/G/questions"
+    for q in ("甲", "乙", "丙"):
+        server.req("POST", qs, {"cat": "tech", "q": q})
+    server.req("POST", qs, {"path": [2], "q": "丙的追问一"})
+    server.req("POST", qs, {"path": [2], "q": "丙的追问二"})
+    for q in ("一", "二"):
+        server.req("POST", "/api/entries/EXP-002/questions", {"q": q})
+    refs = ["0", "1", "2", "2.1", "EXP-002/1", "EXP-0021/1", "EXP-002/0", "看不懂"]
+    server.req("POST", "/api/interviews/G/sessions", {"kind": "mock", "items": [{"q": r, "ref": r} for r in refs]})
+    now = lambda: {x["q"]: x.get("ref") for x in server.req("GET", "/api/interviews")[1]["interviews"][0]["sessions"][0]["items"]}  # noqa: E731
+    server.req("POST", qs + "/remove", {"path": [1]})
+    assert [now()[r] for r in ("0", "1", "2", "2.1", "EXP-002/1")] == ["0", None, "1", "1.1", "EXP-002/1"]
+    server.req("POST", qs + "/remove", {"path": [1, 0]})
+    assert now()["2.1"] == "1.0" and now()["2"] == "1"
+    server.req("POST", "/api/entries/EXP-002/questions/remove", {"path": [0]})
+    assert (now()["EXP-002/1"], now()["EXP-002/0"], now()["EXP-0021/1"], now()["看不懂"]) == ("EXP-002/0", None, "EXP-0021/1", "看不懂")

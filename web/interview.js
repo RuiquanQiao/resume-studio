@@ -20,11 +20,15 @@ const IV = {
   pending: new Map(),  // "src|path|field" -> text typed and not saved yet
   timers: new Map(),
   mockCfg: { count: 8, scope: "todo" },
-  mock: null,          // a mock interview going on in the chat: {iid, before}
+  mock: undefined,     // a mock interview going on in the chat: {iid, before, chat}; read with ivInit
   recTimer: null,      // a record's edit, saved a moment after the last keystroke
   recEdit: null,       // the record last edited, {iid, rec}
   recSaving: 0,        // saves of a record on their way
   recSeq: 0,           // counts a record's edits and saves
+  recDirty: new Map(), // records with edits still to be saved (or refused): id -> {iid, rec}
+  saving: new Map(),   // question fields on their way: the same keys as pending
+  retry: null,         // asks again a while after a save was refused
+  error: "",           // why the interviews could not be loaded, while there are none to show
 };
 const IV_ORDER = ["intro", "entry", "tech", "behavior", "company", "reverse"];
 const ivCatName = (c) => ({ intro: t("Self-introduction"), entry: t("Your experience"), tech: t("Technical fundamentals"),
@@ -44,14 +48,22 @@ function ivInit() {
   if (IV.cur === null) IV.cur = store("iv-cur") || "G";
   if (IV.hidden === null) IV.hidden = store("iv-hidden") === "1";
   if (IV.tab === null) IV.tab = store("iv-tab") || "bank";
+  if (IV.mock === undefined) { try { IV.mock = JSON.parse(store(ivMockKey()) || "null"); } catch (_) { IV.mock = null; } }
 }
+// the mock interview going on outlives a reload (its chat does): kept per data file
+const ivMockKey = () => "iv-mock:" + (S ? S.data_path : "");
+function ivSetMock(m) { IV.mock = m; store(ivMockKey(), m ? JSON.stringify(m) : null); }
+// its chat was deleted: nothing left to end or score
+const ivMockGoing = (iv) => !!IV.mock && IV.mock.iid === iv.id
+  && (!IV.mock.chat || !ui.started || ui.chat.list.some((c) => c.id === IV.mock.chat));
 
 // A record being edited stays the one on screen until what was typed is saved: an answer asked for before the save
 // had the old text, and a question just added vanished from the page and from the save after it (CI, 2026-12-22).
 // `n`: the record edits counted when the answer was asked for.
 function ivTake(data, n = IV.recSeq) {
-  const mine = IV.recEdit;
-  if (mine && (IV.recDirty || IV.recSaving || IV.recSeq !== n)) {
+  const all = new Map(IV.recDirty);
+  if (IV.recEdit && (IV.recSaving || IV.recSeq !== n)) all.set(IV.recEdit.rec.id, IV.recEdit);
+  for (const mine of all.values()) {
     const iv = data.interviews.find((x) => x.id === mine.iid);
     const i = iv ? (iv.sessions || []).findIndex((x) => x.id === mine.rec.id) : -1;
     if (i >= 0) {
@@ -74,7 +86,8 @@ async function loadInterviewsOnce() {
   ivInit();
   const n = IV.recSeq;
   let data;
-  try { data = await api("GET", "/api/interviews"); } catch (_) { return; }
+  try { data = await api("GET", "/api/interviews"); } catch (e) { IV.error = e.message; if (!IV.data) paintInterview(); return; }
+  IV.error = "";
   ivTake(data, n);
   if (!ivList().some((x) => x.id === IV.cur)) IV.cur = IV.data.general;
   // a mock interview recorded by the AI: its record opens by itself
@@ -82,7 +95,7 @@ async function loadInterviewsOnce() {
     const iv = ivList().find((x) => x.id === IV.mock.iid);
     const mocks = iv ? ivRecords(iv, "mock") : [];
     if (mocks.length > IV.mock.before) {
-      IV.mock = null;
+      ivSetMock(null);
       if (iv.id === IV.cur && IV.tab === "mock") IV.rec = mocks[0].id;
     }
   }
@@ -149,48 +162,65 @@ function ivFromRef(ref) {
 }
 
 // ---------------------------------------------------------------- saving
-const ivKey = (src, path, field) => `${src}|${path.join(".")}|${field}`;
+// an interview's own questions are told apart by it; an entry's are the same in every interview
+const ivKey = (src, path, field, iid = IV.cur) => `${src === "iv" ? iid : ""}|${src}|${path.join(".")}|${field}`;
 function ivVal(src, path, field, q) {
   const k = ivKey(src, path, field);
   return IV.pending.has(k) ? IV.pending.get(k) : (q && q[field]) || "";
 }
-const ivUrl = (src) => (src === "iv" ? `/api/interviews/${encodeURIComponent(IV.cur)}/questions` : `/api/entries/${encodeURIComponent(src)}/questions`);
+const ivUrl = (src, iid = IV.cur) => (src === "iv" ? `/api/interviews/${encodeURIComponent(iid)}/questions` : `/api/entries/${encodeURIComponent(src)}/questions`);
 
 // what is typed shows at once and is saved a moment later, one field at a time (never the whole list), so what the
 // AI or the resume editor changes meanwhile stays
 function ivType(src, path, field, value) {
   const k = ivKey(src, path, field);
-  const iid = IV.cur;
   IV.pending.set(k, value);
   const q = ivAt(src, path);
   if (q) q[field] = value;
   setSaveStatus(t("Unsaved"));
   clearTimeout(IV.timers.get(k));
-  IV.timers.set(k, setTimeout(() => ivFlush(k, src, path, field, iid), 500));
+  IV.timers.set(k, setTimeout(() => ivFlush(k), 500));
 }
-async function ivFlush(k, src, path, field, iid) {
+// The text leaves `pending` only once it is saved: refused, it stays on screen and is sent again (ivRefused).
+function ivFlush(k) {
+  clearTimeout(IV.timers.get(k));
   IV.timers.delete(k);
-  if (!IV.pending.has(k)) return;
-  const value = IV.pending.get(k);
-  const url = src === "iv" ? `/api/interviews/${encodeURIComponent(iid)}/questions` : ivUrl(src);
+  if (!IV.pending.has(k)) return IV.saving.get(k);
+  if (IV.saving.has(k) && !leaving) return IV.saving.get(k).then(() => ivFlush(k));   // in order: the older text never lands last
+  const [iid, src, p, field] = k.split("|"), value = IV.pending.get(k);
   setSaveStatus(t("Saving…"));
-  try {
-    await api("PUT", url, { path, [field]: value });
+  const put = api("PUT", ivUrl(src, iid), { path: p.split(".").map(Number), [field]: value }).then(() => {
     if (IV.pending.get(k) === value) IV.pending.delete(k);
-    if (!IV.pending.size) setSaveStatus(t("Saved"));
-  } catch (e) {
-    IV.pending.delete(k);
-    setSaveStatus(e.message, true);
-    toast(e.message);
-  }
+    ivSaved();
+  }, (e) => {
+    // the question itself is gone (deleted elsewhere): there is nowhere to save it
+    if (e.status === 404) IV.pending.delete(k);
+    ivRefused(e, e.status === 404);
+  }).finally(() => IV.saving.delete(k));
+  IV.saving.set(k, put);
+  return put;
 }
 async function ivFlushAll() {
-  await Promise.all([...IV.timers.keys()].map((k) => {
-    clearTimeout(IV.timers.get(k));
-    const [src, p, field] = k.split("|");
-    return ivFlush(k, src, p.split(".").map(Number), field, IV.cur);
-  }));
+  const all = [...new Set([...IV.pending.keys(), ...IV.saving.keys()])].map((k) => ivFlush(k));
+  if (leaving) ivRecFlush();   // the page goes before anything can be waited for
+  await Promise.all(all);
   await ivRecFlush();
+}
+const ivUnsaved = () => IV.pending.size + IV.recDirty.size > 0;
+function ivSaved() {
+  if (ivUnsaved()) return;
+  IV.refused = false;
+  setSaveStatus(t("Saved"));
+}
+// said once, then tried again every few seconds until it is taken
+function ivRefused(e, gone = false) {
+  IV.why = e.message;
+  setSaveStatus(e.message, true);
+  if (!IV.refused || gone) toast(e.message);
+  if (!ivUnsaved()) return;
+  IV.refused = true;
+  clearTimeout(IV.retry);
+  IV.retry = setTimeout(ivFlushAll, 5000);
 }
 
 async function ivSetStatus(src, path, status) {
@@ -204,7 +234,8 @@ async function ivSetStatus(src, path, status) {
 }
 
 // a new question (or, with `path`, a follow-up of that one): the field to type it in takes the focus
-async function ivAdd(src, { cat = null, path = null } = {}) {
+const ivAdd = (src, o, ev) => once("iv-add", () => ivAddNow(src, o), ev);
+async function ivAddNow(src, { cat = null, path = null } = {}) {
   await ivFlushAll();
   let r;
   try { r = await api("POST", ivUrl(src), { cat, q: "", path }); } catch (e) { toast(e.message); return; }
@@ -222,13 +253,15 @@ async function ivRemove(src, path) {
   const q = ivAt(src, path);
   if (!q) return;
   const n = ivCount(q.follow_ups);
-  const ok = await modal({ title: n ? t("Delete this question and its {n} follow-ups?", { n }) : t("Delete this question?"), ok: t("Delete"), danger: true });
+  const ok = await modal({ title: n ? t("Delete this question and its {n} follow-up?", { n }, "Delete this question and its {n} follow-ups?") : t("Delete this question?"), ok: t("Delete"), danger: true });
   if (!ok) return;
   await ivFlushAll();
+  if (ivUnsaved()) { toast(IV.why); return; }   // what is typed is not saved yet, and names its question by its place, which this moves
   let r;
   try { r = await api("POST", ivUrl(src) + "/remove", { path }); } catch (e) { toast(e.message); return; }
+  IV.recEdit = null;   // the records' links moved with the questions: they are read anew
   if (src === "iv") ivTake(r);
-  else { applyState(r); syncEditor(); scheduleRender(); }
+  else { applyState(r); syncEditor(); scheduleRender(); loadInterviews(); }
   if (IV.sel && IV.sel.src === src && path.length === 1 && IV.sel.path[0] === path[0]) IV.sel = null;
   paintInterview();
 }
@@ -282,16 +315,18 @@ function ivPredictEntry(eid) {
 }
 
 // a mock interview: the AI interviews in the chat, one question at a time; the record appears when it is scored
-async function ivMockStart() {
+const ivMockStart = () => once("iv-mock", ivMockStartNow);
+async function ivMockStartNow() {
   const iv = ivCur();
   if (!iv) return;
   await ivFlushAll();
-  IV.mock = { iid: iv.id, before: ivRecords(iv, "mock").length };
+  ivSetMock({ iid: iv.id, before: ivRecords(iv, "mock").length });
   IV.rec = null;
   paintInterview();
   try {
     await sendChat("", { action: "iv_mock", interviewId: iv.id, fresh: true, extra: { count: IV.mockCfg.count, scope: IV.mockCfg.scope } });
-  } catch (e) { IV.mock = null; paintInterview(); toast(e.message); }
+    if (IV.mock) ivSetMock({ ...IV.mock, chat: ui.chat.id });
+  } catch (e) { ivSetMock(null); paintInterview(); toast(e.message); }
 }
 function ivMockEnd() {
   const iv = ivCur();
@@ -301,12 +336,13 @@ function ivMockEnd() {
     await loadInterviews();
     const now = ivList().find((x) => x.id === iv.id);
     const mocks = now ? ivRecords(now, "mock") : [];
-    if (mocks.length > before) { IV.mock = null; IV.rec = mocks[0].id; paintInterview(); return { ok: true, say: t("The mock interview is scored and recorded") }; }
+    if (mocks.length > before) { ivSetMock(null); IV.rec = mocks[0].id; paintInterview(); return { ok: true, say: t("The mock interview is scored and recorded") }; }
     return { ok: false, say: t("The mock interview is not recorded yet; see the chat"), again: t("The mock interview is not recorded yet: score my answers and record it as asked.") };
   };
-  aiRun("ivmock:" + iv.id, () => sendChat(t("Please end the mock interview now: score my answers and record it."), { interviewId: iv.id }), check);
+  const chat = IV.mock && IV.mock.iid === iv.id && IV.mock.chat;   // where it is held, whichever chat is open now
+  aiRun("ivmock:" + iv.id, async () => { if (chat && ui.chat.id !== chat) await openChat(chat); return sendChat(t("Please end the mock interview now: score my answers and record it."), { interviewId: iv.id }); }, check);
 }
-function ivMockCancel() { IV.mock = null; paintInterview(); }
+function ivMockCancel() { ivSetMock(null); paintInterview(); }
 
 // the AI's pass over the review of a real round: feedback on each question, the bank tagged
 async function ivReviewAsk(rec) {
@@ -329,32 +365,43 @@ function ivRecord(id) { const iv = ivCur(); return iv ? (iv.sessions || []).find
 // the user's edits to a record: kept on the record at once, saved a moment after the last one
 function ivRecEdit(rec, fn, { repaint = false } = {}) {
   fn(rec);
-  IV.recDirty = IV.recEdit = { iid: IV.cur, rec };
+  IV.recEdit = { iid: IV.cur, rec };
+  IV.recDirty.set(rec.id, IV.recEdit);
   IV.recSeq += 1;
   setSaveStatus(t("Unsaved"));
   clearTimeout(IV.recTimer);
   IV.recTimer = setTimeout(ivRecFlush, 600);
   if (repaint) paintInterview();
 }
-async function ivRecFlush() {
+function ivRecFlush() {
   clearTimeout(IV.recTimer);
-  const d = IV.recDirty;
-  if (!d) return;
-  IV.recDirty = null;
+  if (IV.recPut && !leaving) return IV.recPut.then(ivRecFlush);   // in order, as ivFlush
+  if (!IV.recDirty.size) return Promise.resolve();
+  const all = [...IV.recDirty.values()];
+  IV.recDirty.clear();
   IV.recSaving += 1;
-  const r = d.rec;
   setSaveStatus(t("Saving…"));
-  try {
-    await api("PUT", `/api/interviews/${encodeURIComponent(d.iid)}/sessions/${encodeURIComponent(r.id)}`,
-      { round: r.round || "", at: r.at || "", notes: r.notes || "", items: r.items || [] });
-    setSaveStatus(t("Saved"));
-  } catch (e) { setSaveStatus(e.message, true); toast(e.message); }
-  IV.recSaving -= 1;
-  IV.recSeq += 1;
+  let failed = false;
+  IV.recPut = Promise.all(all.map((d) => {
+    const r = d.rec;
+    return api("PUT", `/api/interviews/${encodeURIComponent(d.iid)}/sessions/${encodeURIComponent(r.id)}`,
+      { round: r.round || "", at: r.at || "", notes: r.notes || "", items: r.items || [] }).catch((e) => {
+      failed = true;
+      if (e.status !== 404 && !IV.recDirty.has(r.id)) IV.recDirty.set(r.id, d);   // 404: the record was deleted elsewhere
+      ivRefused(e, e.status === 404);
+    });
+  })).then(() => {
+    IV.recSaving -= 1;
+    IV.recSeq += 1;
+    IV.recPut = null;
+    if (!failed) ivSaved();
+  });
+  return IV.recPut;
 }
 
 // a real round's review: the booked round's record, made the first time it is opened
-async function ivOpenRound(round) {
+const ivOpenRound = (round, ev) => once("iv-round", () => ivOpenRoundNow(round), ev);
+async function ivOpenRoundNow(round) {
   const iv = ivCur();
   const hit = round && ivRoundRecord(iv, round);
   if (hit) { IV.rec = hit.id; paintInterview(); return; }
@@ -369,19 +416,37 @@ async function ivOpenRound(round) {
   paintInterview();
   if (!round) setTimeout(() => { const el = $(".iv-detail .iv-rec-round"); if (el) el.focus(); }, 0);
 }
-// a booked round's review: the record of the same day (its name is in the language it was written in)
-const ivRoundRecord = (iv, r) => ivRecords(iv, "real").find((x) => String(x.at || "").slice(0, 10) === String(r.at || "").slice(0, 10));
+// a booked round's review: the record of the same day. Its name is in the language it was written in, so it counts only
+// where the day has several rounds: then the time tells them apart, and the name two of one time or one put off
+function ivRoundRecord(iv, r) {
+  const at = (x) => String(x.at || "").replace(" ", "T").slice(0, 16), day = (x) => at(x).slice(0, 10);
+  const recs = ivRecords(iv, "real").filter((x) => day(x) === day(r));
+  const others = ((iv.info && iv.info.rounds) || []).filter((x) => day(x) === day(r) && !(at(x) === at(r) && evTitle(x) === evTitle(r)));
+  if (!others.length) return recs[0];
+  const named = (x) => x.round === evTitle(r);
+  return recs.find((x) => at(x) === at(r) && named(x))
+    || (!others.some((o) => at(o) === at(r)) && recs.find((x) => at(x) === at(r)))
+    || recs.find((x) => named(x) && !others.some((o) => at(o) === at(x)));
+}
 
 async function ivRecDelete(rec) {
   const ok = await modal({ title: rec.kind === "mock" ? t("Delete this mock interview's record?") : t("Delete the review of “{round}”?", { round: rec.round || t("this round") }),
     ok: t("Delete"), danger: true });
   if (!ok) return;
-  clearTimeout(IV.recTimer);
-  IV.recDirty = null;
+  IV.recDirty.delete(rec.id);
   try { IV.data = await api("DELETE", `/api/interviews/${encodeURIComponent(IV.cur)}/sessions/${encodeURIComponent(rec.id)}`); }
   catch (e) { toast(e.message); return; }
   IV.rec = null;
   paintInterview();
+}
+
+// a question of a real round's review: asked first, as in the bank, unless nothing is written in it
+async function ivItemRemove(rec, it) {
+  if ([it.q, it.a, it.feedback].some((x) => (x || "").trim())
+    && !(await modal({ title: t("Delete this question?"), ok: t("Delete"), danger: true }))) return;
+  const now = ivRecord(rec.id) || rec;   // drawn anew while it was asked
+  const i = now.items.indexOf(it) >= 0 ? now.items.indexOf(it) : now.items.findIndex((x) => x.q === it.q && x.a === it.a);
+  if (i >= 0) ivRecEdit(now, (r) => { r.items.splice(i, 1); }, { repaint: true });
 }
 
 // a question asked in a real round, into the bank: tagged with the round, linked from the record
@@ -482,6 +547,10 @@ function paintInterview() {
   ivInit();
   const el = $("#interviewspace");
   if (!el || W.ws !== "interview") return;
+  if (!IV.data && IV.error) {
+    el.replaceChildren(h("div", { class: "iv-loading" }, loadFailed(IV.error, () => { IV.error = ""; paintInterview(); loadInterviews(); }, t("The interviews could not be loaded"))));
+    return;
+  }
   if (!IV.data || !S) {
     el.replaceChildren(h("div", { class: "iv-loading" }, h("p", { class: "muted" }, t("Loading…"))));
     return;
@@ -612,7 +681,7 @@ function ivCatGroup(iv, cat) {
   const shown = mine.filter((x) => ivShown(x.q));
   if (IV.filter !== "all" && !shown.length) return null;
   return h("section", { class: "iv-group", "data-cat": cat },
-    ivGroupHead(ivCatName(cat), mine.length ? "" : ivCatHint(cat), mine.map((x) => x.q), () => ivAdd("iv", { cat })),
+    ivGroupHead(ivCatName(cat), mine.length ? "" : ivCatHint(cat), mine.map((x) => x.q), (ev) => ivAdd("iv", { cat }, ev)),
     shown.length > 0 && h("div", { class: "iv-qs" }, shown.map((x) => ivRow("iv", x.path, x.q))));
 }
 
@@ -657,7 +726,7 @@ function ivEntryRow(e) {
       h("span", { class: "spacer" }),
       !qs.length && ui.chat.available && h("button", { class: "btn sm ghost iv-epredict", "data-ai": "entry:" + e.id, onclick: () => ivPredictEntry(e.id),
         title: t("The AI reads this entry's bullets, notes and project folders") }, icon("sparkle"), t("Predict")),
-      h("button", { class: "btn icon sm ghost iv-add", title: t("Add a question"), "aria-label": t("Add a question"), onclick: () => ivAdd(e.id) }, icon("plus"))),
+      h("button", { class: "btn icon sm ghost iv-add", title: t("Add a question"), "aria-label": t("Add a question"), onclick: (ev) => ivAdd(e.id, {}, ev) }, icon("plus"))),
     shown.length > 0 && h("div", { class: "iv-qs" }, shown.map((x) => ivRow(e.id, x.path, x.q))));
 }
 
@@ -677,7 +746,7 @@ function ivRow(src, path, q) {
 // ---- the mock tab: start one, and the ones recorded
 function ivMockList(iv) {
   const recs = ivRecords(iv, "mock");
-  const going = IV.mock && IV.mock.iid === iv.id;
+  const going = ivMockGoing(iv);
   const start = going
     ? h("div", { class: "iv-mock-card going" },
       h("div", { class: "iv-mock-t" }, h("span", { class: "iv-live", "aria-hidden": "true" }), t("The mock interview is under way in the chat on the left")),
@@ -727,7 +796,7 @@ function ivReviewList(iv) {
     const past = bookedPast(r);
     if (rec) return ivRecRow(rec, h("span", { class: "iv-rec-state done" }, t("Reviewed")));
     return h("button", { type: "button", class: "iv-rec" + (past ? "" : " ahead"), disabled: !past, "data-round": evTitle(r),
-      onclick: () => ivOpenRound(r) },
+      onclick: (ev) => ivOpenRound(r, ev) },
     h("span", { class: "iv-rec-ic" }, icon("calendar")),
     h("span", { class: "iv-rec-main" }, h("span", { class: "iv-rec-t" }, evTitle(r)), h("span", { class: "iv-rec-d" }, ivWhen(r.at))),
     h("span", { class: "iv-rec-state" }, past ? t("Review it") : t("Not yet held")));
@@ -737,7 +806,7 @@ function ivReviewList(iv) {
     h("p", { class: "iv-ghint iv-rev-hint" }, t("After each round, note what was asked and how it went; the AI comments on every answer and adds the questions to the bank, marked as asked.")),
     rows.length || others.length ? h("div", { class: "iv-rec-list" }, rows, others)
       : h("p", { class: "muted iv-ghint" }, t("No round is booked for this application yet. Book the rounds in Applying, or record one here.")),
-    h("button", { class: "btn sm iv-rev-other", onclick: () => ivOpenRound(null) }, icon("plus"), t("Record another round")));
+    h("button", { class: "btn sm iv-rev-other", onclick: (ev) => ivOpenRound(null, ev) }, icon("plus"), t("Record another round")));
 }
 
 // ---- the right column: a question of the bank
@@ -786,7 +855,7 @@ function ivDetailPane() {
     ivBasis(e, cat),
     h("div", { class: "iv-block iv-fus" },
       h("div", { class: "iv-label row" }, h("span", null, t("Follow-ups")),
-        h("button", { class: "btn icon sm ghost iv-fu-add", title: t("Add your own follow-up"), "aria-label": t("Add your own follow-up"), onclick: () => ivAdd(src, { path }) }, icon("plus"))),
+        h("button", { class: "btn icon sm ghost iv-fu-add", title: t("Add your own follow-up"), "aria-label": t("Add your own follow-up"), onclick: (ev) => ivAdd(src, { path }, ev) }, icon("plus"))),
       (q.follow_ups || []).length ? h("div", { class: "iv-fu-list" }, q.follow_ups.map((f, i) => ivFollow(src, [...path, i], f)))
         : h("p", { class: "muted iv-fu-none" }, t("What the interviewer asks after hearing your answer. Write the answer first, then let the AI follow up.")))));
 }
@@ -839,7 +908,7 @@ function ivFollow(src, path, f) {
     h("div", { class: "iv-fu-tools" },
       ui.chat.available && a.trim() && h("button", { class: "btn sm ghost", "data-ai": `ivq:${src}:${path.join(".")}`, onclick: () => ivAsk(src, path, "probe") }, icon("sparkle"), t("Follow up")),
       ui.chat.available && !a.trim() && ivVal(src, path, "q", f).trim() && h("button", { class: "btn sm ghost", "data-ai": `ivq:${src}:${path.join(".")}`, onclick: () => ivAsk(src, path, "answer") }, icon("sparkle"), t("Answer it")),
-      h("button", { class: "btn icon sm ghost", title: t("Add your own follow-up"), "aria-label": t("Add your own follow-up"), onclick: () => ivAdd(src, { path }) }, icon("plus")),
+      h("button", { class: "btn icon sm ghost", title: t("Add your own follow-up"), "aria-label": t("Add your own follow-up"), onclick: (ev) => ivAdd(src, { path }, ev) }, icon("plus")),
       h("button", { class: "btn icon sm ghost danger", title: t("Delete this question"), "aria-label": t("Delete this question"), onclick: () => ivRemove(src, path) }, icon("trash"))),
     (f.follow_ups || []).map((x, i) => ivFollow(src, [...path, i], x)));
 }
@@ -887,7 +956,7 @@ function ivRealRecord(rec) {
     h("div", { class: "iv-item-head" }, h("span", { class: "iv-item-n" }, String(i + 1)),
       field("iv-item-qin", it.q, t("What were you asked?"), t("The question"), (ev) => ivRecEdit(rec, (r) => { r.items[i].q = ev.target.value; })),
       h("button", { class: "btn icon sm ghost danger", title: t("Delete this question"), "aria-label": t("Delete this question"),
-        onclick: () => ivRecEdit(rec, (r) => { r.items.splice(i, 1); }, { repaint: true }) }, icon("trash"))),
+        onclick: () => ivItemRemove(rec, it) }, icon("trash"))),
     field("iv-item-ain", it.a, t("What you said, roughly"), t("What you said"), (ev) => ivRecEdit(rec, (r) => { r.items[i].a = ev.target.value; }), 2),
     h("div", { class: "iv-item-row" },
       uiSeg(["good", "ok", "poor"].map((v) => ({ value: v, label: ivWentName(v) })), it.went || null,
@@ -958,7 +1027,8 @@ function renderInterviewTools(el) {
 async function ivDelete(iv) {
   const n = ivCount(iv.questions), k = (iv.sessions || []).length;
   const ok = await modal({ title: t("Delete the preparation for “{name}”?", { name: ivName(iv) }),
-    message: t("Its {n} questions and {k} records go with it. The questions on your resume's entries stay.", { n, k }), ok: t("Delete"), danger: true });
+    message: t("Deleted with it: {questions}, {records}. The questions on your resume's entries are kept.",
+      { questions: t("{n} question", { n }, "{n} questions"), records: t("{n} interview record", { n: k }, "{n} interview records") }), ok: t("Delete"), danger: true });
   if (!ok) return;
   try { IV.data = await api("DELETE", `/api/interviews/${encodeURIComponent(iv.id)}`); } catch (e) { toast(e.message); return; }
   ivPick(IV.data.general);
@@ -973,7 +1043,7 @@ function interviewLine() {
   const where = ivIsGeneral(iv) ? t("the general interview preparation") : t("the interview preparation for {job}", { job: ivName(iv) });
   if (IV.tab !== "bank") {
     const r = IV.rec && ivRecord(IV.rec);
-    return r ? t("{where}, at the record {id} ({what})", { where, id: r.id, what: r.kind === "mock" ? t("a mock interview") : r.round || t("a round") }) : where;
+    return r ? t("{where}, at the record of {when} ({what})", { where, when: ivWhen(r.at), what: r.kind === "mock" ? t("a mock interview") : r.round || t("a round") }) : where;
   }
   const q = IV.sel && ivAt(IV.sel.src, IV.sel.path);
   return q && (q.q || "").trim() ? t("{where}, at the question “{question}”", { where, question: q.q.trim().slice(0, 120) }) : where;

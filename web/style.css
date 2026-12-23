@@ -23,11 +23,11 @@
   --accent-fill-hover: #2f4ae0;
   --accent-soft: #eef1ff;
   --accent-ring: rgba(61, 90, 254, .22);
-  --ok: #16a34a;
+  --ok: #117c38;
   --ok-soft: #e9f7ef;
-  --bad: #dc2626;
+  --bad: #cf2020;
   --bad-soft: #fdecec;
-  --warn: #c2700c;
+  --warn: #a05b09;
   --warn-soft: #fdf3e3;
   --violet: #7048e8;
   --violet-soft: #f2eefd;
@@ -141,7 +141,8 @@ kbd { font: var(--fs-meta) var(--mono); padding: 1px 5px; border: 1px solid var(
 .own-titlebar .topbar :is(button, a, input, select, textarea, label, [contenteditable], [role=button], [role=tab], [role=combobox], [role=menu], .select, .bchip, .vchip),
 .own-titlebar :is(.modal-back, .float, .tip, .chat-quote, .toast) { -webkit-app-region: no-drag; app-region: no-drag; }
 /* a narrow window keeps the logo and drops the name, so the row still fits beside the buttons */
-@media (max-width: 1399px) { .own-titlebar .ws-tools .btn.ghost:has(> svg) > .lbl { display: none; } }   /* icon only; the tip still names it */
+/* icon only: the label leaves the screen, not the button, so a screen reader still says it (here and below) */
+@media (max-width: 1399px) { .own-titlebar .ws-tools .btn.ghost:has(> svg) > .lbl { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 @media (max-width: 1439px) { .own-titlebar .brand > :not(.logo) { display: none; } }
 .brand { flex: none; display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: .1px; white-space: nowrap; }
 .logo { width: 24px; height: 24px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), #8b5cf6); position: relative; box-shadow: var(--shadow-sm); }
@@ -198,7 +199,7 @@ body[data-chat="off"] .workspace { grid-template-columns: minmax(600px, 1fr) 5px
   .subset-switch .select { min-width: 120px; }
   .subset-switch > #subset-version > span { display: none; }   /* the version chip is its icon; its tip says the rest */
   .subset-switch > #subset-version { min-width: auto; }   /* its floor is the icon's, with no label to keep room for */
-  .topbar .ws-btn > .lbl, .topbar .chat-toggle > .lbl { display: none; }   /* icons; each keeps its tip */
+  .topbar .ws-btn > .lbl, .topbar .chat-toggle > .lbl { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* icons; each keeps its tip */
 }
 .chat-toggle { padding: 0 10px; }
 .chat-toggle .tab-dot { margin-left: 2px; }
@@ -329,7 +330,7 @@ body[data-chat="off"] .workspace { grid-template-columns: minmax(600px, 1fr) 5px
 .composer-box textarea::placeholder { color: var(--text-3); }
 .composer-box textarea:placeholder-shown { overflow: hidden; }
 .composer-bar { display: flex; align-items: center; gap: 1px; margin: 0 -2px 0 -6px; min-width: 0; container-type: inline-size; }
-@container (max-width: 279px) { #chat-mode-btn .lbl { display: none; } #chat-mode-btn { padding: 0; width: 28px; justify-content: center; } }
+@container (max-width: 279px) { #chat-mode-btn .lbl { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } #chat-mode-btn { padding: 0; width: 28px; justify-content: center; } }
 /* chips in the composer bar: Claude Code's own model / effort / mode buttons */
 .cbtn { display: inline-flex; align-items: center; gap: 4px; height: 26px; min-width: 0; padding: 0 6px; border: 0; border-radius: 6px; background: transparent;
   color: var(--text-2); font-size: var(--fs-meta); cursor: pointer; white-space: nowrap; transition: background .12s, color .12s; }
@@ -583,7 +584,7 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .preview-toolbar #tpl-select { width: 140px; flex: 0 1 140px; min-width: 96px; }
 @container (max-width: 640px) {
   .preview-toolbar { gap: 4px; padding: 8px; }
-  .preview-toolbar .lbl { display: none; }
+  .preview-toolbar .lbl { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #layout-toggle { width: 30px; padding: 0; }
   .zoom-label { min-width: 44px; padding: 0 4px; }
 }
@@ -625,14 +626,17 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 
 /* ---------- toast + modal ---------- */
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 12px); display: flex; align-items: center; gap: 12px; max-width: min(560px, 90vw); padding: 10px 14px; border-radius: var(--r); background: #1f2430; color: #f3f4f6; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 100; white-space: pre-wrap; font-size: var(--fs-body); }
+.toast > span { min-width: 0; overflow-wrap: anywhere; }
+.toast > .btn { flex: none; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast.warn { box-shadow: inset 3px 0 0 #f0a63c, var(--shadow-lg); }
 .toast .btn { height: 26px; background: transparent; color: #c7d2fe; border-color: rgba(255,255,255,.2); }
 .modal-back { position: fixed; inset: 0; background: rgba(15, 18, 25, .38); display: grid; place-items: center; z-index: 90; animation: fade .12s; }
 @keyframes fade { from { opacity: 0; } }
+.modal:focus { outline: none; }   /* a dialog with nothing to focus takes it whole: no ring around it */
 .modal { width: min(440px, 92vw); padding: 18px 20px 16px; border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow-lg); }
-.modal h3 { margin: 0 0 6px; font-size: var(--fs-head); }
-.modal p { margin: 0 0 12px; color: var(--text-2); }
+.modal h3 { margin: 0 0 6px; font-size: var(--fs-head); overflow-wrap: anywhere; }
+.modal p { margin: 0 0 12px; color: var(--text-2); overflow-wrap: anywhere; }
 .modal input { width: 100%; height: 34px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 10px; background: var(--panel); margin-bottom: 14px; }
 .modal .modal-need { margin: -8px 0 12px; font-size: var(--fs-meta); color: var(--bad-text); }
 .modal input[aria-invalid="true"] { border-color: var(--bad); }
@@ -1990,6 +1994,8 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .planspace { position: relative; display: flex; min-height: 0; min-width: 0; background: var(--panel); }
 .plan-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 .plan-scroll.editing { overflow: hidden; display: flex; }
+.plan-empty .load-failed, .iv-loading .load-failed { max-width: 440px; text-align: center; overflow-wrap: anywhere; }
+.load-failed p, .plan-empty .load-failed p { margin: 0 0 6px; }
 .plan-empty { min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
 .plan-empty p { margin: 0 0 6vh; max-width: 440px; text-align: center; font-size: var(--fs-head); line-height: 1.7; color: var(--text-2); text-wrap: balance; }
 
@@ -2007,7 +2013,8 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .plan-doc li > ul, .plan-doc li > ol { margin: 4px 0 6px; }
 .plan-doc li::marker { color: var(--text-3); }
 .plan-doc li.task { list-style: none; display: flex; align-items: flex-start; gap: 10px; margin-left: -24px; padding-left: 0; }
-.plan-doc li.task .check { margin-top: 5px; }
+.plan-doc li.task .check { position: relative; margin-top: 5px; }
+.plan-doc li.task .check:not(.ro)::before { content: ""; position: absolute; inset: -5px; }   /* 24 px and more to press; the look stays */
 .plan-doc li.task .check.ro { cursor: default; }
 .plan-doc li.task .check.ro:hover { border-color: var(--line-strong); }
 .plan-doc li.task .check.ro.on:hover { border-color: var(--accent); }
@@ -2405,7 +2412,7 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 /* a plugin's gear sits level with its name; its page replaces the list inside Settings (plugins.js) */
 .plugin-row > .plugin-gear { margin-top: 1px; color: var(--text-3); }
 .plugin-row > .plugin-gear:hover { color: var(--text); }
-.settings-sub .settings-back { margin: 0 0 6px -8px; color: var(--text-2); }
+.settings-sub .settings-back { margin: 0 0 6px; color: var(--text-2); }
 .settings-sub > h3 { margin-bottom: 4px; }
 .settings-sub > p { margin-top: 0; }
 .settings-sub .jobs-settings { padding-top: 0; border-top: 0; }
@@ -2634,7 +2641,7 @@ body[data-ws="interview"] .rs-only, body[data-ws="interview"] .pane.middle, body
 body[data-ws="interview"] .gutter[data-gutter="right"] { display: none !important; }
 body[data-ws="interview"] .workspace { grid-template-columns: var(--w-left, 340px) 5px minmax(0, 1fr); }
 body[data-ws="interview"][data-chat="off"] .workspace { grid-template-columns: minmax(0, 1fr); }
-.interviewspace { --iv-list: 400px; display: grid; grid-template-columns: minmax(260px, var(--iv-list)) 5px minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--panel); }
+.interviewspace { --iv-list: 400px; display: grid; grid-template-columns: minmax(260px, min(var(--iv-list), calc(100% - 365px))) 5px minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--panel); }
 .iv-loading { grid-column: 1 / -1; display: grid; place-items: center; }
 
 /* the middle column */
@@ -2756,7 +2763,7 @@ body[data-ws="interview"][data-chat="off"] .workspace { grid-template-columns: m
 /* the tabs under the interview's name: its question bank, its mock interviews, its reviews */
 /* they share the column's width: a long language cuts each label short rather than run past the column */
 .iv-tabs { display: flex; margin: 0 4px 14px; overflow: hidden; }
-.iv-tabs > .hunt-tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 0 8px; }
+.iv-tabs > .hunt-tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 0 4px; }
 .iv-tabs > .hunt-tab > .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .iv-tabs > .hunt-tab > .n { flex: none; }
 

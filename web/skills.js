@@ -97,9 +97,9 @@ function techField(e) {
   const add = () => {
     const items = splitSkills(input.value);
     if (!items.length) return false;
-    const have = new Set(e.tech.map((x) => display(x)));
+    const have = new Set(e.tech.map((x) => display(x).toLowerCase()));   // "next.js" is Next.js, already there
     const added = [];
-    for (const x of items) if (!have.has(x)) { e.tech.push(ui.editLang && langs().length > 1 && e.tech.some((y) => y && typeof y === "object") ? setT("", ui.editLang, x) : x); have.add(x); added.push(x); }
+    for (const x of items) if (!have.has(x.toLowerCase())) { e.tech.push(ui.editLang && langs().length > 1 && e.tech.some((y) => y && typeof y === "object") ? setT("", ui.editLang, x) : x); have.add(x.toLowerCase()); added.push(x); }
     input.value = "";
     touch();
     // typed into a line while looking at a subset: it shows there, even when only entries this subset leaves out use it
