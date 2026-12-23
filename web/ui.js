@@ -548,6 +548,18 @@ function externalLink(e) {
   api("POST", "/api/open", { url: url.href }).catch((err) => toast(err.message));
 }
 document.addEventListener("click", externalLink, true);
+// Tab stays inside an open dialog (the last one, when one opened over another) instead of walking the page behind it
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || Float.cur) return;
+  const root = $("#modal-root"), top = root && root.lastElementChild;
+  if (!top) return;
+  const stops = [...top.querySelectorAll("button, input, textarea, select, a[href], summary, [tabindex]")]
+    .filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+  if (!stops.length) { e.preventDefault(); return; }
+  const at = document.activeElement, first = stops[0], last = stops[stops.length - 1];
+  if (!top.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey ? at === first : at === last) { e.preventDefault(); (e.shiftKey ? first : last).focus(); }
+}, true);
 document.addEventListener("auxclick", externalLink, true);
 window.addEventListener("resize", closeFloat);
 window.addEventListener("blur", closeFloat);

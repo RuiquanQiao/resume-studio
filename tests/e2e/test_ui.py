@@ -1782,7 +1782,7 @@ def test_queue_stop_tasks_and_fork(page, server, fake_claude):
     first.locator("button[aria-label^='回退到此消息之前']").click()
     page.click(".modal button:has-text('回退')")
     page.wait_for_function("() => document.querySelectorAll('.msg-user-wrap').length === 1")
-    assert page.input_value("#chat-input") == "PERM 第一条"
+    assert page.input_value("#chat-input") == "PERM 第一条\n\n排队的第二条"    # before what was in the box, which stays
     page.fill("#chat-input", "重来一次")
     page.keyboard.press("Enter")
     wait_until(lambda: calls(fake_claude)[-1]["stdin"] == "重来一次", msg="resent")

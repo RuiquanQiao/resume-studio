@@ -554,7 +554,7 @@ def test_chat_error_cancel_and_busy(server, fake_claude):
     time.sleep(0.4)
     code, busy = _send(server, cid, "another")
     assert code == 200 and busy["queued"] is True                     # typed while busy: waits its turn
-    server.req("POST", f"/api/chats/{cid}/cancel")                    # stopping drops the queue too
+    server.req("POST", f"/api/chats/{cid}/cancel")                    # stopping takes the queue out too (given back: below)
     server.wait_idle(cid, timeout=10)
     code, r = server.req("GET", f"/api/chats/{cid}")
     assert r["messages"][-1]["cancelled"] is True
@@ -635,3 +635,71 @@ def test_bilingual_and_one_line_actions(server, data_file, fake_claude):
     assert [m["meta"].get("action") for m in msgs if m["role"] == "user"] == ["translate", "fit", "batch_translate", "batch_fit"]
     code, r = send(action="nope")
     assert code == 400
+
+
+def _unsent(q):
+    """The texts of every chat.unsent event so far."""
+    out = []
+    while not q.empty():
+        event, payload = q.get_nowait()
+        if event == "chat.unsent":
+            out += [m["text"] for m in json.loads(payload)["messages"]]
+    return out
+
+
+def test_queued_messages_come_back_when_the_reply_is_stopped_or_dies(server, fake_claude):
+    """They were dropped without a word: not in the chat, the queue or the box (review, 2026-12-24)."""
+    events = server.inst.app.bus.subscribe()
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    _send(server, cid, "PERM first")
+    _pending(server, cid)
+    _send(server, cid, "第二条")
+    server.req("POST", f"/api/chats/{cid}/cancel")
+    server.wait_idle(cid)
+    assert _unsent(events) == ["第二条"]
+
+    _send(server, cid, "CRASH now")
+    ask = _pending(server, cid)
+    _send(server, cid, "第三条")
+    server.req("POST", f"/api/chats/{cid}/answer", {"request_id": ask["id"], "allow": True})
+    server.wait_idle(cid)
+    assert _unsent(events) == ["第三条"]
+    msgs = server.req("GET", f"/api/chats/{cid}")[1]["messages"]
+    assert "boom" in msgs[-1]["error"] and [m["text"] for m in msgs if m["role"] == "user"] == ["PERM first", "CRASH now"]
+
+
+def test_stop_before_the_agent_has_started_still_stops_it(server, fake_claude, monkeypatch):
+    """Stop pressed right after sending did nothing: there was no process to interrupt yet."""
+    import threading
+
+    from core import drivers
+
+    go, real = threading.Event(), drivers.subprocess.Popen
+
+    class Slow(real):
+        def __init__(self, *a, **k):
+            if "stream-json" in a[0]:
+                go.wait(10)
+            super().__init__(*a, **k)
+    monkeypatch.setattr(drivers.subprocess, "Popen", Slow)
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    _send(server, cid, "SLOW please")
+    server.req("POST", f"/api/chats/{cid}/cancel")
+    go.set()
+    server.wait_idle(cid, timeout=12)
+    assert server.req("GET", f"/api/chats/{cid}")[1]["messages"][-1]["cancelled"] is True
+
+
+def test_an_archived_chat_is_not_rewound(server, fake_claude):
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    _send(server, cid, "hello")
+    server.wait_idle(cid)
+    server.inst.chats.store.update_meta(cid, archived=True)
+    assert server.req("POST", f"/api/chats/{cid}/rewind", {"index": 0})[0] == 409
+    assert len(server.req("GET", f"/api/chats/{cid}")[1]["messages"]) == 2
+
+
+def test_a_long_name_is_kept_whole(server):
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    name = "一个很长的名称" * 20
+    assert server.req("PUT", f"/api/chats/{cid}", {"title": name})[1]["title"] == name

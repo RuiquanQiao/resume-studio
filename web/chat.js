@@ -19,7 +19,10 @@ const TOOL_ACTIONS = {
   Write: t("write a file"), Edit: t("edit a file"), MultiEdit: t("edit a file"), NotebookEdit: t("edit a notebook"), Bash: t("run a command"), PowerShell: t("run a command"),
   WebFetch: t("open a web page"), WebSearch: t("search the web"), Read: t("read a file"), Glob: t("find files"), Grep: t("search file contents"), Skill: t("use a skill"),
 };
-const toolAction = (tool) => TOOL_ACTIONS[tool] || t("use {tool}", { tool });
+// a connected server's tool by words, not its internal id: mcp__mail__send_message -> "mail: send message"
+const plainTool = (name) => String(name || "").replace(/^mcp__(.+?)__(.+)$/, (_, srv, tool) => `${srv}: ${tool}`.replace(/_/g, " "));
+const toolName = (name) => TOOL_NAMES[name] || plainTool(name);
+const toolAction = (tool) => TOOL_ACTIONS[tool] || t("use {tool}", { tool: plainTool(tool) });
 const MODE_INFO = {
   default: { label: t("Ask every time"), short: t("Ask"), icon: "hand", desc: t("Asks you before editing files or running commands") },
   acceptEdits: { label: t("Accept edits"), short: t("Auto edit"), icon: "pen", desc: t("Edits files directly; still asks before risky commands") },
@@ -209,9 +212,18 @@ function chatSettings() {
 }
 function localDefaults() { try { return JSON.parse(store("chat-defaults") || "null"); } catch (_) { return null; } }
 // new chats start with the last choice, like Claude Code; the app's prefs keep it, so a new port or restart doesn't lose it
+// false: refused (an unknown model), and the choice before it stays: kept, it made every new chat fail
 async function saveDefaults(next) {
+  const was = ui.claude && ui.claude.defaults;
   ui.claude = { ...ui.claude, defaults: next };
-  try { ui.claude.defaults = (await api("PUT", "/api/chat-defaults", next)).defaults; store("chat-defaults", null); } catch (_) { /* kept for this session */ }
+  try { ui.claude.defaults = (await api("PUT", "/api/chat-defaults", next)).defaults; store("chat-defaults", null); }
+  catch (e) {
+    if (!e.status || e.status >= 500) return true;   // the server is away: kept for this session
+    ui.claude.defaults = was;
+    toast(e.message);
+    return false;
+  }
+  return true;
 }
 function allModels() { const i = info(); return i ? [...i.models, ...i.more_models] : []; }
 function modelEntry(value) { return allModels().find((m) => m.value === value) || null; }
@@ -252,7 +264,7 @@ async function setChatSetting(field, value) {
     const m = modelEntry(value);
     if (m && next.effort && !m.efforts.includes(next.effort)) { next.effort = null; if (ui.chat.id) await setChatSetting("effort", null); }
   }
-  await saveDefaults({ model: next.model, effort: next.effort, mode: next.mode, agent: chatAgentId() });
+  if (!(await saveDefaults({ model: next.model, effort: next.effort, mode: next.mode, agent: chatAgentId() }))) { renderPickers(); return; }
   if (ui.chat.id) {
     try {
       ui.chat.meta = await api("PUT", "/api/chats/" + ui.chat.id, { [field]: value });
@@ -319,6 +331,7 @@ function openPicker(anchor, panel) {
   (visible.find((b) => b.getAttribute("aria-checked") === "true") || visible[0] || panel).focus({ preventScroll: true });
 }
 
+const validModelId = (v) => /^[A-Za-z0-9][A-Za-z0-9._:/\-[\]]{0,120}$/.test(v);
 function openModelMenu(anchor = $("#chat-model-btn")) {
   const i = info(), s = chatSettings();
   if (!i) { toast(ui.claude && ui.claude.error ? ui.claude.error : t("Reading {tool}'s model list…", { tool: agentOf().name })); loadClaudeInfo(true); return; }
@@ -342,7 +355,7 @@ function openModelMenu(anchor = $("#chat-model-btn")) {
     value: s.model && !modelEntry(s.model) ? s.model : "" });
   const useCustom = () => {
     const v = custom.value.trim();
-    if (!/^[A-Za-z0-9][A-Za-z0-9._:/\-[\]]{0,120}$/.test(v)) { custom.classList.add("bad"); return; }
+    if (!validModelId(v)) { custom.classList.add("bad"); return; }
     closeFloat(); setChatSetting("model", v);
   };
   custom.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useCustom(); } e.stopPropagation(); });
@@ -401,10 +414,10 @@ async function pickAgent(a) {
   if (a.id === chatAgentId()) return;
   // another agent's model and mode mean nothing here: this agent's own last picks come back instead
   const own = { model: null, effort: null, mode: null, ...((((ui.claude || {}).defaults || {}).by_agent || {})[a.id]), agent: a.id };
-  await saveDefaults(own);
+  if (!(await saveDefaults(own))) return;
   const begun = ui.chat.id && (ui.chat.messages.length || ui.chat.running || (ui.chat.meta || {}).session_id);
   if (begun) {
-    await newChat(own);
+    if (!(await newChat(own))) return;
     toast(t("A new chat with {name}", { name: a.name }), { ms: 2400 });
   } else if (ui.chat.id) {
     try {
@@ -459,6 +472,7 @@ function openContextPanel(anchor = $("#chat-ctx-btn")) {
   const isClaude = agentOf().protocol === "claude";
   const hasWins = Object.keys(lim.windows || {}).length > 0;   // a boolean: `{}`'s count 0 must not render as "0"
   const send = (cmd) => { closeFloat(); sendChat(cmd); };
+  const canAsk = !!(ui.chat.id && ui.chat.meta && ui.chat.meta.session_id && !ui.chat.meta.archived);
   const panel = h("div", { class: "cx-pop", role: "dialog", "aria-label": t("Context and usage") },
     h("div", { class: "pk-head" }, t("Context")),
     known
@@ -469,13 +483,66 @@ function openContextPanel(anchor = $("#chat-ctx-btn")) {
           bar(0), h("div", { class: "cx-sub" }, t("Usage updates after the next reply.")))
         : h("div", { class: "cx-sub" }, t("Send a message to see how much context this chat uses.")),
     isClaude && h("div", { class: "cx-acts" },   // Claude Code's own slash commands
-      h("button", { type: "button", class: "btn sm", disabled: !ui.chat.id || !ui.chat.meta || !ui.chat.meta.session_id, onclick: () => send("/compact") }, icon("compress"), t("Compact context")),
-      h("button", { type: "button", class: "btn sm ghost", disabled: !ui.chat.id || !ui.chat.meta || !ui.chat.meta.session_id, onclick: () => send("/context") }, t("Details"))),
+      h("button", { type: "button", class: "btn sm", disabled: !canAsk, onclick: () => send("/compact") }, icon("compress"), t("Compact context")),
+      h("button", { type: "button", class: "btn sm ghost", disabled: !canAsk, onclick: () => send("/context") }, t("Details"))),
     hasWins ? h("div", { class: "pk-head" }, t("Plan usage")) : null,
     win("five_hour", t("Last 5 hours")), win("seven_day", t("This week")), ...otherWins,
     hasWins || !["claude", "codex"].includes(agentOf().protocol) ? null : h("div", { class: "cx-sub" }, t("Plan usage shows after the first reply.")),
     acct && acct.plan ? h("div", { class: "cx-foot" }, [acct.plan, acct.email].filter(Boolean).join(" · ")) : null);
   openFloat(anchor, panel, { place: "top", align: "end", minWidth: 270, focus: panel.querySelector("button:not(:disabled)") });
+}
+
+// ---------------------------------------------------------------- drafts
+// What is typed and attached but not sent belongs to its chat: another chat opened has its own, and a reload keeps it.
+const NO_CHAT = "new";      // typed before there is a chat
+const drafts = new Map();   // chat id -> {text, files}
+function draftOf(id) {
+  if (!drafts.has(id)) {
+    let files = [];
+    try { files = JSON.parse(store("draft-files:" + id) || "[]"); } catch (_) { /* none */ }
+    drafts.set(id, { text: store("draft:" + id) || "", files: files.map((f) => ({ ...f, preview: /^data:image\//.test(f.data || "") ? f.data : null })) });
+  }
+  return drafts.get(id);
+}
+function keepText() {
+  const id = ui.chat.id || NO_CHAT, text = $("#chat-input").value;
+  drafts.set(id, { ...draftOf(id), text });
+  store("draft:" + id, text || null);
+}
+function keepFiles() {
+  const id = ui.chat.id || NO_CHAT, files = ui.chat.files;
+  drafts.set(id, { ...draftOf(id), files });
+  const bare = files.map(({ name, path, data }) => ({ name, path, data }));
+  // a pasted file is its bytes: kept over a reload while they fit the browser's small store
+  const size = bare.reduce((n, f) => n + (f.data || "").length, 0);
+  store("draft-files:" + id, files.length ? JSON.stringify(size < 1.5e6 ? bare : bare.filter((f) => !f.data)) : null);
+}
+// the box as it should read now; the caret keeps its distance from the end
+function fillBox(text, files) {
+  const ta = $("#chat-input"), back = ta.value.length - ta.selectionEnd;
+  if (ta.value !== text) { ta.value = text; ta.setSelectionRange(Math.max(0, text.length - back), Math.max(0, text.length - back)); }
+  ui.chat.files = files;
+  keepText();
+  renderPendingFiles();
+}
+const bothTexts = (a, b) => (a.trim() && b.trim() ? a.trimEnd() + "\n\n" + b : a.trim() ? a : b);
+// every change of the open chat goes through here: the box follows it
+function setChatId(id) {
+  const was = ui.chat.id || null;
+  if (was === (id || null)) return;
+  const box = { text: $("#chat-input").value, files: ui.chat.files };
+  if (!was) fillBox("", []);   // typed before any chat was open: it goes along to the one that opens
+  else { keepText(); keepFiles(); }
+  ui.chat.id = id || null;
+  const d = draftOf(id || NO_CHAT);
+  fillBox(was ? d.text : bothTexts(d.text, box.text), was ? d.files : [...d.files, ...box.files]);
+}
+// a message that did not go comes back to the box of its chat, before anything typed since
+function putBack(id, text, files = []) {
+  if ((id || null) === (ui.chat.id || null)) { fillBox(bothTexts(text, $("#chat-input").value), [...files, ...ui.chat.files]); return; }
+  const d = draftOf(id), next = { text: bothTexts(text, d.text), files: [...files, ...d.files] };
+  drafts.set(id, next);
+  store("draft:" + id, next.text || null);
 }
 
 // ---------------------------------------------------------------- chats list
@@ -493,7 +560,7 @@ async function loadChats() {
   const list = visibleChats();
   const id = list.some((c) => c.id === saved) ? saved : (list[0] || {}).id || null;
   if (id) await openChat(id, { quiet: true });
-  else { ui.chat.id = null; ui.chat.meta = null; ui.chat.messages = []; syncAgent(); renderChatSelect(); renderChat(); renderPickers(); }
+  else { setChatId(null); ui.chat.meta = null; ui.chat.messages = []; syncAgent(); renderChatSelect(); renderChat(); renderPickers(); }
   paintChatDot(r.running);
 }
 
@@ -518,11 +585,18 @@ async function openChat(id, { quiet = false, refresh = false, again = 0 } = {}) 
   catch (e) { // deleted elsewhere: fall back to whatever is left
     if (seq !== openSeq) return;
     opening = null;
+    if (e.status !== 404) { if (!refresh) toast(e.message); return; }   // it is still there: the server could not answer
     store(chatKey(), null);
     const list = await api("GET", "/api/chats");
     ui.chat.list = list.chats;
     if (list.chats.length && list.chats[0].id !== id) return openChat(list.chats[0].id, { quiet });
-    ui.chat.id = null; ui.chat.meta = null; ui.chat.messages = []; ui.chat.running = false;
+    if (ui.chat.id) {   // what was typed there is not deleted with it
+      const own = $("#chat-input").value, files = ui.chat.files;
+      fillBox("", []);
+      setChatId(null);
+      putBack(null, own, files);
+    }
+    ui.chat.meta = null; ui.chat.messages = []; ui.chat.running = false;
     renderChatSelect(); renderChat(); renderComposerState(); renderPickers();
     return;
   }
@@ -532,9 +606,10 @@ async function openChat(id, { quiet = false, refresh = false, again = 0 } = {}) 
   // card, a step), and taking it wiped them, leaving "Working…" and nothing (CI, 2026-12-02). Asked again instead,
   // a few times at most: a reply streaming fast always has more on the way
   if (id === ui.chat.id && (ui.chat.evCount || 0) !== evAt && again < 5) return openChat(id, { quiet, refresh, again: again + 1 });
-  if (ui.chat.id !== id) askEls.clear();
+  // a card still waiting keeps what was picked and typed in it while another chat is looked at
+  if (ui.chat.id !== id) for (const [k, el] of askEls) if (el._status !== "pending") askEls.delete(k);
   setUnread(id, false);   // opened: its reply is seen
-  ui.chat.id = id;
+  setChatId(id);
   ui.chat.meta = r.chat;
   ui.chat.messages = r.messages;
   ui.chat.running = r.running;
@@ -580,10 +655,21 @@ async function createChat(settings = chatSettings()) {
   return c;
 }
 
+let makingChat = false;
 async function newChat(settings) {
-  const c = await createChat(settings);
-  await openChat(c.id);
-  $("#chat-input").focus();
+  const m = ui.chat.meta;
+  // the open chat is still empty: it is the new one (each press used to leave another empty chat in the list)
+  if (!settings && ui.chat.id && m && !m.archived && !m.session_id && !m.fork && !ui.chat.running && !ui.chat.messages.some((x) => !x.unsent)
+    && inToolFolder(m) === (W.ws === "jobs" && jobsReady())) { $("#chat-input").focus(); return true; }
+  if (makingChat) return false;
+  makingChat = true;
+  try {
+    const c = await createChat(settings);
+    await openChat(c.id);
+    $("#chat-input").focus();
+    return true;
+  } catch (e) { toast(e.message); return false; }
+  finally { makingChat = false; }
 }
 
 async function deleteChat() {
@@ -593,9 +679,10 @@ async function deleteChat() {
     const r = await api("DELETE", "/api/chats/" + ui.chat.id);
     if (r.note) toast(r.note, { ms: 8000 });
     ui.chat.list = r.chats;
+    fillBox("", []);   // its draft goes with it
     const next = visibleChats()[0];
     if (next) await openChat(next.id);
-    else { ui.chat.id = null; ui.chat.meta = null; ui.chat.messages = []; store(chatKey(), null); renderChatSelect(); renderChat(); renderPickers(); renderTasks(); }
+    else { setChatId(null); ui.chat.meta = null; ui.chat.messages = []; store(chatKey(), null); renderChatSelect(); renderChat(); renderPickers(); renderTasks(); }
   } catch (e) { toast(e.message); }
 }
 
@@ -606,13 +693,14 @@ async function archiveChat() {
     ui.chat.list = r.chats;
     ui.chat.meta = r.chat;
     renderChatSelect();
+    renderChat();   // no rewinding in an archived chat
     renderComposerState();
   } catch (e) { toast(e.message); }
 }
 
 async function renameChat(title) {
   if (!ui.chat.id) return;
-  const name = title || await modal({ title: t("Rename this chat"), input: ui.chat.meta.title || "", ok: t("Save") });
+  const name = title || await modal({ title: t("Rename this chat"), input: ui.chat.meta.title || "", max: 200, ok: t("Save") });
   if (!name) return;
   try {
     ui.chat.meta = await api("PUT", "/api/chats/" + ui.chat.id, { title: name });
@@ -677,6 +765,7 @@ function renderChatSelect() {
   sel.setOptions([...list.filter((c) => !inToolFolder(c)), ...list.filter(inToolFolder)].map(opt), ui.chat.id);
   const archive = $("#chat-archive");
   if (archive) { archive.title = ui.chat.meta && ui.chat.meta.archived ? t("Restore this chat") : t("Archive this chat"); archive.disabled = !ui.chat.id; }
+  for (const b of [$("#chat-rename"), $("#chat-delete")]) if (b) b.disabled = !ui.chat.id;
 }
 const chatPlace = (c) => (jobsReady() && c.workspace === (J.data.status.tool || {}).id ? jobsTool().name : c.workspace);
 
@@ -704,6 +793,14 @@ function screenLine() {
   }
   if (ui.sel.kind === "posting" && J.detail) return t("the posting {job}", { job: [J.detail.company, J.detail.role].filter(Boolean).join(" — ") || J.detail.id });
   return "";
+}
+
+function paintTimes() {
+  for (const el of document.querySelectorAll("#chat-log .mt-time[data-at]")) {
+    const s = relTime(Number(el.dataset.at));
+    if (el.textContent !== s) el.textContent = s;
+  }
+  if (chatShown()) renderChatSelect();   // the list's times too
 }
 
 // ---------------------------------------------------------------- transcript
@@ -799,11 +896,14 @@ function filesEl(files) {
 }
 
 function openImage(src, name) {
-  const root = $("#modal-root");
-  const close = () => { root.replaceChildren(); document.removeEventListener("keydown", onKey, true); };
+  const root = $("#modal-root"), from = document.activeElement;
+  const close = () => { root.replaceChildren(); document.removeEventListener("keydown", onKey, true); if (from && from.isConnected) from.focus({ preventScroll: true }); };
   const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   document.addEventListener("keydown", onKey, true);
-  root.replaceChildren(h("div", { class: "modal-back img-view", onmousedown: close }, h("img", { src, alt: name })));
+  const x = h("button", { type: "button", class: "btn icon img-close", title: t("Close"), onclick: close }, icon("x"));
+  root.replaceChildren(h("div", { class: "modal-back img-view", role: "dialog", "aria-modal": "true", "aria-label": name, onmousedown: (e) => { if (!x.contains(e.target)) close(); } },
+    h("img", { src, alt: name }), x));
+  x.focus();
 }
 
 function messageEl(m, index) {
@@ -812,10 +912,10 @@ function messageEl(m, index) {
     const action = m.meta && [m.meta.action, m.meta.polish && "polish"].find((a) => a && a in AI_LABELS);
     // under the message, like Claude Code: time · copy · rewind · fork
     const tools = index != null && h("div", { class: "msg-tools" },
-      m.at && h("span", { class: "mt-time", title: new Date(m.at * 1000).toLocaleString() }, relTime(m.at)),
+      m.at && h("span", { class: "mt-time", "data-at": m.at, title: new Date(m.at * 1000).toLocaleString(LOCALE) }, relTime(m.at)),
       h("button", { type: "button", class: "btn icon sm ghost", title: t("Copy"), onclick: () => copyText(m.text) }, icon("copy")),
       // only agents that can resume from the middle of a conversation (Claude Code, Codex) go back past the first message
-      (agentOf().fork || index === 0) && h("button", { type: "button", class: "btn icon sm ghost", title: t("Go back to before this message (rewind): removes it and everything after, so you can edit and resend"), onclick: () => rewindAt(index) }, icon("rewind")),
+      (agentOf().fork || index === 0) && !(ui.chat.meta || {}).archived && h("button", { type: "button", class: "btn icon sm ghost", title: t("Go back to before this message (rewind): removes it and everything after, so you can edit and resend"), onclick: () => rewindAt(index) }, icon("rewind")),
       (agentOf().fork || index === 0) && h("button", { type: "button", class: "btn icon sm ghost", title: t("Fork: a new chat that stops just before this message; this chat stays as it is"), onclick: () => forkAt(index) }, icon("fork")));
     return h("div", { class: "msg-user-wrap" + (action ? " is-action" : "") },
       h("div", { class: "msg-user" + (action ? " is-action" : "") }, action ? h("div", { class: "msg-action" }, icon("sparkle"), t(AI_LABELS[action])) : null,
@@ -953,7 +1053,10 @@ function loginButton(a) {
     h("button", { class: "btn sm primary", onclick: (e) => openAgentLogin(e.currentTarget) }, icon("external"), t("Sign in to {tool} in a terminal", { tool: a.name })));
 }
 
-const statusEl = (status) => status === "running" ? h("span", { class: "st running" }) : status === "error" ? h("span", { class: "st error" }, icon("x")) : h("span", { class: "st done" }, icon("check"));
+// one the reply was stopped in, or whose result never came, is neither done nor failed
+const statusEl = (status) => status === "running" ? h("span", { class: "st running" }) : status === "error" ? h("span", { class: "st error" }, icon("x"))
+  : status === "cancelled" || status === "unknown" ? h("span", { class: "st halted", title: status === "cancelled" ? t("Stopped") : t("No result received") }, icon("minus"))
+  : h("span", { class: "st done" }, icon("check"));
 
 // a file edit as Claude Code shows it: removed lines in red, added in green
 const diffLines = (text, cls, mark, max) => {
@@ -979,7 +1082,7 @@ function toolBody(tool) {
   if (tool.steps && tool.steps.length) {
     const hidden = (tool.step_count || 0) - tool.steps.length;
     out.push(h("div", { class: "trow-steps" }, hidden > 0 && h("div", { class: "trow-step more" }, t("… {n} earlier step", { n: hidden }, "… {n} earlier steps")),
-      tool.steps.map((s) => h("div", { class: "trow-step" }, statusEl(s.status), h("span", { class: "tn" }, TOOL_NAMES[s.name] || s.name), h("span", { class: "th", title: s.hint || "" }, shortHint(s.hint))))));
+      tool.steps.map((s) => h("div", { class: "trow-step" }, statusEl(s.status), h("span", { class: "tn" }, toolName(s.name)), h("span", { class: "th", title: s.hint || "" }, shortHint(s.hint))))));
   }
   // a successful edit's "file updated" line says nothing the diff doesn't; its errors still show
   const quiet = (inp.edits || inp.content !== undefined || inp.diff) && tool.status !== "error";
@@ -1014,13 +1117,13 @@ function toolGroupEl(tools) {
   const failed = tools.filter((x) => x.status === "error").length;
   const stats = tools.map((x) => editStats(x.input || {})).filter(Boolean).reduce((a, s) => [a[0] + s[0], a[1] + s[1]], [0, 0]);
   return h("details", { class: "tool-group", "data-key": "group:" + tools[0].id },
-    h("summary", null, statusEl(running ? "running" : failed ? "error" : "done"),
+    h("summary", null, statusEl(running ? "running" : failed ? "error" : (tools.find((x) => x.status !== "done") || tools[0]).status),
       h("span", { class: "tg-main" },
         h("span", { class: "tg-t" }, groupSummary(tools)),
         failed ? h("span", { class: "tg-fail" }, t("{n} failed", { n: failed }, "{n} failed")) : null,
         (stats[0] || stats[1]) ? h("span", { class: "trow-stat" }, stats[0] ? h("span", { class: "add" }, "+" + stats[0]) : null, stats[1] ? h("span", { class: "del" }, "−" + stats[1]) : null) : null,
         // while it runs, the step under way, on its own line
-        running ? h("span", { class: "tg-now", title: running.hint || "" }, `${TOOL_NAMES[running.name] || running.name} ${shortHint(running.hint)}`) : null)),
+        running ? h("span", { class: "tg-now", title: running.hint || "" }, `${toolName(running.name)} ${shortHint(running.hint)}`) : null)),
     h("div", { class: "tg-list" }, tools.map(toolEl)));
 }
 
@@ -1033,8 +1136,8 @@ function toolEl(tool) {
   const last = tool.status === "running" && tool.steps && tool.steps[tool.steps.length - 1];
   const body = toolBody(tool);
   return h("details", { class: "tool", "data-key": "tool:" + tool.id },
-    h("summary", null, st, h("span", { class: "tn", title: TOOL_NAMES[tool.name] || tool.name }, TOOL_NAMES[tool.name] || tool.name),
-      h("span", { class: "th", title: tool.hint || "" }, last ? `${TOOL_NAMES[last.name] || last.name} ${shortHint(last.hint)}` : shortHint(tool.hint)),
+    h("summary", null, st, h("span", { class: "tn", title: toolName(tool.name) }, toolName(tool.name)),
+      h("span", { class: "th", title: tool.hint || "" }, last ? `${toolName(last.name)} ${shortHint(last.hint)}` : shortHint(tool.hint)),
       stats && h("span", { class: "trow-stat" }, stats[0] ? h("span", { class: "add" }, "+" + stats[0]) : null, stats[1] ? h("span", { class: "del" }, "−" + stats[1]) : null),
       steps > 0 && h("span", { class: "trow-stat" }, t("{n} step", { n: steps }, "{n} steps"))),
     ...body);
@@ -1131,9 +1234,9 @@ async function copyText(text) {
   catch (_) { toast(t("Copy failed")); }
 }
 
-// the message comes back into the composer (text and attachments) so it can be rewritten
+// the message comes back into the composer (text and attachments) so it can be rewritten; a draft there stays after it
 function restoreDraft(r) {
-  ui.chat.files = (r.files || []).map((f) => ({ name: f.name, path: f.path, preview: null }));
+  ui.chat.files = [...(r.files || []).map((f) => ({ name: f.name, path: f.path, preview: null })), ...ui.chat.files];
   renderPendingFiles();
   startChatWith(r.text);
 }
@@ -1189,7 +1292,7 @@ async function answerAsk(a, decision, card) {
   }
 }
 
-const STATUS_TEXT = { allowed: t("Allowed"), denied: t("Denied"), cancelled: t("Cancelled (the reply was stopped)"), answered: t("Answered"), approved: t("Approved") };
+const STATUS_TEXT = { skipped: t("Skipped"), allowed: t("Allowed"), denied: t("Denied"), cancelled: t("Cancelled (the reply was stopped)"), answered: t("Answered"), approved: t("Approved") };
 const statusText = (st) => (st === "revise" ? t("Asked {agent} to revise", { agent: agentOf().short }) : STATUS_TEXT[st] || st);
 
 function suggestionLabel(s) {
@@ -1206,49 +1309,59 @@ function suggestionLabel(s) {
   return t("and remember");
 }
 
+// what a permission card says: all of it (what is long scrolls in its box), since the user allows all of it
+const diffSide = (text, cls, mark) => (text ? h("span", { class: cls }, String(text).split("\n").map((l) => mark + l + "\n").join("")) : null);
+// whatever else the tool was given, beside what the card already shows
+function otherArgs(inp, shown = []) {
+  const rest = Object.entries(inp).filter(([k, v]) => !shown.includes(k) && v != null && v !== "");
+  return rest.length ? h("pre", { class: "ask-cmd" }, rest.map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v, null, 2)}`).join("\n")) : null;
+}
+const suggestionRules = (s) => (s.type === "addDirectories" ? s.directories || [] : (s.rules || []).map((r) => (r && typeof r === "object" ? r.ruleContent || r.toolName : r))).join("\n");
 function permissionDetail(a) {
   const inp = a.input || {};
+  const note = inp.description && h("div", { class: "ask-sub" }, inp.description);
   const path = inp.file_path || inp.notebook_path || inp.path;
   if (/^(Bash|PowerShell)$/.test(a.tool)) {
-    return [h("pre", { class: "ask-cmd" }, inp.command || ""), inp.description && h("div", { class: "ask-sub" }, inp.description)];
+    return [h("pre", { class: "ask-cmd" }, inp.command || ""), note, otherArgs(inp, ["command", "description"])];
   }
   if (inp.diff !== undefined) {   // Codex: a patch, as a unified diff
-    const lines = String(inp.diff || "").split("\n");
-    return [h("div", { class: "ask-path", title: path }, path), inp.description && h("div", { class: "ask-sub" }, inp.description),
-      h("pre", { class: "ask-diff" }, lines.slice(0, 40).map((l) => h("span", { class: l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "" }, l + "\n")),
-        lines.length > 40 ? h("span", { class: "more" }, t("… {n} more line", { n: lines.length - 40 }, "… {n} more lines")) : null)];
+    return [h("div", { class: "ask-path" }, path), note,
+      h("pre", { class: "ask-diff" }, String(inp.diff || "").split("\n").map((l) => h("span", { class: l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "" }, l + "\n")))];
   }
   if (a.tool === "Edit" || a.tool === "MultiEdit") {
     const edits = a.tool === "MultiEdit" ? inp.edits || [] : [inp];
-    return [h("div", { class: "ask-path", title: path }, path),
-      edits.slice(0, 4).map((e) => h("pre", { class: "ask-diff" },
-        String(e.old_string || "").split("\n").slice(0, 12).map((l) => h("span", { class: "del" }, "− " + l + "\n")),
-        String(e.new_string || "").split("\n").slice(0, 12).map((l) => h("span", { class: "add" }, "+ " + l + "\n"))))];
+    return [h("div", { class: "ask-path" }, path), note,
+      edits.length > 1 && h("div", { class: "ask-sub" }, t("{n} edit", { n: edits.length }, "{n} edits")),
+      edits.map((e) => [h("pre", { class: "ask-diff" }, diffSide(e.old_string, "del", "− "), diffSide(e.new_string, "add", "+ ")),
+        e.replace_all && h("div", { class: "ask-sub" }, t("Replaces every match in the file"))]),
+      otherArgs(inp, ["file_path", "notebook_path", "path", "description", "edits", "old_string", "new_string", "replace_all"])];
   }
   if (a.tool === "Write") {
-    const lines = String(inp.content || "").split("\n");
-    return [h("div", { class: "ask-path", title: path }, path),
-      h("pre", { class: "ask-diff" }, lines.slice(0, 14).map((l) => h("span", { class: "add" }, "+ " + l + "\n")), lines.length > 14 ? h("span", { class: "more" }, t("… {n} more line", { n: lines.length - 14 }, "… {n} more lines")) : null)];
+    return [h("div", { class: "ask-path" }, path), note, h("pre", { class: "ask-diff" }, diffSide(inp.content, "add", "+ ")),
+      otherArgs(inp, ["file_path", "path", "description", "content"])];
   }
-  if (inp.url) return h("div", { class: "ask-path" }, inp.url);
-  if (path) return h("div", { class: "ask-path", title: path }, path);
-  if (inp.description && Object.keys(inp).length === 1) return h("div", { class: "ask-sub" }, inp.description);
-  return h("pre", { class: "ask-cmd" }, JSON.stringify(inp, null, 2).slice(0, 600));
+  if (inp.url) return [h("pre", { class: "ask-cmd" }, inp.url), note, otherArgs(inp, ["url", "description"])];
+  return [path && h("div", { class: "ask-path" }, path), note, otherArgs(inp, ["description", ["file_path", "notebook_path", "path"].find((k) => inp[k])])];
 }
 
 function permissionCard(a) {
   const pending = a.status === "pending";
   const card = h("div", { class: `ask ask-perm ${pending ? "pending" : "done " + a.status}`, "data-ask": a.id });
-  card.append(h("div", { class: "ask-h" }, icon("shield"), h("span", { class: "ask-t" }, t("{agent} wants to {action}", { agent: agentOf().short, action: toolAction(a.tool) })),
+  card.append(h("div", { class: "ask-h" }, icon("shield"), h("span", { class: "ask-t", title: /^mcp__/.test(a.tool) ? a.tool : null }, t("{agent} wants to {action}", { agent: agentOf().short, action: toolAction(a.tool) })),
     !pending && h("span", { class: "ask-st" }, statusText(a.status))));
   if (pending || a.status !== "cancelled") card.append(h("div", { class: "ask-body" }, permissionDetail(a)));
   if (!pending) return card;
   const reason = h("input", { class: "ask-input", placeholder: t("Tell {agent} what to do instead (optional)", { agent: agentOf().short }), "aria-label": t("Why not") });
   const denyRow = h("div", { class: "ask-row hidden" }, reason, h("button", { type: "button", class: "btn sm", onclick: () => answerAsk(a, { allow: false, message: reason.value }, card) }, t("Deny and send")));
   reason.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); answerAsk(a, { allow: false, message: reason.value }, card); } });
+  // the button keeps to two lines (a rule can be the whole command again); a long rule the card doesn't show yet is in it whole
+  const labels = (a.suggestions || []).map((s) => t("Allow, {what}", { what: suggestionLabel(s) }));
+  const long = (a.suggestions || []).map(suggestionRules).filter((r, i) => labels[i].length > 90 && r && !String((a.input || {}).command || "").includes(r));
+  if (long.length) card.querySelector(".ask-body").append(h("div", { class: "ask-sub" }, t("Allowed from then on if you choose not to be asked again:")), h("pre", { class: "ask-cmd" }, long.join("\n")));
   card.append(h("div", { class: "ask-acts" },
     h("button", { type: "button", class: "btn sm primary", onclick: () => answerAsk(a, { allow: true }, card) }, t("Allow")),
-    (a.suggestions || []).map((s, i) => h("button", { type: "button", class: "btn sm ask-long", "data-wrap": "", onclick: () => answerAsk(a, { allow: true, suggestion: i }, card) }, t("Allow, {what}", { what: suggestionLabel(s) }))),
+    labels.map((label, i) => h("button", { type: "button", class: "btn sm ask-long", "data-wrap": "", title: label.length > 90 ? clipText(label, 600) : null,
+      onclick: () => answerAsk(a, { allow: true, suggestion: i }, card) }, h("span", { class: "ask-rule" }, label))),
     h("button", { type: "button", class: "btn sm ghost", onclick: () => answerAsk(a, { allow: false }, card) }, t("Deny")),
     h("button", { type: "button", class: "btn sm ghost", onclick: () => { denyRow.classList.toggle("hidden"); reason.focus(); } }, t("Deny with a reason…"))), denyRow);
   return card;
@@ -1256,10 +1369,10 @@ function permissionCard(a) {
 
 function questionCard(a) {
   const qs = (a.input && a.input.questions) || [];
-  const pending = a.status === "pending";
-  const card = h("div", { class: `ask ask-q ${pending ? "pending" : "done " + a.status}`, "data-ask": a.id });
+  const pending = a.status === "pending", status = a.status === "denied" ? "skipped" : a.status;   // a question is never denied, only skipped
+  const card = h("div", { class: `ask ask-q ${pending ? "pending" : "done " + status}`, "data-ask": a.id });
   card.append(h("div", { class: "ask-h" }, icon("chat"), h("span", { class: "ask-t" }, qs.length > 1 ? t("{agent} has {n} questions", { agent: agentOf().short, n: qs.length }) : t("{agent} has a question", { agent: agentOf().short })),
-    !pending && h("span", { class: "ask-st" }, statusText(a.status))));
+    !pending && h("span", { class: "ask-st" }, statusText(status))));
   if (!pending) {
     if (a.answers) card.append(h("div", { class: "ask-body" }, qs.map((q) => h("div", { class: "q-done" }, h("span", { class: "q-q" }, q.question), h("span", { class: "q-a" }, a.answers[q.question] || t("(no answer)"))))));
     return card;
@@ -1320,9 +1433,10 @@ function planCard(a) {
   const pending = a.status === "pending";
   const card = h("div", { class: `ask ask-plan ${pending ? "pending" : "done " + a.status}`, "data-ask": a.id });
   const st = a.status === "approved" ? `${t("Approved")} · ${a.mode === "acceptEdits" ? MODE_INFO.acceptEdits.label : a.mode === "auto" ? MODE_INFO.auto.label : t("Ask before edits")}`
-    : a.status === "revise" ? (a.feedback ? `${statusText("revise")}: ${a.feedback}` : statusText("revise")) : statusText(a.status);
+    : statusText(a.status);
   card.append(h("div", { class: "ask-h" }, icon("plan"), h("span", { class: "ask-t" }, t("{agent}'s plan", { agent: agentOf().short })), !pending && h("span", { class: "ask-st" }, st)));
   card.append(h("div", { class: "ask-body md plan-md", html: md((a.input && a.input.plan) || "") }));
+  if (a.status === "revise" && a.feedback) card.append(h("div", { class: "ask-body ask-said" }, a.feedback));
   if (!pending) return card;
   const fb = h("textarea", { class: "ask-input", rows: "2", placeholder: t("What should change? e.g. only the wording for now, keep the structure") });
   const fbRow = h("div", { class: "ask-row hidden" }, fb, h("button", { type: "button", class: "btn sm", onclick: () => answerAsk(a, { approve: false, feedback: fb.value }, card) }, t("Send to {agent}", { agent: agentOf().short })));
@@ -1420,6 +1534,7 @@ function renderQueue() {
 function renderPendingFiles() {
   const box = $("#chat-files");
   const files = ui.chat.files;
+  keepFiles();
   box.classList.toggle("hidden", !files.length);
   box.replaceChildren(...files.map((f, i) => h("div", { class: "cf-item" + (f.preview ? " img" : ""), title: f.path || f.name },
     f.preview ? h("img", { src: f.preview, alt: f.name }) : h("span", { class: "cf-ic" }, icon("file")),
@@ -1431,9 +1546,11 @@ function addBrowserFiles(list) {
   for (const file of list) {
     if (file.size > 30 * 1024 * 1024) { toast(t("{name} is over 30 MB", { name: file.name })); continue; }
     const reader = new FileReader();
+    const chat = ui.chat.id;   // where it was added: read a moment later, another chat may be open
     reader.onload = () => {
       const isImg = /^image\/(png|jpeg|gif|webp)$/.test(file.type);
-      ui.chat.files.push({ name: file.name || (isImg ? t("pasted image") + ".png" : t("file")), data: reader.result, preview: isImg ? reader.result : null });
+      const files = chat === ui.chat.id || !chat ? ui.chat.files : draftOf(chat).files;
+      files.push({ name: file.name || (isImg ? t("pasted image") + ".png" : t("file")), data: reader.result, preview: isImg ? reader.result : null });
       renderPendingFiles();
     };
     reader.readAsDataURL(file);
@@ -1471,8 +1588,8 @@ function updateSlash() {
   slash.items = all.filter((c) => score(c) < 2).sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length).slice(0, 40);
   slash.active = 0;
   if (!slash.items.length) { closeSlash(); return; }
-  const panel = h("div", { class: "slash-menu", role: "listbox", "aria-label": t("Commands and skills") });
-  slash.items.forEach((c, i) => panel.append(h("div", { role: "option", class: "sl-item" + (i === 0 ? " on" : ""), "aria-selected": String(i === 0), "data-i": String(i),
+  const panel = h("div", { class: "slash-menu", id: "slash-menu", role: "listbox", "aria-label": t("Commands and skills") });
+  slash.items.forEach((c, i) => panel.append(h("div", { role: "option", id: "slash-opt-" + i, class: "sl-item" + (i === 0 ? " on" : ""), "aria-selected": String(i === 0), "data-i": String(i),
     onpointerdown: (e) => e.preventDefault(), onclick: () => applySlash(i) },
     h("span", { class: "sl-name" }, "/" + c.name, c.hint && h("span", { class: "sl-hint" }, " " + c.hint)),
     h("span", { class: "sl-desc", title: c.desc }, commandDesc(c)),
@@ -1482,8 +1599,16 @@ function updateSlash() {
     placeFloat(Float.cur);
   } else {
     slash.open = true;
-    openFloat($("#composer-box"), panel, { place: "top", align: "start", minWidth: "anchor", onClose: () => { slash.open = false; } });
+    openFloat($("#composer-box"), panel, { place: "top", align: "start", minWidth: "anchor", onClose: () => { slash.open = false; tellSlash(); } });
   }
+  tellSlash();
+}
+// the caret stays in the box: a screen reader learns the row chosen from here
+function tellSlash() {
+  const input = $("#chat-input");
+  if (!slash.open) { input.removeAttribute("aria-activedescendant"); input.removeAttribute("aria-controls"); return; }
+  input.setAttribute("aria-controls", "slash-menu");
+  input.setAttribute("aria-activedescendant", "slash-opt-" + slash.active);
 }
 function closeSlash() { if (slash.open && Float.cur && Float.cur.panel.classList.contains("slash-menu")) closeFloat(); slash.open = false; }
 function moveSlash(d) {
@@ -1491,6 +1616,7 @@ function moveSlash(d) {
   if (!panel) return;
   slash.active = (slash.active + d + slash.items.length) % slash.items.length;
   for (const el of panel.querySelectorAll(".sl-item")) { const on = Number(el.dataset.i) === slash.active; el.classList.toggle("on", on); el.setAttribute("aria-selected", String(on)); if (on) el.scrollIntoView({ block: "nearest" }); }
+  tellSlash();
 }
 function applySlash(i = slash.active) {
   const c = slash.items[i];
@@ -1500,12 +1626,13 @@ function applySlash(i = slash.active) {
   input.value = `/${c.name} `;
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
+  keepText();
   if (c.local && !c.hint.startsWith("<")) runLocal(input.value.trim()) && clearInput();
   else if (!c.local && !c.hint && !TERMINAL_ONLY.has(c.name)) submitComposer();   // nothing to fill in: run it, like Claude Code
 }
-function clearInput() { $("#chat-input").value = ""; }
+function clearInput() { $("#chat-input").value = ""; keepText(); }
 
-// /model, /effort, /permissions, /clear, /rename are this window's own; true = handled
+// /model, /effort, /permissions, /clear, /rename are this window's own; true = handled, "keep" = refused, to be corrected
 function runLocal(text) {
   const m = text.match(/^\/(\w[\w-]*)(?:\s+(.*))?$/);
   if (!m) return false;
@@ -1514,20 +1641,26 @@ function runLocal(text) {
   if (name === "model") {
     if (!a) { openModelMenu(); return true; }
     const hit = allModels().find((x) => x.name.toLowerCase().replace(/\s+/g, "") === a.toLowerCase().replace(/\s+/g, "") || x.value === a);
+    if (!hit && !validModelId(a)) { toast(t("Unknown model: {name}", { name: a })); return "keep"; }
     setChatSetting("model", hit ? hit.value : a === "default" ? null : a);
     return true;
   }
   if (name === "effort") {
     if (!a) { openEffortMenu(); return true; }
-    const lv = a.toLowerCase();
-    if (lv === "auto") setChatSetting("effort", null);
-    else if (EFFORT_INFO[lv] || effectiveModel().efforts.includes(lv)) setChatSetting("effort", lv);
-    else { toast(t("The effort level can only be low / medium / high / xhigh / max / auto")); }
+    const lv = a.toLowerCase(), em = effectiveModel();
+    const levels = info() ? em.efforts : Object.keys(EFFORT_INFO);   // the model's own, once they are known
+    if (!levels.length) { toast(t("{name} has no effort levels", { name: em.name })); return "keep"; }
+    if (lv !== "auto" && !levels.includes(lv)) { toast(t("The effort level can only be {levels}", { levels: [...levels, "auto"].join(" / ") })); return "keep"; }
+    setChatSetting("effort", lv === "auto" ? null : lv);
     return true;
   }
   if (name === "permissions" || name === "mode") { openModeMenu(); return true; }
   if (name === "clear" || name === "new") { newChat(); return true; }
-  if (name === "rename") { renameChat(a); return true; }
+  if (name === "rename") {   // before the first message too, as in Claude Code: the chat is made with the name
+    if (ui.chat.id) renameChat(a);
+    else newChat().then((ok) => ok && renameChat(a));
+    return true;
+  }
   if (name === "login") { openAgentLogin(); return true; }
   return false;
 }
@@ -1551,7 +1684,8 @@ async function openAgentLogin(btn) {
 // The open chat is used as it is while nothing has been said in it yet.
 function aiNewChat() { return !(S && S.claude && S.claude.ai_new_chat === false); }
 async function freshChatForButton() {
-  if (!aiNewChat() || !ui.chat.id || !(ui.chat.messages.length || ui.chat.running)) return;
+  if (!ui.chat.id) return;
+  if (!(ui.chat.meta || {}).archived && (!aiNewChat() || !(ui.chat.messages.length || ui.chat.running))) return;   // an archived chat takes no message
   const c = await createChat();
   await openChat(c.id);
 }
@@ -1571,40 +1705,74 @@ async function startChatWith(text, { fresh = false, title = "" } = {}) {
   ui.chat.nextTitle = title ? { chat: ui.chat.id, title } : null;   // no chat yet (null): the one sendChat makes
   showChat();
   const ta = $("#chat-input");
-  ta.value = text;
+  // a draft already in the box stays, after the text; the same button pressed again changes nothing
+  const own = ta.value, again = own.startsWith(text.trim());
+  if (!again) ta.value = bothTexts(text, own);
+  keepText();
   ta.focus();
-  ta.setSelectionRange(ta.value.length, ta.value.length);
+  const at = again || !own.trim() ? ta.value.length : text.trimEnd().length;
+  ta.setSelectionRange(at, at);
 }
 
 // fresh: sent by a button (not typed in the chat), so it goes to a new chat when Settings says so (aiNewChat)
 // title: the chat's name if this is its first message, for a button's chat (user, 2026-11-08: "星河科技 添加", not the
 // first 28 characters of its prompt); the server names an editor action's chat itself (resume/api.py chat_title)
 // shown: what the chat shows of a message the window sends by itself, when the agent is told more (aiCheck)
-async function sendChat(text, { action = null, entryId = null, target = null, lang = null, path = null, files = [], fresh = false, title = "", all = false, interviewId = null, extra = null, shown = "" } = {}) {
+// to: {chat}, filled with the chat it goes to; typed: from the box, where it returns when it did not go
+const sending = { key: "", preparing: false, done: null };
+async function sendChat(text, opts = {}) {
+  const key = [text, opts.action || "", opts.entryId || "", (opts.files || []).length].join("\u0000");
+  // one at a time, so they reach the chat in the order sent. The same one again before the first shows (a double
+  // click on a suggestion) is meant once: with no chat yet it made two, each with a reply of its own
+  while (sending.done) {
+    if (sending.preparing && sending.key === key) return false;
+    await sending.done;
+  }
+  let over;
+  Object.assign(sending, { key, preparing: true, done: new Promise((r) => { over = r; }) });
+  try { return await deliverChat(text, opts); }
+  finally { sending.done = null; sending.preparing = false; over(); }
+}
+const posting = new Set(), stopAsked = new Set();   // chats whose message the server has not taken yet; ... and Stop was pressed meanwhile
+async function stopChat() {
+  const id = ui.chat.id;
+  if (!id) return;
+  if (posting.has(id)) stopAsked.add(id);   // nothing runs there yet: stopped once it does (deliverChat)
+  try { await api("POST", `/api/chats/${id}/cancel`); } catch (e) { toast(e.message); }
+}
+async function deliverChat(text, { action = null, entryId = null, target = null, lang = null, path = null, files = [], fresh = false, title = "", all = false, interviewId = null, extra = null, shown = "", typed = false, to = {} } = {}) {
   if (!ui.chat.available) { toast(t("The {cmd} command was not found", { cmd: agentOf().exe })); return false; }
   if (!action && !text.trim() && !files.length) return false;
-  if (fresh) await freshChatForButton();
-  if (action && ui.chat.running) { toast(t("{agent} is still replying; wait or stop it first", { agent: agentOf().short })); return false; }
-  await saveDraft();
-  if (!ui.chat.id) {
-    const c = await createChat();
-    ui.chat.id = c.id; ui.chat.meta = c; ui.chat.messages = [];
-    store(chatKey(), c.id);
-    renderChatSelect();
-  }
-  showChat();
+  try {
+    if (fresh) await freshChatForButton();
+    to.chat = ui.chat.id;
+    if (action && ui.chat.running) { toast(t("{agent} is still replying; wait or stop it first", { agent: agentOf().short })); return false; }
+    await saveDraft();
+    if (!to.chat) {
+      const c = await createChat();
+      to.chat = c.id;
+      if (!ui.chat.id) {
+        setChatId(c.id); ui.chat.meta = c; ui.chat.messages = [];
+        store(chatKey(), c.id);
+        renderChatSelect();
+      }
+    }
+  } catch (e) { toast(e.message); return false; }
+  const cid = to.chat, here = () => ui.chat.id === cid;   // the user may open another chat while it is on its way
+  if (here()) showChat();
   const batch = action && action.startsWith("batch_");
   const attachments = files.map((f) => (f.data ? { name: f.name, data: f.data } : { name: f.name, path: f.path }));
   const editing = W.ws === "resume" && ui.sel.kind === "entry" ? ui.sel.id : null;   // elsewhere the resume isn't on screen
   // a button that only filled the composer (startChatWith) named the chat the user sends it in
   const next = ui.chat.nextTitle;
-  const named = title || (next && (next.chat === ui.chat.id || next.chat === null) ? next.title : "");   // null: no chat then
+  const named = title || (next && (next.chat === cid || next.chat === null) ? next.title : "");   // null: no chat then
   ui.chat.nextTitle = null;
   const body = { text, subset_id: ui.subsetId, entry_id: batch ? null : entryId || editing, action, target, lang, path, attachments, screen: screenLine(), ws: W.ws, title: named, all, interview_id: interviewId, shown: shown || undefined, ...(extra || {}) };
-  const queued = ui.chat.running;
-  if (named && !queued && !ui.chat.messages.length) nameChatHere(named);   // shown at once; the server keeps the same
+  const queued = here() ? ui.chat.running : (ui.chat.busy || []).includes(cid);
+  if (here()) ui.chat.messages = ui.chat.messages.filter((m) => !m.unsent);   // an earlier try that never reached the server
+  if (named && here() && !queued && !ui.chat.messages.length) nameChatHere(named);   // shown at once; the server keeps the same
   let mine = null;
-  if (!queued) {
+  if (!queued && here()) {
     ui.chat.running = true;
     ui.chat.live = { blocks: [], started_at: Date.now() / 1000 };
     ui.chat.thinking = 0;
@@ -1615,19 +1783,32 @@ async function sendChat(text, { action = null, entryId = null, target = null, la
     renderChat();
     renderComposerState();
   }
+  sending.preparing = false;
+  if (!queued) posting.add(cid);
   try {
-    const r = await api("POST", `/api/chats/${ui.chat.id}/send`, body);
-    if (queued || r.queued) { reloadChat(); return true; }   // queued, or the last reply ended meanwhile: take the server's view
+    const r = await api("POST", `/api/chats/${cid}/send`, body);
+    posting.delete(cid);
+    if (stopAsked.delete(cid)) api("POST", `/api/chats/${cid}/cancel`).catch((e) => toast(e.message));
+    if (here() && (queued || r.queued || !mine)) { reloadChat(); return true; }   // queued, or the last reply ended meanwhile: take the server's view
     // the message as the server took it; the chat may have been fetched anew meanwhile (chatCatchUp), with its own copy
-    mine.text = r.shown ?? (shown || text);
-    mine.files = r.files || [];
+    if (mine) { mine.text = r.shown ?? (shown || text); mine.files = r.files || []; }
     api("GET", "/api/chats").then((l) => { ui.chat.list = l.chats; renderChatSelect(); }).catch(() => {});   // the new title
     return true;
   } catch (e) {
-    if (queued) { toast(e.message); return false; }
+    posting.delete(cid);
+    stopAsked.delete(cid);
+    if (!here()) {   // said with the chat's name: its error used to land in whichever chat was open
+      const c = ui.chat.list.find((x) => x.id === cid);
+      toast(t("The message in “{chat}” was not sent: {error}", { chat: (c && c.title) || t("New chat"), error: e.message }), { ms: 8000 });
+      return false;
+    }
+    if (!mine) { toast(e.message); return false; }
     ui.chat.running = false;
     ui.chat.live = null;
-    ui.chat.messages.push({ role: "assistant", blocks: [], error: e.message });
+    // never reached the server: what was typed goes back to the box, a button's stays until the next try
+    ui.chat.messages = ui.chat.messages.filter((m) => m !== mine);
+    if (!typed) ui.chat.messages.push({ ...mine, unsent: true });
+    ui.chat.messages.push({ role: "assistant", blocks: [], error: e.message, unsent: true });
     renderChat();
     renderComposerState();
     return false;
@@ -1713,16 +1894,14 @@ async function aiCheck(chatId, checks) {
 }
 
 async function submitComposer() {
-  const input = $("#chat-input");
-  const text = input.value.trim();
-  if (!text && !ui.chat.files.length) return;
-  if (!ui.chat.files.length && runLocal(text)) { clearInput(); return; }
-  const files = ui.chat.files.slice();
-  if (await sendChat(text, { files })) {
-    clearInput();
-    ui.chat.files = [];
-    renderPendingFiles();
-  }
+  const own = $("#chat-input").value, text = own.trim(), files = ui.chat.files;
+  if (!text && !files.length) return;
+  const local = !files.length && runLocal(text);
+  if (local) { if (local !== "keep") clearInput(); return; }
+  // emptied at once, so what is typed while it is on its way is a message of its own; it comes back if it did not go
+  const to = { chat: ui.chat.id };
+  fillBox("", []);
+  if (!(await sendChat(text, { files, typed: true, to }))) putBack(to.chat, own, files);
 }
 
 // a reply ended or waits for the user while they are in another app: the window's taskbar button flashes
@@ -1759,6 +1938,12 @@ async function onChatEvent(type, ev) {
       const what = ev.ask.kind === "question" ? t("{agent} has a question", { agent }) : ev.ask.kind === "plan" ? t("{agent}'s plan is waiting for your approval", { agent }) : t("{agent} wants to {action}", { agent, action: toolAction(ev.ask.tool) });
       toast(what, { ms: 8000, action: { label: t("Show me"), fn: async () => { if (ev.chat !== ui.chat.id) await openChat(ev.chat); showChat(); } } });
     }
+    return;
+  }
+  if (type === "chat.unsent") {   // queued behind a reply that was stopped or died
+    putBack(ev.chat, ev.messages.map((m) => m.text).filter(Boolean).join("\n\n"),
+      ev.messages.flatMap((m) => m.files || []).map((f) => ({ name: f.name, path: f.path, preview: null })));
+    if (ev.chat === ui.chat.id) toast(t("The queued messages were not sent; they are back in the message box"), { ms: 5000 });
     return;
   }
   if (type === "chat.title") {   // the agent named a chat the user started by typing (core/naming.py)
@@ -1827,7 +2012,7 @@ async function onChatEvent(type, ev) {
 }
 
 const CHAT_EVENTS = ["chat.start", "chat.init", "chat.meta", "chat.title", "chat.thinking", "chat.delta", "chat.tool", "chat.block", "chat.ask",
-  "chat.tasks", "chat.queue", "chat.reply", "chat.next", "chat.done", "chat.status", "claude.info", "claude.limits"];
+  "chat.tasks", "chat.queue", "chat.reply", "chat.next", "chat.done", "chat.status", "chat.unsent", "claude.info", "claude.limits"];
 function listenChat(es) {
   for (const name of CHAT_EVENTS) es.addEventListener(name, (m) => onChatEvent(name, JSON.parse(m.data)));
 }
@@ -1888,9 +2073,41 @@ function wireChat() {
   $("#chat-mode-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openModeMenu(e.currentTarget));
   $("#chat-ctx-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openContextPanel(e.currentTarget));
   $("#chat-send").onclick = submitComposer;
-  $("#chat-stop").onclick = () => ui.chat.id && api("POST", `/api/chats/${ui.chat.id}/cancel`);
+  $("#chat-stop").onclick = stopChat;
   const input = $("#chat-input");
+  input.setAttribute("aria-label", t("Message"));
+  input.setAttribute("aria-autocomplete", "list");
+  const kept = draftOf(NO_CHAT);
+  fillBox(kept.text, kept.files);
+  input.addEventListener("input", keepText);
   input.addEventListener("input", updateSlash);
+  // the log at its end stays at its end when its height changes: a longer message being typed, the task list, a file
+  // added. It hid the last lines, and a card's buttons, behind the box
+  const log = $("#chat-log");
+  let tall = log.clientHeight;
+  new ResizeObserver(() => {
+    const now = log.clientHeight;
+    if (now && tall && now !== tall && log.scrollHeight - log.scrollTop - tall < 40) log.scrollTop = log.scrollHeight;
+    if (now) tall = now;
+  }).observe(log);
+  // "just now" doesn't stay just now while the chat is open
+  setInterval(() => { if (!document.hidden) paintTimes(); }, 30e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) paintTimes(); });
+  // Escape puts a chat that floats over the work away, unless a menu or a dialog of its own takes the key first
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.isComposing || Float.cur || $("#modal-root").firstChild || !chatFloats() || !chatShown()) return;
+    if (e.target !== document.body && !$("#chat").contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setChatPane(false);
+    $("#chat-toggle").focus();
+  }, true);
+  // a file let go beside the chat: the browser would open it in place of the app
+  for (const type of ["dragover", "drop"]) document.addEventListener(type, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
+    e.preventDefault();
+    if (type === "dragover") e.dataTransfer.dropEffect = "none";
+  });
   document.addEventListener("selectionchange", () => requestAnimationFrame(quoteSelection));
   $("#chat-log").addEventListener("scroll", hideQuote, { passive: true });
   input.addEventListener("keydown", (e) => {

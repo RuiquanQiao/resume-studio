@@ -360,7 +360,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
                 raise HttpError(400, t("Unknown agent: {name}", name=b["agent"]))
             fields["agent"] = b["agent"] or None
         if "title" in b:
-            title = " ".join(str(b["title"] or "").split())[:60]
+            title = " ".join(str(b["title"] or "").split())[:200]
             if not title:
                 raise HttpError(400, t("The title can't be empty"))
             fields["title"] = title
@@ -477,6 +477,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         cid = req.params["cid"]
         if chats.busy(cid):
             raise HttpError(409, t("This chat is still replying; stop it before rewinding"))
+        if (chats.store.meta(cid) or {}).get("archived"):
+            raise HttpError(409, t("Restore this chat before rewinding it."))
         meta, msgs, index, point = cut_point(cid, req, t("rewind"))
         chats.store.save_messages(cid, msgs[:index])
         chat = chats.store.update_meta(cid, session_id=None, fork=point, tasks=None, context=None)

@@ -794,6 +794,7 @@ function setChatPane(on) {
     W.chat = on ? "on" : "off";
     document.body.dataset.chat = W.chat;
     store("chat-pane", W.chat);
+    fitOutline();
   }
   if (on) { renderChat(); setTimeout(() => $("#chat-input").focus(), 0); }
   paintChatToggle();
@@ -1055,6 +1056,7 @@ function initWorkspaces() {
   W.path = store("jobs-path") || "/";
   W.chat = store("chat-pane") === "off" ? "off" : "on";
   document.body.dataset.chat = W.chat;
+  fitOutline();
   if (chatFloats()) document.body.dataset.chatFloat = "closed";   // opened narrow: the work first
   const toggle = $("#chat-toggle");
   toggle.prepend(icon("chat"));

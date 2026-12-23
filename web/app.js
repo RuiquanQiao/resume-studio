@@ -25,7 +25,7 @@ async function api(method, url, body) {
     method,
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }).catch(() => { throw new Error(t("Resume Studio's background service cannot be reached. Make sure it is running, then try again.")); });   // not the browser's "Failed to fetch"
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(data.error || r.statusText);
@@ -57,12 +57,17 @@ function store(key, val) {
 
 // promise-based dialogs (prettier than prompt/confirm and they work in every webview)
 // `optional`: an empty input is an answer too ("" rather than null, which is cancel); `message` may be a node
-function modal({ title, message = "", input = null, placeholder = "", ok = t("OK"), danger = false, optional = false }) {
+// `max`: the longest input it takes
+function modal({ title, message = "", input = null, placeholder = "", max = null, ok = t("OK"), danger = false, optional = false }) {
   return new Promise((resolve) => {
     const root = $("#modal-root");
-    const field = input !== null ? h("input", { value: input, placeholder, spellcheck: "false", maxlength: optional ? 300 : null }) : null;
+    const field = input !== null ? h("input", { value: input, placeholder, spellcheck: "false", maxlength: max || (optional ? 300 : null) }) : null;
+    const need = field && !optional ? h("p", { class: "modal-need hidden", role: "alert" }, t("This field cannot be empty")) : null;
     const close = (val) => { root.replaceChildren(); document.removeEventListener("keydown", onKey, true); resolve(val); };
-    const done = () => close(field ? (optional ? field.value.trim() : field.value.trim() || null) : true);
+    const done = () => {
+      if (need && !field.value.trim()) { need.classList.remove("hidden"); field.setAttribute("aria-invalid", "true"); field.focus(); return; }   // said, rather than closed as if saved
+      close(field ? field.value.trim() : true);
+    };
     // a dialog that destroys something opens on Cancel, and Enter answers with the focused button (Cancel, a button in
     // the message): a stray Enter never deletes (the destructive one is pressed on purpose, or tabbed to)
     const onKey = (e) => {
@@ -77,90 +82,141 @@ function modal({ title, message = "", input = null, placeholder = "", ok = t("OK
     document.addEventListener("keydown", onKey, true);
     root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(field ? null : false); } },
       h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
-        h("h3", null, title), message && (message instanceof Node ? message : h("p", null, message)), field,
+        h("h3", null, title), message && (message instanceof Node ? message : h("p", null, message)), field, need,
         h("div", { class: "acts" }, cancelBtn, okBtn))));
     setTimeout(() => (field || (danger ? cancelBtn : okBtn)).focus(), 0);
     if (field) field.select();
+    if (need) field.addEventListener("input", () => { need.classList.add("hidden"); field.removeAttribute("aria-invalid"); });
   });
 }
 
-// ---- tiny, safe markdown for chat replies ----
+// ---- small, safe markdown for chat replies, the plan and reports ----
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function mdInline(s) {
-  const codes = [];
-  s = esc(s).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
-  s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" data-ext>$1</a>')
-    // a bare web address is a link too (not one already inside a link: those follow `"` or `>`)
-    .replace(/(^|[^"'>=\w/])(https?:\/\/[^\s<"'）)\]]*[^\s<"'）)\].,;:!?。，；：！？])/g, '$1<a href="$2" data-ext>$2</a>');
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+// a web address written in a sentence ends before the sentence's own punctuation, and before a bracket it didn't open
+function mdUrlEnd(url) {
+  const cut = url.search(/&(?:quot|#39|lt|gt);/);
+  if (cut >= 0) url = url.slice(0, cut);
+  for (;;) {
+    const c = url.slice(-1), n = (x) => url.split(x).length;
+    if (url.endsWith("&amp;")) url = url.slice(0, -5);
+    else if (".,;:!?*~_".includes(c) || (c === ")" && n(")") > n("(")) || (c === "]" && n("]") > n("["))) url = url.slice(0, -1);
+    else return url.length;
+  }
 }
-function mdBlocks(text) {
+function mdInline(s) {
+  const kept = [];   // finished pieces (code, links), out of the way of the marks looked for after them
+  const keep = (html) => { kept.push(html); return `\u0000${kept.length - 1}\u0000`; };
+  const link = (url, label) => keep(`<a href="${url}" data-ext>`) + (/https?:\/\//.test(label) ? keep(label) : label) + keep("</a>");
+  s = esc(s).replace(/`([^`\n]+)`/g, (_, c) => keep(`<code>${c}</code>`))
+    .replace(/\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g, (all, label, to) => {
+      const at = to.replace(/\s+&quot;.*&quot;\s*$/, "").replace(/^&lt;(.*)&gt;$/, "$1").trim();
+      if (/^https?:\/\/\S+$/.test(at)) return link(at, label);
+      // a file on this computer: its name, the path in its tip
+      return /^[^\s*|]*[\\/][^*|]*$|^[^\s*|]+\.[a-zA-Z0-9]{1,8}(?:[:#][\w-]+)*$/.test(at) ? keep(`<span class="md-path" data-tip="${at}">`) + label + keep("</span>") : all;
+    })
+    // a bare web address is a link too (not one already inside a link)
+    .replace(/(^|[^"'>=\w/\u0000])(https?:\/\/[^\s<>"'（）「」《》，。；：！？、\u0000]+)/g, (_, pre, url) => {
+      const n = mdUrlEnd(url);
+      return pre + link(url.slice(0, n), keep(url.slice(0, n))) + url.slice(n);
+    })
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|\W)__(?=[^\s_])(.*?[^\s_])__(?!\w)/g, "$1<strong>$2</strong>")
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/(^|\W)_(?=[^\s_])([^_\n]*[^\s_])_(?!\w)/g, "$1<em>$2</em>")   // not the _ inside a snake_case name
+    .replace(/~~(?=\S)(.+?)~~/g, "<del>$1</del>");
+  while (s.includes("\u0000")) s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
+  return s;
+}
+// a code block as Claude Code shows it: its language and a copy button above the code
+function mdCode(lang, code) {
+  return `<div class="code-block"><div class="cb-head"><span class="cb-lang">${esc(lang)}</span>`
+    + `<button type="button" class="btn sm ghost cb-copy" data-copy-code>${esc(t("Copy"))}</button></div>`
+    + `<pre><code>${esc(code)}</code></pre></div>`;
+}
+const MD_FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})\s*(.*?)\s*$/;      // studyplan/store.py counts the plan's boxes by the same rules
+const MD_ITEM = /^(\s*)([-*•]|\d+[.)])\s+/;
+// `tasks`: "- [ ]" is a checkbox (off inside a quote, where the plan has none to tick)
+function mdBlocks(text, tasks = true) {
   const lines = text.split("\n");
   const out = [];
   let i = 0;
   const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
-  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => mdInline(c.trim()));
+  const cells = (l) => l.trim().replace(/\\\|/g, "\u0001").replace(/^\||\|$/g, "").split("|").map((c) => mdInline(c.trim().replace(/\u0001/g, "|")));
   const isRule = (l) => /^\s*([-*_])(\s*\1){2,}\s*$/.test(l);
-  const itemRe = /^\s*([-*•]|\d+[.)])\s+/;
+  const isTable = (k) => lines[k].includes("|") && k + 1 < lines.length && isTableSep(lines[k + 1]);
   const indentOf = (l) => l.match(/^\s*/)[0].length;
-  // A list whose items start at this indent; a deeper list under an item nests inside it.
-  const list = (indent) => {
-    const ordered = /^\s*\d+[.)]/.test(lines[i]);
+  const starts = (k) => MD_FENCE.test(lines[k]) || isRule(lines[k]) || /^(#{1,6}\s|\s*>)/.test(lines[k]) || MD_ITEM.test(lines[k]) || isTable(k);
+  // the lines of the code block that opens here, its fences first and last (one still being written runs to the end)
+  let closed = false;
+  const fenced = () => {
+    const m = lines[i].match(MD_FENCE), end = new RegExp(`^\\s*${m[1][0]}{${m[1].length},}\\s*$`), from = i++;
+    while (i < lines.length && !end.test(lines[i])) i++;
+    closed = i < lines.length;
+    if (closed) i++;
+    return lines.slice(from, i);
+  };
+  // A list: its items start at the same indent; blank lines between them don't end it. What is indented under an
+  // item (a deeper list, a paragraph, a code block) belongs to the item.
+  const list = () => {
+    const [, pad, mark] = lines[i].match(MD_ITEM), indent = pad.length, ordered = /\d/.test(mark);
+    const isNext = (k) => { const m = k < lines.length && lines[k].match(MD_ITEM); return !!m && m[1].length === indent && /\d/.test(m[2]) === ordered && !isRule(lines[k]); };
     const items = [];
-    while (i < lines.length && itemRe.test(lines[i]) && indentOf(lines[i]) === indent) {
-      let item = lines[i].replace(itemRe, "");
-      i++;
-      while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !itemRe.test(lines[i])) item += " " + lines[i++].trim();
-      const task = /^\[([ xX])\](\s+|$)/.exec(item);   // - [ ] / - [x]: a checkbox (the plan ticks it, docs/PLAN.md)
-      const nested = i < lines.length && itemRe.test(lines[i]) && indentOf(lines[i]) > indent ? list(indentOf(lines[i])) : "";
-      items.push(task ? `<li class="task"><span class="check${task[1] === " " ? "" : " on"}" role="checkbox" aria-checked="${task[1] !== " "}"></span><span>${mdInline(item.slice(task[0].length))}${nested}</span></li>`
-        : `<li>${mdInline(item)}${nested}</li>`);
+    while (isNext(i)) {
+      const lead = lines[i].match(MD_ITEM)[0].length;
+      let item = lines[i++].slice(lead);
+      while (i < lines.length && lines[i].trim() && indentOf(lines[i]) > indent && !starts(i)) item += " " + lines[i++].trim();
+      const body = [];
+      while (i < lines.length) {
+        let k = i;
+        while (k < lines.length && !lines[k].trim()) k++;
+        if (k === lines.length || indentOf(lines[k]) <= indent) break;
+        while (i < k) { body.push(""); i++; }
+        body.push(...(MD_FENCE.test(lines[i]) ? fenced() : [lines[i++]]));
+      }
+      const inside = body.length ? mdBlocks(body.map((l) => l.slice(Math.min(indentOf(l), lead))).join("\n"), tasks) : "";
+      const task = tasks && /^\[([ xX])\](\s+|$)/.exec(item);   // - [ ] / - [x]: a checkbox (the plan ticks it, docs/PLAN.md)
+      items.push(task ? `<li class="task"><span class="check${task[1] === " " ? "" : " on"}" role="checkbox" aria-checked="${task[1] !== " "}"></span><span>${mdInline(item.slice(task[0].length))}${inside}</span></li>`
+        : `<li>${mdInline(item)}${inside}</li>`);
+      let k = i;
+      while (k < lines.length && !lines[k].trim()) k++;
+      if (isNext(k)) i = k;
     }
-    return ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`;
+    const from = parseInt(mark, 10);
+    return ordered ? `<ol${from === 1 ? "" : ` start="${from}"`}>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`;
   };
   while (i < lines.length) {
     const l = lines[i];
     if (!l.trim()) { i++; continue; }
     let m;
+    if ((m = l.match(MD_FENCE))) {
+      const pad = indentOf(l), code = fenced().slice(1);
+      if (closed) code.pop();
+      out.push(mdCode(m[2], code.map((x) => x.slice(Math.min(indentOf(x), pad))).join("\n").replace(/\n$/, "")));
+      continue;
+    }
     if (isRule(l)) { out.push("<hr>"); i++; continue; }
-    if ((m = l.match(/^(#{1,4})\s+(.*)/))) { out.push(`<h${m[1].length}>${mdInline(m[2])}</h${m[1].length}>`); i++; continue; }
-    if (l.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+    if ((m = l.match(/^(#{1,6})\s+(.*)/))) { out.push(`<h${m[1].length}>${mdInline(m[2])}</h${m[1].length}>`); i++; continue; }
+    if (isTable(i)) {
       const head = cells(l); i += 2;
       const rows = [];
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(cells(lines[i++]));
       out.push(`<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
       continue;
     }
-    if (itemRe.test(l)) {
-      out.push(list(lines[i].match(/^\s*/)[0].length));
-      continue;
-    }
-    if (l.startsWith(">")) {
+    if (MD_ITEM.test(l)) { out.push(list()); continue; }
+    if (/^\s*>/.test(l)) {
       const q = [];
-      while (i < lines.length && lines[i].startsWith(">")) q.push(lines[i++].replace(/^>\s?/, ""));
-      out.push(`<blockquote>${mdInline(q.join(" "))}</blockquote>`);
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      out.push(`<blockquote>${mdBlocks(q.join("\n"), false)}</blockquote>`);
       continue;
     }
     const para = [];
-    while (i < lines.length && lines[i].trim() && !isRule(lines[i]) && !/^(#{1,4}\s|>|\s*([-*•]|\d+[.)])\s+)/.test(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && (!para.length || !starts(i))) para.push(lines[i++]);
     out.push(`<p>${para.map(mdInline).join("<br>")}</p>`);
   }
   return out.join("");
 }
-function md(src) {
-  const parts = String(src || "").split(/^```/m);
-  return parts.map((p, i) => {
-    if (i % 2 === 0) return mdBlocks(p);
-    const nl = p.indexOf("\n");
-    const lang = (nl >= 0 ? p.slice(0, nl) : "").trim();
-    // a code block as Claude Code shows it: its language and a copy button above the code
-    return `<div class="code-block"><div class="cb-head"><span class="cb-lang">${esc(lang)}</span>`
-      + `<button type="button" class="btn sm ghost cb-copy" data-copy-code>${esc(t("Copy"))}</button></div>`
-      + `<pre><code>${esc((nl >= 0 ? p.slice(nl + 1) : p).replace(/\n$/, ""))}</code></pre></div>`;
-  }).join("");
-}
+const md = (src) => mdBlocks(String(src || ""));
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("[data-copy-code]");
   if (!b) return;
@@ -918,7 +974,21 @@ function hereName() {
 
 // ---- the outline: pinned as a rail, or collapsed into a strip that opens it on hover ----
 // a narrow window has no room for the rail beside the document: the strip, without touching the choice
-const outlinePinned = () => !NARROW.matches && store("outline") !== "strip";
+const outlinePinned = () => !NARROW.matches && (tight() ? store("outline") === "rail" : store("outline") !== "strip");
+// with the chat and the preview both open, a window just wide enough for three columns leaves the document 210px
+// beside the rail: the strip there too, unless the rail is pinned by hand in such a window
+const TIGHT = matchMedia("(max-width: 1229px)");
+const tight = () => TIGHT.matches && W.chat === "on" && previewShown();
+function fitOutline() {
+  const want = outlinePinned() ? "rail" : "strip";
+  if (document.body.dataset.outline === want) return;
+  document.body.dataset.outline = want;
+  if (!S) return;
+  closeFloat();
+  renderLibrary();
+  if (docMode()) paintDocument(); else paintEditor({ keepScroll: true });
+}
+TIGHT.addEventListener("change", fitOutline);
 NARROW.addEventListener("change", () => {
   if (chatFloats()) document.body.dataset.chatFloat = "closed";
   else delete document.body.dataset.chatFloat;
@@ -929,7 +999,7 @@ NARROW.addEventListener("change", () => {
   if (docMode()) paintDocument(); else paintEditor({ keepScroll: true });
 });
 function setOutline(pinned) {
-  store("outline", pinned ? null : "strip");
+  store("outline", !pinned ? "strip" : tight() ? "rail" : null);
   document.body.dataset.outline = pinned ? "rail" : "strip";
   closeFloat();
   renderLibrary();
@@ -958,6 +1028,7 @@ const previewShown = () => store("preview") !== "off";
 function setPreview(on) {
   store("preview", on ? null : "off");
   document.body.dataset.preview = on ? "on" : "off";
+  fitOutline();
   for (const b of document.querySelectorAll(".preview-toggle")) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   if (on) { if (typeof applyZoom === "function") applyZoom(); scheduleRender(0); }
 }

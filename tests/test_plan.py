@@ -163,3 +163,9 @@ def test_the_window_edits_ticks_and_goes_back_through_the_api(server, data_file)
         assert str(ROOT / "skills" / skill / "SKILL.md") in note and (ROOT / "skills" / skill / "SKILL.md").is_file()
     saved = json.loads((data_file.parent / "resume-studio-data" / "plan" / "versions.json").read_text(encoding="utf-8"))
     assert [v["n"] for v in saved] == [1, 2, 3]
+
+
+def test_checkboxes_are_counted_as_the_page_shows_them():
+    """Fences of either kind, indented under an item, and one closed only by its own mark (web/app.js md())."""
+    doc = "- [ ] a\n  ```\n  - [ ] in code\n  ```\n- [ ] b\n\n~~~\n```\n- [ ] in code\n~~~\n````md\n```\n- [ ] in code\n````\n```one line``` of code\n- [x] c\n"
+    assert [doc.split("\n")[i] for i in tasks(doc)] == ["- [ ] a", "- [ ] b", "- [x] c"]

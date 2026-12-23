@@ -1177,7 +1177,7 @@
  "The copy": "La copia",
  "The data file `{data}` (format: `{skill}`) has: my name and contacts under `profile`; my job-search background, constraints and preferences in `profile.notes` (the fact layer); the kinds of role I apply for as the subsets in `subsets` (each one's `label` and `headline`; ignore `ALL`); and the real story of each experience in `entries[].notes`.": "El archivo de datos `{data}` (formato: `{skill}`) tiene: mi nombre y mis contactos en `profile`; los antecedentes, las restricciones y las preferencias de mi búsqueda en `profile.notes` (la capa de hechos); los tipos de puesto a los que me presento como los subconjuntos de `subsets` (el `label` y el `headline` de cada uno; ignora `ALL`); y la historia real de cada experiencia en `entries[].notes`.",
  "The effort level applies from the next message": "El nivel de esfuerzo se aplica a partir del siguiente mensaje",
- "The effort level can only be low / medium / high / xhigh / max / auto": "El nivel de esfuerzo solo puede ser low / medium / high / xhigh / max / auto",
+ "The effort level can only be {levels}": "El nivel de esfuerzo solo puede ser {levels}",
  "The evaluation of this posting is at `{report}`: read it first, especially the requirement-by-requirement match, the customization plan and the extracted keywords (the posting itself is archived in it).": "La evaluación de esta oferta está en `{report}`: léela primero, sobre todo el encaje requisito por requisito, el plan de personalización y las palabras clave extraídas (la oferta está archivada dentro).",
  "The evidence folder can't be found": "No se encuentra la carpeta de evidencias",
  "The fact layer is private: use it to target and score postings, and never copy it word for word into anything an employer could read.": "La capa de hechos es privada: úsala para orientar y puntuar ofertas, y nunca la copies tal cual en nada que pueda leer una empresa.",
@@ -3233,5 +3233,18 @@
  "Show empty columns": "Mostrar columnas vacías",
  "The employer directory could not be loaded": "No se pudo cargar el directorio de empresas",
  "This figure cannot be negative.": "Esta cifra no puede ser negativa.",
- "Zhaopin": "Zhaopin"
+ "Zhaopin": "Zhaopin",
+ "Allowed from then on if you choose not to be asked again:": "Se permitirá en adelante si elige que no se le vuelva a preguntar:",
+ "Message": "Mensaje",
+ "No result received": "No se recibió ningún resultado",
+ "Replaces every match in the file": "Reemplaza todas las coincidencias del archivo",
+ "Restore this chat before rewinding it.": "Restaure este chat antes de retroceder.",
+ "Resume Studio's background service cannot be reached. Make sure it is running, then try again.": "No se puede conectar con el servicio en segundo plano de Resume Studio. Compruebe que está en ejecución e inténtelo de nuevo.",
+ "The message in “{chat}” was not sent: {error}": "El mensaje de «{chat}» no se envió: {error}",
+ "The queued messages were not sent; they are back in the message box": "Los mensajes en cola no se enviaron; están de nuevo en el cuadro de mensaje",
+ "This field cannot be empty": "Este campo no puede estar vacío",
+ "{n} edit": [
+  "{n} edición",
+  "{n} ediciones"
+ ]
 }

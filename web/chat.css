@@ -1,5 +1,8 @@
 /* Chat sidebar: the parts that mirror Claude Code's own UI (see chat.js). Uses style.css tokens. */
 
+/* the state colours as text: a little nearer the text colour, for 4.5:1 on a panel, on its softer shade and on their own */
+:root { --ok-text: color-mix(in srgb, var(--ok) 68%, var(--text)); --bad-text: color-mix(in srgb, var(--bad) 82%, var(--text)); --warn-text: color-mix(in srgb, var(--warn) 72%, var(--text)); }
+
 /* pickers (model / effort / mode) */
 .picker { display: flex; flex-direction: column; gap: 1px; width: 290px; }
 .pk-head { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px 4px; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); }
@@ -68,10 +71,11 @@
 .cf-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
 .cf-ic { color: var(--text-3); display: grid; }
 .cf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cf-x { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
-  background: var(--text); color: var(--panel); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.cf-x { position: absolute; top: -9px; right: -9px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+  background: radial-gradient(circle, var(--text-2) 8.5px, transparent 9px); color: var(--panel); cursor: pointer; }   /* an 18px disc in a 24px target, always there */
+.cf-x:hover, .cf-x:focus-visible { background: radial-gradient(circle, var(--text) 8.5px, transparent 9px); outline: none; }
+.cf-x:focus-visible { box-shadow: 0 0 0 2px var(--accent-ring); }
 .cf-x svg.i { width: 11px; height: 11px; stroke-width: 2.6; }
-.cf-item:hover .cf-x, .cf-x:focus-visible { opacity: 1; }
 
 /* queue + tasks above the composer */
 .chat-queue { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
@@ -98,9 +102,8 @@
 /* user messages: attachments, hover tools */
 .msg-user-wrap { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; max-width: 88%; }
 .msg-user-wrap .msg-user { max-width: 100%; align-self: auto; }
-/* under the message, like Claude Code: time · copy · rewind · fork (brighter on hover) */
-.msg-tools { display: flex; align-items: center; gap: 1px; margin-bottom: -6px; opacity: .55; transition: opacity .12s; }
-.msg-user-wrap:hover .msg-tools, .msg-tools:focus-within { opacity: 1; }
+/* under the message, like Claude Code: time · copy · rewind · fork, in the quietest text colour */
+.msg-tools { display: flex; align-items: center; gap: 1px; margin-bottom: -6px; }
 .mt-time { margin-right: 4px; font-size: var(--fs-meta); color: var(--text-3); white-space: nowrap; }
 .msg-tools .btn.icon.sm { width: 24px; height: 24px; color: var(--text-3); }
 .msg-tools .btn.icon.sm:hover { color: var(--text); }
@@ -113,11 +116,12 @@
 .mf-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mf-file svg.i { width: 14px; height: 14px; color: var(--text-3); }
 .img-view { cursor: zoom-out; }
+.img-view .img-close { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
 .img-view img { max-width: 92vw; max-height: 90vh; border-radius: 8px; box-shadow: var(--shadow-lg); background: var(--panel); }
 .msg-divider { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: var(--fs-meta); color: var(--text-3); }
 .msg-divider::before, .msg-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .thought { margin: 4px 0; font-size: var(--fs-meta); color: var(--text-3); }
-.thought summary { cursor: pointer; list-style: none; }
+.thought summary { padding: 3px 0; line-height: 18px; cursor: pointer; list-style: none; }
 .thought summary::-webkit-details-marker { display: none; }
 .thought summary::before { content: "▸ "; }
 .thought[open] summary::before { content: "▾ "; }
@@ -132,17 +136,19 @@
 .ask.done .ask-h > svg.i { color: var(--text-3); }
 .ask-t { flex: 1; min-width: 0; font-weight: 600; }
 .ask-st { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--text-3); }
-.ask.done.allowed .ask-st, .ask.done.approved .ask-st, .ask.done.answered .ask-st { color: var(--ok); }
-.ask.done.denied .ask-st { color: var(--bad); }
+.ask.done.allowed .ask-st, .ask.done.approved .ask-st, .ask.done.answered .ask-st { color: var(--ok-text); }
+.ask.done.denied .ask-st { color: var(--bad-text); }
 .ask-body { padding: 0 10px 8px; }
-.ask.done .ask-body { opacity: .8; }
-.ask-path { font: var(--fs-meta) var(--mono); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; margin-bottom: 4px; }
+.ask.done .ask-body { color: var(--text-2); }
+.ask-said { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-meta); }
+.ask-path { font: var(--fs-meta) var(--mono); color: var(--text-2); overflow-wrap: anywhere; margin-bottom: 4px; }   /* whole: it is what is being allowed */
+.ask-rule { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ask-cmd, .ask-diff { margin: 0; padding: 7px 9px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); font: var(--fs-meta)/1.5 var(--mono);
-  white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; }
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .ask-diff + .ask-diff { margin-top: 4px; }
-.ask-diff .del { color: var(--bad); }
-.ask-diff .add { color: var(--ok); }
-.ask-diff .more { color: var(--text-3); }
+.ask-cmd + .ask-cmd, .ask-sub + .ask-cmd, .ask-diff + .ask-cmd { margin-top: 4px; }
+.ask-diff .del { color: var(--bad-text); }
+.ask-diff .add { color: var(--ok-text); }
 .ask-sub { margin-top: 4px; font-size: var(--fs-meta); color: var(--text-3); }
 .ask-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--panel-2); }
 .ask-row { display: flex; gap: 6px; align-items: flex-start; padding: 0 10px 8px; background: var(--panel-2); }
@@ -152,7 +158,7 @@ textarea.ask-input { height: auto; line-height: 1.45; }
 .q .ask-input { width: 100%; }
 .plan-md { font-size: var(--fs-body); }
 .q + .q { margin-top: 10px; }
-.q.q-missing .q-head { color: var(--warn); }
+.q.q-missing .q-head { color: var(--warn-text); }
 .ask-left { align-self: center; font-size: var(--fs-meta); }
 .q-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; font-weight: 500; }
 .q-tag { padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); line-height: 17px; color: var(--accent); background: var(--accent-soft); font-weight: 600; }
@@ -171,8 +177,8 @@ textarea.ask-input { height: auto; line-height: 1.45; }
 .q-a { font-weight: 600; }
 /* tool rows opened: the command, the diff, a subagent's steps (see toolBody) */
 .tool .trow-stat { flex: none; display: inline-flex; gap: 5px; font: var(--fs-meta) var(--mono); color: var(--text-3); white-space: nowrap; }
-.tool .trow-stat .add { color: var(--ok); }
-.tool .trow-stat .del { color: var(--bad); }
+.tool .trow-stat .add { color: var(--ok-text); }
+.tool .trow-stat .del { color: var(--bad-text); }
 .tool pre.trow-cmd { color: var(--text); white-space: pre-wrap; word-break: break-all; }
 .tool .trow-io { color: var(--text-3); user-select: none; }
 .tool pre.trow-cmd + pre.trow-out { border-top-style: dashed; }
@@ -187,6 +193,7 @@ textarea.ask-input { height: auto; line-height: 1.45; }
 .trow-step .st.running { border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
 .trow-step .st.done { color: var(--ok); }
 .trow-step .st.error { color: var(--bad); }
+.tool .st.halted, .trow-step .st.halted, .tool-group > summary .st.halted { color: var(--text-3); }
 /* several steps in a row, folded into one quiet line (see toolGroupEl); opened, the steps hang off a thin rail */
 .tool-group { margin: 2px 0; font-size: var(--fs-meta); }
 .tool-group > summary { display: flex; align-items: flex-start; gap: 7px; min-width: 0; padding: 4px 2px; border-radius: 6px; cursor: pointer; list-style: none; color: var(--text-2); }
@@ -202,10 +209,10 @@ textarea.ask-input { height: auto; line-height: 1.45; }
 .tool-group > summary .st.error { color: var(--bad); }
 .tg-main { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }   /* wraps rather than being cut */
 .tg-t { font-weight: 500; }
-.tg-fail { margin-left: 6px; font-size: var(--fs-meta); color: var(--bad); white-space: nowrap; }
+.tg-fail { margin-left: 6px; font-size: var(--fs-meta); color: var(--bad-text); white-space: nowrap; }
 .tool-group > summary .trow-stat { margin-left: 6px; display: inline-flex; gap: 5px; font: var(--fs-meta) var(--mono); white-space: nowrap; }
-.tool-group > summary .trow-stat .add { color: var(--ok); }
-.tool-group > summary .trow-stat .del { color: var(--bad); }
+.tool-group > summary .trow-stat .add { color: var(--ok-text); }
+.tool-group > summary .trow-stat .del { color: var(--bad-text); }
 .tg-now { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-meta) var(--mono); color: var(--text-3); }
 .tg-list { margin: 2px 0 4px 8px; padding-left: 10px; border-left: 1.5px solid var(--line); }
 /* the Quote button by text selected in the chat (see quoteSelection) */
@@ -215,13 +222,14 @@ textarea.ask-input { height: auto; line-height: 1.45; }
 /* under a finished reply: time taken · copy */
 .msg-ai { position: relative; }
 .ai-tools { margin: 4px 0 -4px; }
-.msg-ai:hover .ai-tools { opacity: 1; }
 /* code blocks in replies: language and copy above the code */
 .md .code-block { margin: 0 0 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); overflow: hidden; }
 .md .code-block .cb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 10px; border-bottom: 1px solid var(--line); }
 .md .code-block .cb-lang { font: var(--fs-meta) var(--mono); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.md .code-block .cb-copy { flex: none; height: 22px; padding: 0 8px; font-size: var(--fs-meta); color: var(--text-3); }
+.md .code-block .cb-copy { flex: none; height: 24px; padding: 0 8px; font-size: var(--fs-meta); color: var(--text-3); }
 .md .code-block .cb-copy:hover { color: var(--text); }
 .md .code-block pre { margin: 0; border: 0; border-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere; }   /* wraps: nothing in the pane scrolls sideways */
-.md a { overflow-wrap: anywhere; }
+.md a, .md-path { overflow-wrap: anywhere; }
+.md-path { font: var(--fs-meta) var(--mono); color: var(--text-2); }
+.md del { color: var(--text-3); }
 @media (prefers-reduced-motion: reduce) { .ct-ic .st.running, .trow-step .st.running, .tool-group > summary .st.running { animation: none; } .tool-group > summary::after { transition: none; } }

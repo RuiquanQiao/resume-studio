@@ -1162,7 +1162,7 @@
  "The copy": "사본",
  "The data file `{data}` (format: `{skill}`) has: my name and contacts under `profile`; my job-search background, constraints and preferences in `profile.notes` (the fact layer); the kinds of role I apply for as the subsets in `subsets` (each one's `label` and `headline`; ignore `ALL`); and the real story of each experience in `entries[].notes`.": "데이터 파일 `{data}`(형식: `{skill}`)에는 `profile` 아래 이름과 연락처, `profile.notes`(사실 레이어)에 구직 배경·제약·선호, `subsets`의 서브셋에 내가 지원하는 직무 종류(각각의 `label`과 `headline`, `ALL`은 무시), 그리고 `entries[].notes`에 각 경험의 실제 이야기가 있어.",
  "The effort level applies from the next message": "추론 강도는 다음 메시지부터 적용됩니다",
- "The effort level can only be low / medium / high / xhigh / max / auto": "추론 강도는 low / medium / high / xhigh / max / auto 중 하나여야 합니다",
+ "The effort level can only be {levels}": "추론 강도는 {levels} 중에서만 지정할 수 있습니다",
  "The evaluation of this posting is at `{report}`: read it first, especially the requirement-by-requirement match, the customization plan and the extracted keywords (the posting itself is archived in it).": "이 공고의 평가는 `{report}`에 있습니다. 먼저 읽어 주세요. 특히 요구 사항별 매칭, 맞춤 계획, 추출된 키워드를 보세요(공고 원문도 보관되어 있습니다).",
  "The evidence folder can't be found": "근거 폴더를 찾을 수 없습니다",
  "The fact layer is private: use it to target and score postings, and never copy it word for word into anything an employer could read.": "사실 레이어는 비공개야. 목표 설정과 공고 채점에만 쓰고, 고용주가 읽을 수 있는 곳에 그대로 옮겨 적지 마.",
@@ -3008,5 +3008,15 @@
  "Show empty columns": "빈 열 표시",
  "The employer directory could not be loaded": "기업 데이터베이스를 불러올 수 없습니다",
  "This figure cannot be negative.": "이 수치는 음수일 수 없습니다.",
- "Zhaopin": "Zhaopin"
+ "Zhaopin": "Zhaopin",
+ "Allowed from then on if you choose not to be asked again:": "다시 묻지 않도록 선택하면 이후 허용되는 항목:",
+ "Message": "메시지",
+ "No result received": "결과를 받지 못함",
+ "Replaces every match in the file": "파일에서 일치하는 항목을 모두 바꿈",
+ "Restore this chat before rewinding it.": "되돌리기 전에 이 채팅을 복원하십시오.",
+ "Resume Studio's background service cannot be reached. Make sure it is running, then try again.": "Resume Studio 백그라운드 서비스에 연결할 수 없습니다. 실행 중인지 확인한 후 다시 시도하십시오.",
+ "The message in “{chat}” was not sent: {error}": "“{chat}”의 메시지를 보내지 못했습니다: {error}",
+ "The queued messages were not sent; they are back in the message box": "대기 중인 메시지는 전송되지 않았으며 입력란으로 되돌렸습니다",
+ "This field cannot be empty": "이 항목은 비워 둘 수 없습니다",
+ "{n} edit": "편집 {n}건"
 }

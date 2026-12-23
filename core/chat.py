@@ -221,6 +221,7 @@ class Turn:
         self.tools: dict[str, dict] = {}
         self.asks: dict[str, dict] = {}   # request_id -> pending card block
         self.queue: list[dict] = []    # user messages waiting for the current reply to finish
+        self.taken: dict | None = None    # the queued message this reply answers, until it shows anything
         self.last_uuid: str | None = None
         self.usage: dict | None = None
         self.error: str | None = None
@@ -470,10 +471,12 @@ class ChatRunner:
 
     def cancel(self, chat_id: str) -> None:
         turn = self.turns.get(chat_id)
-        if not turn or not turn.proc:
+        if not turn:
             return
-        turn.cancelled = True
-        turn.queue.clear()
+        turn.cancelled = True   # before looking for the process: one still starting looks at this (Driver.run)
+        self._give_back(turn)
+        if not turn.proc:
+            return
         # a real interrupt first (the session stays consistent); kill if it does not stop
         sent = turn.driver.interrupt(turn)
         for ask in turn.asks.values():
@@ -481,6 +484,13 @@ class ChatRunner:
                 ask["status"] = "cancelled"
         turn.close()
         threading.Timer(4.0 if sent else 0.0, self._kill, args=(turn,)).start()
+
+    def _give_back(self, turn: Turn) -> None:
+        """The messages still queued behind a reply that is over go back to the window, into the box they were typed in."""
+        items, turn.queue[:] = list(turn.queue), []
+        if items:
+            self._emit("chat.queue", turn.chat_id, queue=[])
+            self._emit("chat.unsent", turn.chat_id, messages=[{"text": x["msg"]["text"], "files": x["msg"]["files"]} for x in items])
 
     def _kill(self, turn: Turn) -> None:
         from .drivers import runner_kill
@@ -564,6 +574,7 @@ class ChatRunner:
             return False
         item = turn.queue.pop(0)
         turn.started_at = turn.active_at = _now()
+        turn.taken = item
         self.store.append(turn.chat_id, item["msg"])
         self.store.update_meta(turn.chat_id)
         self._emit("chat.next", turn.chat_id, message=item["msg"], queue=turn.queue, started_at=turn.started_at)
@@ -583,6 +594,7 @@ class ChatRunner:
                                          "took": round(_now() - turn.started_at, 1) if turn.started_at else None})
         turn.error = turn.error or error
         turn.flushed_any = True
+        turn.taken = None
         turn.blocks, turn.tools, turn.asks = [], {}, {}
         if turn.usage and "used" in turn.usage:   # a window alone would wipe the last known use
             self.store.update_meta(turn.chat_id, touch=False, context=turn.usage)
@@ -592,6 +604,12 @@ class ChatRunner:
     def _finish(self, turn: Turn, cost: Any) -> None:
         if turn.blocks or not turn.flushed_any:   # crashed, cancelled or never answered
             self._flush(turn, None if turn.cancelled else turn.error, cost)
+        elif turn.taken and not turn.cancelled:   # taken from the queue as the process was ending: nothing answered it
+            msgs = self.store.messages(turn.chat_id)
+            if msgs and msgs[-1].get("role") == "user":
+                self.store.save_messages(turn.chat_id, msgs[:-1])
+                turn.queue.insert(0, turn.taken)
+        self._give_back(turn)
         self.store.update_meta(turn.chat_id)
         self.turns.pop(turn.chat_id, None)
         ok = not turn.error and not turn.cancelled

@@ -1162,7 +1162,7 @@
  "The copy": "コピー",
  "The data file `{data}` (format: `{skill}`) has: my name and contacts under `profile`; my job-search background, constraints and preferences in `profile.notes` (the fact layer); the kinds of role I apply for as the subsets in `subsets` (each one's `label` and `headline`; ignore `ALL`); and the real story of each experience in `entries[].notes`.": "データファイル `{data}`（形式は `{skill}`）には、`profile` に名前と連絡先、`profile.notes`（ファクト層）に就職活動の背景・制約・希望、`subsets` のサブセットに応募する職の種類（それぞれの `label` と `headline`。`ALL` は無視）、`entries[].notes` に各経歴の実際のところがあります。",
  "The effort level applies from the next message": "推論の強さは次のメッセージから適用されます",
- "The effort level can only be low / medium / high / xhigh / max / auto": "推論の強さは low / medium / high / xhigh / max / auto のいずれかです",
+ "The effort level can only be {levels}": "推論強度に指定できるのは {levels} のみです",
  "The evaluation of this posting is at `{report}`: read it first, especially the requirement-by-requirement match, the customization plan and the extracted keywords (the posting itself is archived in it).": "この求人票の評価は `{report}` にあります。まず読んでください。特に要件ごとの合致、カスタマイズ案、抽出キーワード（求人票の原文も保存されています）。",
  "The evidence folder can't be found": "根拠のフォルダーが見つかりません",
  "The fact layer is private: use it to target and score postings, and never copy it word for word into anything an employer could read.": "ファクト層は非公開です。目標設定と求人の採点に使い、雇主が読むものには決してそのまま書き写さないでください。",
@@ -3008,5 +3008,15 @@
  "Show empty columns": "空の列を表示",
  "The employer directory could not be loaded": "企業データベースを読み込めませんでした",
  "This figure cannot be negative.": "この数値に負の値は入力できません。",
- "Zhaopin": "Zhaopin"
+ "Zhaopin": "Zhaopin",
+ "Allowed from then on if you choose not to be asked again:": "今後確認しないを選択した場合に許可される内容：",
+ "Message": "メッセージ",
+ "No result received": "結果を受信していません",
+ "Replaces every match in the file": "ファイル内の一致箇所をすべて置換します",
+ "Restore this chat before rewinding it.": "巻き戻す前に、このチャットを復元してください。",
+ "Resume Studio's background service cannot be reached. Make sure it is running, then try again.": "Resume Studio のバックグラウンドサービスに接続できません。実行中であることを確認してから、再試行してください。",
+ "The message in “{chat}” was not sent: {error}": "「{chat}」のメッセージを送信できませんでした：{error}",
+ "The queued messages were not sent; they are back in the message box": "待機中のメッセージは送信されず、入力欄に戻されました",
+ "This field cannot be empty": "この項目は必須です",
+ "{n} edit": "{n} 件の編集"
 }
