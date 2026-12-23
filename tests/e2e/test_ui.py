@@ -3037,6 +3037,126 @@ def test_a_roles_description_gives_its_skills_and_says_when_it_reads_like_anothe
     assert "RAG" not in pg.locator("#app-skills .sk-name").all_inner_texts()
 
 
+def hold_first(pg, pattern: str, method: str = "PUT") -> list:
+    """The first such request reaches the server at once; its answer waits until the test fulfils it."""
+    held = []
+
+    def on(route):
+        if route.request.method != method or held:
+            return route.continue_()
+        held.append((route, route.fetch()))
+    pg.route(pattern, on)
+    return held
+
+
+def test_a_skill_typed_while_another_is_being_removed_stays(page_all, server):
+    """CI, 2026-12-23: the answer to a removal drew the skills anew and emptied the box: the skill typed meanwhile was
+    gone before Enter. One added before that answer was worked out from the old list, and the removed one came back."""
+    pg = page_all
+    cid = server.req("POST", "/api/hunt/companies", {"name": "星河科技"})[1]["company"]["id"]
+    aid = server.req("POST", f"/api/hunt/companies/{cid}/roles", {"role": "后端工程师"})[1]["application"]["id"]
+    server.req("PUT", f"/api/hunt/apps/{aid}", {"jd": "任职要求：熟练掌握 Python；熟悉 LangChain、LangGraph；有 RAG 经验。"})
+    skills = lambda: server.req("GET", f"/api/hunt/apps/{aid}")[1]["application"]["skills"]  # noqa: E731
+    assert {"RAG", "LangGraph"} <= set(skills())
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('app', '{aid}')")
+    pg.wait_for_selector("#app-skills .sk-chip:has-text('RAG')")
+    quiet(pg)
+    url = f"**/api/hunt/apps/{aid}"
+    held = hold_first(pg, url)
+    pg.click("#app-skills .sk-chip:has-text('RAG') .sk-x")
+    wait_until(lambda: held and "RAG" not in skills(), msg="removed on the server")
+    pg.click("#app-skill-add")
+    pg.keyboard.type("Dock")
+    held[0][0].fulfill(response=held[0][1])
+    pg.unroute(url)
+    quiet(pg)
+    assert pg.input_value("#app-skill-add") == "Dock"
+    pg.keyboard.type("er")                                                      # the cursor stayed in the box
+    pg.keyboard.press("Enter")
+    wait_until(lambda: "Docker" in skills() and "RAG" not in skills(), msg="added")
+    quiet(pg)
+    held = hold_first(pg, url)
+    pg.click("#app-skills .sk-chip:has-text('LangGraph') .sk-x")
+    wait_until(lambda: held and "LangGraph" not in skills(), msg="removed on the server")
+    pg.fill("#app-skill-add", "Kafka")
+    pg.press("#app-skill-add", "Enter")
+    pg.wait_for_selector("#app-skills .sk-chip:has-text('Kafka')")            # shown at once, not when it is saved
+    held[0][0].fulfill(response=held[0][1])
+    pg.unroute(url)
+    wait_until(lambda: "Kafka" in skills(), msg="added")
+    quiet(pg)
+    assert "LangGraph" not in skills() and "Docker" in skills()
+    shown = pg.locator("#app-skills .sk-name").all_inner_texts()
+    assert "Kafka" in shown and "LangGraph" not in shown
+
+
+def test_text_not_saved_yet_stays_when_the_page_is_drawn_anew(page_all, server):
+    """2026-12-23, found with the skill box above: a page drawn anew under the user kept only the box with the cursor.
+    A box that is saved on Enter lost its text once the cursor was elsewhere, and a round being booked lost its name
+    until a date was picked."""
+    pg = page_all
+    cid = server.req("POST", "/api/hunt/companies", {"name": "星河科技"})[1]["company"]["id"]
+    aid = server.req("POST", f"/api/hunt/companies/{cid}/roles", {"role": "后端工程师"})[1]["application"]["id"]
+    company = lambda: server.req("GET", f"/api/hunt/companies/{cid}")[1]  # noqa: E731
+    n = [0]
+
+    def redraw():
+        quiet(pg)
+        pg.evaluate("() => { document.querySelector('#fillspace .hunt-scroll').dataset.mark = '1'; }")
+        n[0] += 1
+        server.req("PUT", f"/api/hunt/companies/{cid}", {"note": f"changed elsewhere {n[0]}"})
+        pg.wait_for_function("() => !document.querySelector('#fillspace .hunt-scroll').dataset.mark")
+        quiet(pg)
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('company', '{cid}')")
+    pg.wait_for_selector("#company-add-role")
+    account = ".field:has(> label:has-text('账号')) input"
+    pg.fill("#company-add-site", "https://jobs.xinghe.example")
+    pg.fill("#company-add-role", "算法工程师")
+    pg.click(account)
+    pg.keyboard.type("138")
+    redraw()
+    assert pg.input_value("#company-add-site") == "https://jobs.xinghe.example"
+    assert pg.input_value("#company-add-role") == "算法工程师"
+    assert pg.input_value(account) == "138"
+    pg.click("#company-add-role")                                               # the field left without another key
+    wait_until(lambda: company()["company"]["account"] == "138", msg="what was typed before the redraw is saved")
+    pg.press("#company-add-role", "Enter")                                      # added: the box is empty for the next one
+    wait_until(lambda: any(a["role"] == "算法工程师" for a in company()["applications"]), msg="role added")
+    quiet(pg)
+    assert pg.input_value("#company-add-role") == ""
+    assert pg.evaluate("() => document.activeElement.id") == "company-add-role"
+    pg.press("#company-add-site", "Enter")
+    wait_until(lambda: [s["url"] for s in company()["company"]["sites"]] == ["https://jobs.xinghe.example"], msg="site added")
+    quiet(pg)
+    assert pg.input_value("#company-add-site") == ""
+
+    pg.evaluate(f"() => openHunt('app', '{aid}')")
+    pg.wait_for_selector(".bk-new .bk-title")
+    quiet(pg)
+    pg.fill(".bk-new .bk-title", "主管面")
+    pg.click("#app-places .pl-add button:has-text('远程')")
+    pg.fill("#app-places .pl-input", "亚太")
+    pg.click("#app-note-new")
+    redraw()
+    assert pg.input_value(".bk-new .bk-title") == "主管面"
+    assert pg.input_value("#app-places .pl-input") == "亚太"
+    assert pg.locator("#app-places .pl-add button[aria-pressed=true], #app-places .pl-add button.on").inner_text().strip() == "远程"
+
+    pg.evaluate("() => openPersonalInfo()")
+    pg.click(".fx-add[data-group=intent]")
+    pg.fill("#fx-new", "意向岗位")
+    pg.click("#fact-salary")
+    pg.keyboard.type("15k")
+    pg.evaluate("() => { document.querySelector('#fx-new').dataset.mark = '1'; }")
+    server.req("PUT", "/api/facts/political", {"value": "共青团员"})
+    pg.wait_for_function("() => document.querySelector('#fx-new') && !document.querySelector('#fx-new').dataset.mark")
+    quiet(pg)
+    assert pg.input_value("#fx-new") == "意向岗位" and pg.input_value("#fact-salary") == "15k"
+    assert pg.evaluate("() => document.activeElement.id") == "fact-salary"
+
+
 def test_the_tables_work_like_a_notion_database(page_all, server):
     """docs/JOB_HUNT.md, 2026-10-19: edit cells in place, move / resize / hide columns, filter, sort, group,
     several views as tabs and a board by status; the views are saved with the data."""

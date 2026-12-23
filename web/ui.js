@@ -106,10 +106,26 @@ function reopenFolds(root, keys) {
   for (const d of root.querySelectorAll("details[data-fold]")) if (keys.has(d.dataset.fold)) d.open = true;
 }
 
-function repaintKeeping(root, paint) {
+// a box whose text is saved nowhere until it is added (data-draft="what for") keeps it through a repaint, also once
+// the cursor is elsewhere: only the box being typed in came back, the others came back empty (2026-12-23)
+function takeDrafts(root) {
+  return [...root.querySelectorAll("[data-draft]")].filter((x) => x.value).map((x) => [x.dataset.draft, x.value]);
+}
+function putDrafts(root, drafts) {
+  for (const [what, value] of drafts) {
+    const box = [...root.querySelectorAll("[data-draft]")].find((x) => x.dataset.draft === what);
+    if (box && !box.value) box.value = value;
+  }
+}
+function repaintKeeping(root, draw) {
+  const paint = () => {
+    const drafts = root ? takeDrafts(root) : [];
+    draw();
+    if (drafts.length) putDrafts(root, drafts);
+  };
   const a = document.activeElement;
   const typing = root && a && a !== root && root.contains(a) && a.matches("input, textarea, select") ? a : null;
-  if (typing && imeComposing) { imeLater = () => repaintKeeping(root, paint); return; }
+  if (typing && imeComposing) { imeLater = () => repaintKeeping(root, draw); return; }
   if (!typing) { paint(); return; }
   const key = fieldKey(typing, root);
   const same = (r) => [...r.querySelectorAll(typing.tagName)].filter((x) => fieldKey(x, root) === key);
@@ -123,10 +139,12 @@ function repaintKeeping(root, paint) {
   const spot = fresh[nth] || fresh[0];
   if (!spot) return;   // the field is gone from the new page
   // the new page's own field (its buttons read it), with what was typed in it
-  if (spot.value !== value) spot.value = value;
+  const typed = spot.value !== value;
+  if (typed) spot.value = value;
   if (spot.tagName === "TEXTAREA" && typeof autosizeFull === "function") autosizeFull(spot);
   spot.focus({ preventScroll: true });
   if (sel && sel[0] != null) try { spot.setSelectionRange(...sel); } catch (e) { /* no caret */ }
+  if (typed) spot.dispatchEvent(new Event("retyped"));   // what hung on the typing (a list of suggestions) is worked out again
 }
 
 const ICONS = {
