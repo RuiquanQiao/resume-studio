@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 import jinja2
@@ -122,7 +123,8 @@ class LatexRenderer(Renderer):
                 prev = last[2]
                 return RenderResult(True, pages=prev.pages, pdf=prev.pdf, source=prev.source,
                                     seconds=prev.seconds, lines=_bullet_lines(last[1], view),
-                                    meta=_meta_lines(last[1], view), cached=True)
+                                    meta=_meta_lines(last[1], view), wide=_wide_lines(last[1], view),
+                                    lacking=_lacking(last[1]), cached=True)
             self._last.pop(str(build_dir), None)
             src = build_dir / "main.tex"
             src.write_text(tex, encoding="utf-8")
@@ -152,6 +154,9 @@ class LatexRenderer(Renderer):
                 errors = [ln for ln in log.splitlines()
                           if ln.startswith("!") or re.match(r".*main\.tex:\d+:", ln)][:8] \
                     or [t("xelatex failed, see main.log")]
+                font = _NO_FONT_RE.search(re.sub(r"\n\(fontspec\)\s+", " ", log))   # the message wraps in the log
+                if font:   # the one failure the user causes from the window: a font name typed under Layout
+                    errors = [t("The font “{name}” is not installed on this computer. Please choose another one under Layout", name=font.group(1))]
             elif want_pdf:
                 # a recruiting system reads the text layer: give every font one a parser can read
                 try:
@@ -160,10 +165,39 @@ class LatexRenderer(Renderer):
                     pass
             result = RenderResult(ok=not errors, pages=pages, pdf=out if want_pdf and out.exists() else None,
                                   source=src, seconds=time.time() - t0, errors=errors,
-                                  lines=_bullet_lines(log, view), meta=_meta_lines(log, view))
+                                  lines=_bullet_lines(log, view), meta=_meta_lines(log, view),
+                                  wide=_wide_lines(log, view), lacking=_lacking(log))
             if result.ok:
                 self._last[str(build_dir)] = (tex, log, result)
             return result
+
+
+_NO_FONT_RE = re.compile(r'The font "([^"]+)" cannot be found')
+_WIDE_RE = re.compile(r"^RSAT (\S+)|^Overfull \\hbox \(([\d.]+)pt too wide\)", re.M)
+WIDE_FROM = 3.0   # pt past the margin: less is a rounding nobody sees
+
+
+def _wide_lines(log: str, view: dict) -> list[dict]:
+    """Lines that run past the right margin (a long address has nowhere to break), by where they are: \\rsat says in
+    the log what comes next, and TeX says after it how far a line stuck out."""
+    ids = {str(e["ref"]): e["id"] for s in view.get("sections", []) for e in s.get("entries", [])}
+    out: dict[str, float] = {}
+    at = ""
+    for m in _WIDE_RE.finditer(log):
+        if m.group(1):
+            where = m.group(1)
+            at = "s:" + view["sections"][int(where[1:])]["id"] if where.startswith("s") else ids.get(where, "")
+        elif float(m.group(2)) >= WIDE_FROM:
+            out[at] = max(out.get(at, 0), float(m.group(2)))
+    return [{"where": k, "pt": round(v, 1)} for k, v in out.items()]
+
+
+_LACKING_RE = re.compile(r"Missing character: There is no (\S+)")
+
+
+def _lacking(log: str) -> list[str]:
+    """Characters no font of the page has (an emoji): they print as an empty box."""
+    return [c for c in dict.fromkeys(_LACKING_RE.findall(log)) if unicodedata.category(c[0]) not in ("Mn", "Cf", "Cc")][:12]
 
 
 _RSLINE_RE = re.compile(r"^RSLINE (\d+)\.(\d+) (\d+) ([\d.]+)pt ([\d.]+)pt", re.M)

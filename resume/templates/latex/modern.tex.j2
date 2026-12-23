@@ -15,13 +15,16 @@
 ((* endif *))
 ((* for s in sections *))
 
+\rsat{s((( loop.index0 )))}
 \section{((( s.title|tex )))}
 ((* if s.kind == 'list' *))
 ((* for e in s.entries *))
+\rsat{((( e.ref )))}
 {\color{accent}\textbf{((( e.title|tex )))}}((* if e.tech or e.bullets *))\enspace{} ((( (e.tech + e.bullets)|map('tex')|join(' · ') )))((* endif *))\par
 ((* endfor *))
 ((* else *))
 ((* for e in s.entries *))
+\rsat{((( e.ref )))}
 \rsmeta{((( e.ref )))}{sub}{\textbf{((( e.title|tex )))}((* if e.subtitle *))\enspace{}{\color{black!65}((( e.subtitle|tex )))}((* endif *))\hfill{\small\color{accent}((( e.dates|tex )))}}
 ((* if e.location or e.tech or e.link *))
 \rsmeta{((( e.ref )))}{((* if e.tech *))tech((* else *))link((* endif *))}{{\small\color{black!60}((( e.tech|map('tex')|join(' · ') )))((* if e.link *))((* if e.tech *))\enspace{}\textbullet{}\enspace{}((* endif *))\href{((( e.link|url )))}{((( (e.link|bare)|tex )))}((* endif *))\hfill ((( e.location|tex )))}}
