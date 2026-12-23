@@ -1421,9 +1421,8 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     def inside_data(path: str) -> str:
         p = Path(path).expanduser().resolve()
-        try:
-            p.relative_to(studio.data_dir.resolve())
-        except ValueError:
+        exported = p.suffix.lower() == ".pdf" and p.is_relative_to(studio.export_dir().resolve())   # it may lie elsewhere
+        if not exported and not p.is_relative_to(studio.data_dir.resolve()):
             raise HttpError(403, f"only files in {studio.data_dir} can be uploaded (exported resumes live there)")
         if not p.is_file():
             raise HttpError(404, f"no such file: {p}")

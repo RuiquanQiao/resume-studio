@@ -319,11 +319,11 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
 
     @app.route("POST", "/api/reveal")
     def reveal(req):
-        """Open a folder in Explorer — only inside the data folder."""
-        target = Path(str(req.json().get("path") or ""))
-        try:
-            target.resolve().relative_to(studio.data_dir.resolve())
-        except ValueError:
+        """Open a folder in Explorer — only inside the data folder or the export folder ({exports: true}: that one)."""
+        b = req.json() or {}
+        out = studio.export_dir().resolve()
+        target = (out if b.get("exports") else Path(str(b.get("path") or ""))).resolve()
+        if not any(target.is_relative_to(d) for d in (studio.data_dir.resolve(), out)):
             return {"ok": False}
         if not target.exists():
             return {"ok": False}

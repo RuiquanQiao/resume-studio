@@ -303,6 +303,100 @@ def date_range(entry: dict, lang: str) -> str:
     return start or end
 
 
+# ---- contacts a subset hides -----------------------------------------------
+# `hide_contacts` names a contact by its label, as people and the AI write it. Two contacts with one label (or none)
+# can't be told apart by it: those get an `id` of their own, named there instead.
+def contact_hidden(c: Any, hidden: Any) -> bool:
+    names = {str(x) for x in hidden or []}
+    return str(c.get("label") or "") in names or bool(c.get("id")) and str(c.get("id")) in names
+
+
+def _name_hidden(doc: Any, sub: Any, hide: list[bool], drop: set[str] = frozenset()) -> None:
+    """Write `sub`'s hide_contacts so that exactly the contacts marked in `hide` are hidden. Names of no contact stay
+    (a contact taken out may come back), except those in `drop`."""
+    contacts = (doc.get("profile") or {}).get("contacts") or []
+    labels = [str(c.get("label") or "") for c in contacts]
+    names: list[str] = []
+    for i, c in enumerate(contacts):
+        if not hide[i]:
+            continue
+        if labels[i] and labels.count(labels[i]) == 1:
+            names.append(labels[i])
+            continue
+        if not c.get("id"):
+            taken = {str(x.get("id")) for x in contacts}
+            c["id"] = next(f"contact-{n}" for n in range(1, len(taken) + 2) if f"contact-{n}" not in taken)
+        names.append(str(c["id"]))
+    known = set(labels) | {str(c.get("id")) for c in contacts if c.get("id")}
+    old = [str(x) for x in sub.get("hide_contacts") or []]
+    new = [x for x in old if x in names or x not in known and x not in drop]
+    new += [x for x in names if x not in new]
+    if new == old:
+        return
+    if new:
+        sub["hide_contacts"] = new
+    else:
+        sub.pop("hide_contacts", None)
+
+
+def keep_hidden(doc: Any, before: list[dict], skip: str = "") -> None:
+    """The profile's contacts were edited (`before`: what they were): a contact hidden in a subset stays hidden there
+    under its new label, and one shown stays shown. An edited contact is known by its id, else its label, else its
+    value; the ones left pair up in order, as contacts keep their places in the window."""
+    now = (doc.get("profile") or {}).get("contacts") or []
+    was: list[int | None] = [None] * len(now)
+    left = list(range(len(before)))
+    plain = [to_plain(c) for c in now]
+    for same in (lambda a, b: a == b, lambda a, b: a.get("id") and a.get("id") == b.get("id"),
+                 lambda a, b: a.get("label") and a.get("label") == b.get("label"),
+                 lambda a, b: a.get("value") and a.get("value") == b.get("value"), lambda a, b: True):
+        for i, c in enumerate(plain):
+            if was[i] is None:
+                j = next((j for j in left if same(c, before[j])), None)
+                if j is not None:
+                    was[i] = j
+                    left.remove(j)
+    gone = {str(c.get("label") or "") for c in before} - {str(before[j].get("label") or "") for j in left}
+    for v in doc.get("subsets") or []:
+        names = v.get("hide_contacts")
+        if names and not is_all(v) and str(v.get("id")) != skip:
+            _name_hidden(doc, v, [j is not None and contact_hidden(before[j], names) for j in was], gone)
+
+
+def set_contact_hidden(doc: Any, subset: Any, index: int, hide: bool) -> None:
+    """Hide or show one contact of the profile in one subset. Labels two contacts share become ids first, in every subset."""
+    contacts = (doc.get("profile") or {}).get("contacts") or []
+    label = str(contacts[index].get("label") or "")
+    alone = bool(label) and [str(c.get("label") or "") for c in contacts].count(label) == 1
+    for v in doc.get("subsets") or []:
+        names = v.get("hide_contacts")
+        if v is subset:
+            marks = [contact_hidden(c, names) for c in contacts]
+            marks[index] = hide
+            _name_hidden(doc, v, marks)
+        elif names and not alone and not is_all(v):
+            _name_hidden(doc, v, [contact_hidden(c, names) for c in contacts])
+
+
+def rename_section(doc: Any, old: str, new: str) -> None:
+    """A section's id changed: its entries, and every subset's order and hidden sections, follow it."""
+    for s in doc.get("sections") or []:
+        if str(s.get("id")) == old:
+            fits = section_fits(s)
+            s["id"] = new
+            if section_fits(s) != fits:   # the length range went by the old id
+                s["fit"] = fits
+    for e in doc.get("entries") or []:
+        if str(e.get("section")) == old:
+            e["section"] = new
+    for v in doc.get("subsets") or []:
+        for key in ("sections", "hide_sections"):
+            ids = v.get(key) or []
+            for i, x in enumerate(ids):
+                if str(x) == old:
+                    ids[i] = new
+
+
 # ---- lookup --------------------------------------------------------------
 KINDS = ("profile", "settings", "sections", "entry", "subset")
 
@@ -395,14 +489,15 @@ def validate(doc: Any) -> list[str]:
     section_ids = {str(s.get("id")) for s in doc.get("sections") or []}
     for e in doc.get("entries") or []:
         if str(e.get("section")) not in section_ids:
-            warn.append(t("{id} is in section “{section}”, which isn't in the sections list", id=e.get("id"), section=e.get("section")))
+            warn.append(t("“{name}” belongs to no section, so it appears on no resume", name=tr(e.get("title"), first_lang(doc)) or t("(untitled)")))
     known = set(ids)
     for v in doc.get("subsets") or []:
         if is_all(v):
             continue
-        for ref in v.get("entries") or []:
-            if str(ref) not in known:
-                warn.append(t("Subset {job} refers to entry {ref}, which doesn't exist", job=v.get("id"), ref=ref))
+        lost = sum(str(ref) not in known for ref in v.get("entries") or [])
+        if lost:
+            warn.append(t("“{name}” includes {n} entry that no longer exists", "“{name}” includes {n} entries that no longer exist",
+                          name=v.get("label") or v.get("id"), n=lost))
     return warn
 
 
@@ -434,7 +529,7 @@ def build_view(doc: Any, subset: dict) -> dict:
     hidden = {str(s) for s in subset.get("hide_sections") or []}
 
     p = doc.get("profile") or {}
-    hidden_contacts = set() if everything else {str(c) for c in subset.get("hide_contacts") or []}
+    hidden_contacts = [] if everything else subset.get("hide_contacts") or []
     headline = subset.get("headline") if "headline" in subset else p.get("headline")  # older files
     profile = {
         "name": tr(p.get("name"), lang),
@@ -443,7 +538,7 @@ def build_view(doc: Any, subset: dict) -> dict:
                       "url": tr(c.get("url"), lang),
                       "icon": contact_icon(tr(c.get("label"), lang), tr(c.get("url"), lang))}
                      for c in p.get("contacts") or []
-                     if str(c.get("label") or "") not in hidden_contacts],
+                     if not contact_hidden(c, hidden_contacts)],
     }
 
     from . import skills

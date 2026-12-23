@@ -105,7 +105,7 @@ schema 2 called them `versions`; the window renames the key by itself when it op
 schema_version: 3
 settings:
   languages: [en, de]        # resume languages, any number; the first is the default for new subsets
-  export_dir: exports        # export folder, relative to resume.yaml
+  export_dir: exports        # export folder, relative to resume.yaml (or a full path)
   project_roots: [D:/Projects]  # optional: where the user keeps their own projects
 profile:
   name: {en: Alex Chen, de: Alex Chen}
@@ -169,7 +169,7 @@ subsets:
     entries: [EXP-001, EXP-002]   # the chosen entries; within a section they appear in this order
     sections: [education, projects]   # this subset's own section order; unlisted sections go last
     hide_sections: [awards]  # optional
-    hide_contacts: [phone]   # optional: hide contacts by label
+    hide_contacts: [phone]   # optional: hide contacts by label (one that shares its label, or has none, by its id)
     show_skills: [Kotlin]    # optional: a list section (专业技能) shows a skill only when an entry this subset picks
     hide_skills: [Docker]    #   names it in `tech` (or no entry of the library does); these show / hide one anyway
     postings: [{tool: career-ops, id: '12'}]   # optional: the evaluated postings this resume is sent to

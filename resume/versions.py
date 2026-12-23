@@ -11,8 +11,10 @@ numbered 1, 2, 3… They stay when a subset is deleted (an application may still
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -27,6 +29,26 @@ from core.atomic import replace as atomic_replace
 FACT_KEYS = ("notes", "evidence", "interview")
 SKILL_PICKS = ("show_skills", "hide_skills")   # live in the subset, kept in a version as what they made it show
 UNCOUNTED = ("id", "label", "postings", "posting")   # kept with a version, but not what makes it different
+
+
+_NOT_IN_NAMES = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+_DEVICES = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)   # Windows opens a device, not a file
+
+
+def file_name(subset_id: str) -> str:
+    """A subset's id as a file name: letters of every script stay (算法 is 算法.pdf). An id no file can be called
+    exactly gets a short mark of its own, so two ids never share a file ("a/b" is not "a_b")."""
+    name = _NOT_IN_NAMES.sub("_", subset_id).strip().rstrip(". ")[:80].rstrip(". ")
+    if name and _DEVICES.fullmatch(name):
+        name = "_" + name
+    if name == subset_id:
+        return name
+    return f"{name or 'subset'}-{hashlib.sha1(subset_id.encode('utf-8')).hexdigest()[:6]}"
+
+
+def old_file_name(subset_id: str) -> str:
+    """The name before 2026-12-24: every run of other characters was one "_", so 算法 and 后端 shared a history."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", subset_id) or "subset"
 
 
 def _visible(item: Any) -> dict:
@@ -119,21 +141,95 @@ class Versions:
     def __init__(self, state_dir: Path):
         self.dir = Path(state_dir) / "subsets"
         self.lock = threading.RLock()
-
-    @staticmethod
-    def _safe(subset_id: str) -> str:
-        return re.sub(r"[^A-Za-z0-9._-]+", "_", subset_id) or "subset"
+        self._tidied: dict[Path, int] = {}   # files looked at by _tidy, as they were then
 
     def _path(self, subset_id: str) -> Path:
-        return self.dir / f"{self._safe(subset_id)}.json"
+        return self.dir / f"{file_name(subset_id)}.json"
 
-    def _read(self, subset_id: str) -> dict:
-        p = self._path(subset_id)
+    @staticmethod
+    def _load(p: Path) -> dict | None:
+        """A history file's content; None when there is no such file or it can't be understood."""
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return {"id": subset_id, "versions": []}
-        return data if isinstance(data, dict) and isinstance(data.get("versions"), list) else {"id": subset_id, "versions": []}
+            return None
+        return data if isinstance(data, dict) and isinstance(data.get("versions"), list) else None
+
+    def _owners(self, p: Path, data: dict) -> dict[str, list[dict]]:
+        """{subset id: its versions} in a history file: more than one id only in a file two ids shared (old_file_name)."""
+        whole = str(data.get("id") or p.stem)
+        out: dict[str, list[dict]] = {}
+        for v in data["versions"]:
+            own = str(((v.get("content") or {}).get("subset") or {}).get("id") or "")
+            shared = own and own.casefold() != whole.casefold() and old_file_name(own).casefold() == p.stem.casefold()
+            out.setdefault(own if shared else whole, []).append(v)
+        return out
+
+    def _split(self, p: Path) -> None:
+        """A history file under an old name, or shared by several ids: each id's versions move to its own file. The file
+        as it was is kept in `subsets/shared/` when several ids shared it; new files are written before it goes."""
+        data = self._load(p)
+        if data is None:
+            return
+        owners = self._owners(p, data)
+        if all(self._path(i) == p for i in owners):
+            return
+        if len(owners) > 1:
+            keep = self.dir / "shared" / p.name
+            keep.parent.mkdir(parents=True, exist_ok=True)
+            if not keep.exists():
+                shutil.copyfile(p, keep)
+        stays: tuple[str, list[dict]] | None = None
+        for i, vs in owners.items():
+            target = self._path(i)
+            if target == p:
+                stays = (i, vs)
+                continue
+            there = self._load(target)
+            if there is None and target.exists():
+                raise OSError(f"{target.name} can't be read")   # never written over: _tidy leaves both files as they are
+            have = there["versions"] if there else []
+            known = {(v.get("hash"), v.get("at")) for v in have}   # a split cut short is finished, nothing twice
+            for v in vs:
+                if (v.get("hash"), v.get("at")) not in known:
+                    if any(x.get("n") == v.get("n") for x in have):
+                        v = {**v, "n": max(x["n"] for x in have) + 1}
+                    have = have + [v]
+            self._write(i, {**data, "id": i, "versions": sorted(have, key=lambda v: v["n"])})
+        if stays:
+            self._write(stays[0], {**data, "id": stays[0], "versions": stays[1]})
+        else:
+            p.unlink()
+
+    def _tidy(self, subset_id: str) -> None:
+        """Files from before the id had its own name (file_name) are put right the first time they are looked at."""
+        for p in {self._path(subset_id), self.dir / f"{old_file_name(subset_id)}.json"}:
+            try:
+                if p.exists() and self._tidied.get(p) != p.stat().st_mtime_ns:
+                    with self.lock:
+                        self._split(p)
+                        if p.exists():
+                            self._tidied[p] = p.stat().st_mtime_ns
+            except OSError:
+                pass   # held for a moment: the next look does it
+
+    def _read(self, subset_id: str, to_write: bool = False) -> dict:
+        """`to_write`: a file that is there but can't be read is never taken for an empty history and written over."""
+        self._tidy(subset_id)
+        p = self._path(subset_id)
+        data = self._load(p)
+        if data is None and to_write and p.exists():
+            try:
+                p.read_bytes()
+            except OSError:
+                raise OSError(t("The versions kept for this subset can't be read right now; please try again")) from None
+            p.rename(p.with_name(f"{p.name}.unreadable-{time.strftime('%Y%m%d-%H%M%S')}"))   # damaged: set aside, never lost
+        return data or {"id": subset_id, "versions": []}
+
+    def has(self, subset_id: str) -> bool:
+        """A history is kept under this id (a subset's, or one deleted since)."""
+        self._tidy(subset_id)
+        return self._path(subset_id).exists()
 
     def _write(self, subset_id: str, data: dict) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -147,17 +243,21 @@ class Versions:
         return self._read(subset_id)["versions"]
 
     def get(self, subset_id: str, n: int) -> dict | None:
-        return next((v for v in self.all(subset_id) if v.get("n") == n), None)
+        v = next((v for v in self.all(subset_id) if v.get("n") == n), None)
+        if v is None:   # sent while two ids shared one file, and the other one's by its content
+            data = self._load(self.dir / "shared" / f"{old_file_name(subset_id)}.json")
+            v = next((v for v in (data or {}).get("versions", []) if v.get("n") == n), None)
+            if v is not None:
+                (v.get("content") or {}).get("subset", {})["id"] = subset_id
+        return v
 
     def ids(self) -> set[str]:
         """Every subset id that has versions, including subsets deleted since."""
         out = set()
         if self.dir.is_dir():
             for p in self.dir.glob("*.json"):
-                try:
-                    out.add(str(json.loads(p.read_text(encoding="utf-8")).get("id") or p.stem))
-                except (OSError, ValueError):
-                    out.add(p.stem)
+                data = self._load(p)
+                out |= {str((data or {}).get("id") or p.stem), *(self._owners(p, data) if data else ())}
         return out
 
     def status(self, subset_id: str, current: dict) -> dict:
@@ -189,7 +289,7 @@ class Versions:
         """Keep `c` as the next version, unless it is the same as the newest one (or, when it goes out, as any
         one: going back to v1 and sending it sends v1). `sent` marks it as gone out. (version, created)"""
         with self.lock:
-            data = self._read(subset_id)
+            data = self._read(subset_id, to_write=True)
             vs = data["versions"]
             h = digest(c)
             same = next((v for v in reversed(vs) if v.get("hash") == h), None)
@@ -212,7 +312,7 @@ class Versions:
     def mark_sent(self, subset_id: str, sends: dict[int, str]) -> bool:
         """Versions an application records as sent ({n: when}), from before versions knew it themselves."""
         with self.lock:
-            data = self._read(subset_id)
+            data = self._read(subset_id, to_write=True)
             changed = False
             for v in data["versions"]:
                 if v.get("n") in sends and not v.get("sent"):
@@ -224,7 +324,7 @@ class Versions:
 
     def set_note(self, subset_id: str, n: int, note: str) -> dict:
         with self.lock:
-            data = self._read(subset_id)
+            data = self._read(subset_id, to_write=True)
             v = next((x for x in data["versions"] if x.get("n") == n), None)
             if v is None:
                 raise KeyError(t("Version {n} doesn't exist", n=n))
@@ -236,15 +336,45 @@ class Versions:
     def rename(self, old: str, new: str) -> None:
         """A renamed subset keeps its history under the new id."""
         with self.lock:
-            src = self._path(old)
-            if not src.exists() or self._path(new) == src:
+            data = self._read(old, to_write=True)
+            src, target = self._path(old), self._path(new)
+            if not data["versions"]:
                 return
-            data = self._read(old)
+            if target.exists() and not (src.exists() and target.samefile(src)):   # another subset's: never written over
+                raise ValueError(t("ID {id} belonged to a deleted subset whose versions are kept. Please choose another ID", id=new))
             data["id"] = new
             for v in data["versions"]:   # each version renders (and comes back) under the new id
                 (v.get("content") or {}).get("subset", {})["id"] = new
             self._write(new, data)
-            src.unlink()
+            if src.exists() and not src.samefile(target):   # the same file when only the case of a letter changed
+                src.unlink()
+
+    def rename_sections(self, renames: dict[str, str]) -> None:
+        """Sections' ids changed in the file ({old: new}): the kept versions follow, or each would read as changed since
+        it was sent, and going back to one would add the section a second time."""
+        with self.lock:
+            for p in list(self.dir.glob("*.json")) if self.dir.is_dir() else []:
+                data = self._load(p)
+                touched = False
+                for v in (data or {}).get("versions", []):
+                    c = v.get("content") or {}
+                    ids = {str(s.get("id")) for s in c.get("sections") or []}
+                    steps = {a: b for a, b in renames.items() if a in ids}
+                    if not steps or set(steps.values()) & (ids - set(steps)):
+                        continue
+                    same = v.get("hash") == digest(c)
+                    whole = {**c, "subsets": [c.get("subset") or {}]}
+                    for a in steps:
+                        model.rename_section(whole, a, "\0" + a)
+                    for a, b in steps.items():
+                        model.rename_section(whole, "\0" + a, b)
+                    if same:
+                        v["hash"] = digest(c)
+                    touched = True
+                if touched:
+                    tmp = p.with_name(p.name + ".tmp")
+                    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+                    atomic_replace(tmp, p)
 
 
 # ---- comparing two versions (or a version and now) ---------------------------
@@ -387,7 +517,9 @@ def restore(doc: Any, c: dict) -> None:
     if prof is None:
         doc["profile"] = dict(c["profile"])
     else:
+        before = to_plain(prof.get("contacts") or [])
         merge_into(prof, {**c["profile"], **{k: to_plain(prof[k]) for k in FACT_KEYS if k in prof}})
+        model.keep_hidden(doc, before, skip=sid)   # what the other subsets hide stays hidden under the older labels
     if doc.get("sections") is None:
         doc["sections"] = []
     for s in c["sections"]:
