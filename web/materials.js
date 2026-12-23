@@ -2,13 +2,14 @@
 // The files careers sites ask to upload beside the resume (证件照, 成绩单, 获奖证书…): a page of the resume workspace,
 // next to Applicant information. A copy of each is kept in the data folder (autofill/materials.py); the AI filling in
 // an application uploads the one a field asks for. One card per kind that has documents, newest first.
-const MT = { data: null, loading: false };
+const MT = { data: null, loading: false, error: "", stale: false };   // stale: the resume changed since (its entries are offered here)
 
 async function loadMaterials() {
   if (MT.loading) return;
   MT.loading = true;
-  try { MT.data = await api("GET", "/api/materials"); }
-  catch (e) { MT.data = MT.data || { kinds: [], items: [], entries: [], error: e.message }; }
+  MT.stale = false;
+  try { MT.data = await api("GET", "/api/materials"); MT.error = ""; }
+  catch (e) { MT.error = e.message; }
   finally { MT.loading = false; }
   if (W.ws === "resume" && ui.sel.kind === "materials") paintEditor({ keepScroll: true });
 }
@@ -39,9 +40,10 @@ async function addMaterials(kind) {
   const r = await mtCall("POST", "/api/materials", { paths: picked.paths, kind });
   if (!r) return;
   const fresh = r.added.filter((id) => !before.has(id));
-  toast(fresh.length
-    ? t("{n} document added", { n: fresh.length }, "{n} documents added")
-    : t("These files are already in the list"));
+  const lost = r.failed || [], some = fresh.length || !lost.length;
+  toast([some && (fresh.length ? t("{n} document added", { n: fresh.length }, "{n} documents added") : t("These files are already in the list")),
+    lost.length && t("Not added: {names}", { names: lost.map((x) => x.name).join(listSep()) })].filter(Boolean).join(" · "),
+  lost.length ? { warn: true, ms: 7000 } : {});
   const first = fresh[0] && document.querySelector(`#editor [data-material="${CSS.escape(fresh[0])}"]`);
   if (first) first.scrollIntoView({ block: "center" });
 }
@@ -75,12 +77,16 @@ function editMaterial(m) {
       ...MT.data.entries.map((e) => ({ value: e.id, label: e.title, group: sections.get(e.section) || e.section }))],
     onChange: (v) => { draft.entry = v; } });
   const close = () => { root.replaceChildren(); window.removeEventListener("keydown", onKey, true); };
+  const doneBtn = h("button", { class: "btn primary" }, t("Done"));
   const save = async () => {
     const n = name.value.trim();
     if (!n) { name.focus(); toast(t("A document needs a name"), { warn: true }); return; }
-    close();
-    await mtCall("PUT", `/api/materials/${encodeURIComponent(m.id)}`, { ...draft, name: n });
+    if (doneBtn.disabled) return;
+    doneBtn.disabled = true; doneBtn.setAttribute("aria-busy", "true");
+    if (await mtCall("PUT", `/api/materials/${encodeURIComponent(m.id)}`, { ...draft, name: n })) { close(); return; }
+    doneBtn.disabled = false; doneBtn.removeAttribute("aria-busy");   // not saved: what was typed is still here
   };
+  doneBtn.onclick = save;
   const onKey = (e) => {
     if (Float.cur) return;   // a picker or list open over the dialog answers its own keys
     if (e.key === "Escape") { e.stopPropagation(); close(); }
@@ -88,14 +94,14 @@ function editMaterial(m) {
   };
   window.addEventListener("keydown", onKey, true);   // before the floats' own Escape (on document): a picker closes alone
   const field = (label, forId, control) => h("div", { class: "field" }, h("label", { for: forId }, label), control);
-  root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(); } },
+  root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close()) },
     h("div", { class: "modal mt-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "mt-edit-title" },
       h("h3", { id: "mt-edit-title" }, t("Document details")),
       field(t("Name"), "mt-edit-name", name),
       h("div", { class: "grid2" }, field(t("Kind"), "mt-edit-kind", kind.el), field(t("Date"), "mt-edit-date", dateBtn)),
       field(t("Resume entry it proves"), "mt-edit-entry", entry.el),
       h("div", { class: "acts" }, h("button", { class: "btn", onclick: close }, t("Cancel")),
-        h("button", { class: "btn primary", onclick: save }, t("Done"))))));
+        doneBtn))));
   setTimeout(() => { name.focus(); name.select(); }, 0);
 }
 
@@ -135,7 +141,12 @@ function addMenu(anchor) {
 
 // the resume workspace's page (its outline's "Supporting documents")
 function materialsPage() {
-  if (!MT.data) { loadMaterials(); return h("div", { class: "muted" }, t("Loading…")); }
+  if (!MT.data) {
+    if (MT.error) return [h("div", { class: "ed-head" }, h("h1", null, t("Supporting documents"))), loadFailed(MT.error, loadMaterials)];
+    loadMaterials();
+    return h("div", { class: "muted" }, t("Loading…"));
+  }
+  if (MT.stale) loadMaterials();
   const addBtn = h("button", { type: "button", class: "btn sm", id: "mt-add", "aria-haspopup": "menu" }, icon("plus"), t("Add documents"));
   addBtn.onclick = () => addMenu(addBtn);
   const head = h("div", { class: "ed-head mt-head" }, h("h1", null, t("Supporting documents")), h("span", { class: "spacer" }),
@@ -143,7 +154,6 @@ function materialsPage() {
       onclick: () => api("POST", "/api/reveal", { path: MT.data.folder + "/materials.json" }).catch(() => {}) }, icon("folderOpen"), t("Show in folder")),
     addBtn);
   const lead = h("p", { class: "muted fx-lead" }, t("Documents careers sites ask you to upload beside the resume, such as an ID photo, transcripts and certificates. A copy of each is kept with your data; when filling in an application, the AI uploads the one a field asks for."));
-  if (MT.data.error) return [head, h("p", { class: "muted" }, MT.data.error)];
   if (!MT.data.items.length) {
     return [head, lead, h("div", { class: "card mt-empty" },
       h("p", null, t("No documents yet.")),

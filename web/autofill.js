@@ -18,6 +18,11 @@ const F = {
   unfolded: new Set(),   // diffs the user unfolded
   loading: null,
   edits: Promise.resolve(),   // the copy's edits go to the server one after another
+  drafts: new Map(),     // field -> what is typed in it, until the server has it ({bad}: refused; it stays, marked, and goes again)
+  touched: new Set(),    // fields typed in since the page was drawn: what changed is said once they are left
+  ticks: {},             // site id -> ticks on their way to the server: shown at once
+  starting: {},          // site id -> the work just asked for there ("check", "learn", "apply"), until the server says how it goes
+  error: "", failed: {}, // the list, or a site's view, that could not be loaded: why
 };
 
 const OPS = { add: "New", update: "Change", remove: "Remove" };
@@ -67,7 +72,7 @@ async function loadFill() {
       const r = await api("GET", "/api/autofill");
       // loaded each time Applying is opened: the tables are drawn again only when the sites are new or changed
       const same = F.sites && JSON.stringify(F.sites) === JSON.stringify(r.sites);
-      F.sites = r.sites; F.presets = r.presets; takeBrowser(r.browser);
+      F.sites = r.sites; F.presets = r.presets; F.error = ""; takeBrowser(r.browser);
       if (!F.sites.length) { if (!same) paintFill(); renderWsTools(); return; }
       if (!F.sites.some((s) => s.id === F.site)) F.site = (platformSites()[0] || F.sites[0]).id;
       await loadFillSite(F.site);
@@ -75,7 +80,10 @@ async function loadFill() {
       // and the bar's chip either way: it names a site by the list ("BOSS直聘", not zhipin.com)
       if (W.ws === "fill" && !same) paintFill();
       if (W.ws === "fill") renderWsTools();
-    } catch (e) { toast(e.message); }
+    } catch (e) {
+      F.error = e.message;
+      if (F.sites) toast(e.message); else if (W.ws === "fill") paintFill();   // nothing to show yet: the page itself says so
+    }
     finally { F.loading = null; }
   })();
   return F.loading;
@@ -92,6 +100,8 @@ async function takeView(site, call) {
   if (n < (viewTaken[site] || 0)) { setTimeout(() => loadFillSite(site, { quiet: true })); return null; }
   viewTaken[site] = n;
   F.view[site] = v;
+  delete F.failed[site];
+  layTicks(site);   // an answer from before the last tick doesn't take it back
   return v;
 }
 
@@ -100,56 +110,122 @@ async function loadFillSite(id = F.site, { quiet = false } = {}) {
     const v = await takeView(id, () => api("GET", "/api/autofill/" + encodeURIComponent(id)));
     if (!v) return;
     takeBrowser(v.browser);
-  } catch (e) { if (!quiet) toast(e.message); return; }
+  } catch (e) {
+    if (F.view[id]) { if (!quiet) toast(e.message); return; }
+    F.failed[id] = e.message;   // nothing to show yet: the page itself says so
+    if (id === F.site && W.ws === "fill") paintFill();
+    return;
+  }
   if (id !== F.site) return;   // the user went on to another site meanwhile
   if (W.ws !== "fill") return;
   // only a page that shows the site's view is drawn again (a platform's page, a company's 网申资料); on a table only
   // the bar's browser chip. Every view that came in redrew the table: 5,000 companies, drawn anew for nothing, and
   // the table kept for going back was dropped (CI, 2026-12-02)
-  if (H.page && (H.page.kind === "platform" || H.page.kind === "company")) paintFill();
+  if (H.page && (H.page.kind === "platform" || H.page.kind === "company")) whenReleased(repaintCopy);
   renderWsTools();
 }
 
 
-// one edit to the local copy (autofill/service.py `edit`); edits go one after another, in order
-function editCopy(op, { repaint = true } = {}) {
-  const site = F.site;
+// one edit to the local copy (autofill/service.py `edit`); edits go one after another, in order. `draft`: the typing it saves
+function editCopy(op, { repaint = true, draft = null } = {}) {
+  const site = draft ? draft.site : F.site;
+  // the other side taken, an undo, an entry removed: typing there that was refused goes with it
+  if (!draft) for (const d of [...F.drafts.values()]) {
+    const { item, field } = d.op;
+    if (d.site === site && (op.op === "remove" ? op.item === item : [`${item}.${field}`, "item." + item, item].includes(op.key || op.change))) { clearTimeout(d.timer); F.drafts.delete(d.key); }
+  }
   const run = async () => {
     try {
       const v = await takeView(site, () => api("PUT", `/api/autofill/${encodeURIComponent(site)}/local`, op));
+      if (draft && F.drafts.get(draft.key) === draft) F.drafts.delete(draft.key);
       if (!v || site !== F.site || W.ws !== "fill") return v;
       // typing redraws only the tabs and the foot; an answer that brings or settles a conflict redraws the copy too,
       // or its fields and its tab disagreed (a conflict on a field, none on the tab: CI, 2026-12-02)
       const shown = Number(($("#fill-tabs .fs-n.warn") || {}).textContent || 0);   // the conflicts last drawn
-      if (repaint || shown !== Object.keys(v.conflicts || {}).length) paintFill(); else { paintFillFoot(); paintFillTabs(); }
+      if (repaint || shown !== Object.keys(v.conflicts || {}).length) whenReleased(repaintCopy); else { paintFillFoot(); paintFillTabs(); }
       return v;
-    } catch (e) { toast(e.message); return null; }
+    } catch (e) {
+      toast(e.message, { warn: !!draft });
+      if (draft) { draft.going = false; draft.bad = true; whenReleased(repaintCopy); }
+      return null;
+    }
   };
   F.edits = F.edits.then(run, run);
   return F.edits;
 }
+const repaintCopy = () => { if (W.ws === "fill") paintFill(); };
 
-// typing in a field: saved a moment after the last key
-const typingTimers = {};
+// typing in a field: saved a moment after the last key. What is typed is kept beside the page until the server has it,
+// so a page drawn anew meanwhile shows it, and a save that was refused loses nothing
+const draftOf = (item, field) => F.drafts.get(`${F.site}|${item}|${field}`);
+function draftSet(item, field, value) {
+  const key = `${F.site}|${item}|${field}`, was = F.drafts.get(key);
+  if (was) clearTimeout(was.timer);
+  const d = { key, site: F.site, op: { op: "set", item, field, value }, value, bad: !!(was && was.bad), going: false, timer: 0 };
+  F.drafts.set(key, d);
+  return d;
+}
 function typed(item, field, value) {
-  const key = item + "|" + field;
-  clearTimeout(typingTimers[key]);
-  typingTimers[key] = setTimeout(() => { delete typingTimers[key]; editCopy({ op: "set", item, field, value }, { repaint: false }); }, 450);
+  const d = draftSet(item, field, value);
+  F.touched.add(d.key);
+  d.timer = setTimeout(() => sendDraft(d), 450);
 }
+function sendDraft(d, repaint = d.bad) {
+  clearTimeout(d.timer);
+  if (d.going) return F.edits;
+  d.going = true;
+  return editCopy(d.op, { repaint, draft: d });
+}
+// a value picked rather than typed (a date)
+const setField = (item, field, value) => sendDraft(draftSet(item, field, value), true);
+// a field left: saved at once, and the page says what changed (the frame, "now on the site", the entry's name)
+function leftField(item, field) {
+  if (repainting) return;
+  const key = `${F.site}|${item}|${field}`, d = F.drafts.get(key);
+  if (!d && !F.touched.has(key)) return;
+  F.touched.delete(key);
+  if (d && !d.going) { sendDraft(d, true); return; }
+  F.edits.then(() => whenReleased(repaintCopy));
+}
+// everything typed is on its way before the page moves on; false: some of it was not saved
 async function flushTyping() {
-  for (const k of Object.keys(typingTimers)) {
-    clearTimeout(typingTimers[k]); delete typingTimers[k];
-    const el = document.querySelector(`.fillspace [data-edit="${CSS.escape(k)}"]`);
-    if (el) { const [item, field] = k.split("|"); editCopy({ op: "set", item, field, value: el.value }, { repaint: false }); }
-  }
+  for (const d of [...F.drafts.values()]) sendDraft(d);
   await F.edits;
+  return ![...F.drafts.values()].some((d) => d.site === F.site);
 }
+// the window is closed or reloaded: the last words typed still go (a request that outlives the page)
+function lastSave(url, body) {
+  fetch(url, { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
+}
+window.addEventListener("pagehide", () => {
+  for (const d of F.drafts.values()) lastSave(`/api/autofill/${encodeURIComponent(d.site)}/local`, d.op);
+  if (document.activeElement && document.activeElement.saveNow) document.activeElement.saveNow();
+});
 
-async function saveTicks(ticks) {
-  const site = F.site;
-  try { await takeView(site, () => api("PUT", "/api/autofill/" + encodeURIComponent(site), { ticks })); }
-  catch (e) { toast(e.message); }
-  if (site === F.site && W.ws === "fill") paintFill();
+// the ticks: shown at once, sent one after another. Each save holds every tick, so two quick ones sent side by side
+// undid each other
+function layTicks(site) {
+  const v = F.view[site], now = F.ticks[site];
+  if (v && now) for (const p of v.pending) if (p.id in now.ticks) p.checked = now.ticks[p.id];
+}
+function saveTicks(change) {
+  const site = F.site, v = fillView();
+  const had = Object.fromEntries(v.pending.map((p) => [p.id, p.checked]));
+  const now = F.ticks[site] || (F.ticks[site] = { saved: had, waiting: 0 });
+  const ticks = now.ticks = { ...had, ...change };
+  now.waiting++;
+  layTicks(site);
+  paintFill();
+  const run = async () => {
+    try {
+      await takeView(site, () => api("PUT", "/api/autofill/" + encodeURIComponent(site), { ticks }));
+      now.saved = ticks;
+    } catch (e) { toast(e.message); if (now.ticks === ticks) { now.ticks = now.saved; layTicks(site); } }
+    if (!--now.waiting) delete F.ticks[site];
+    if (site === F.site) whenReleased(repaintCopy);
+  };
+  F.edits = F.edits.then(run, run);
+  return F.edits;
 }
 
 async function chooseTarget(fields) {
@@ -189,50 +265,76 @@ async function showBrowser() {
 }
 
 
-async function checkSite() {
-  await flushTyping();
-  const v = fillView();
-  if (v && !v.route.recorded && !ui.chat.available) { toast(missingAgentText()); return; }
-  if (!(await closePlainFirst(t("Close and check for updates")))) return;
-  if (v && v.route.recorded) {
-    try { await api("POST", `/api/autofill/${encodeURIComponent(F.site)}/check`, {}); }
-    catch (e) { toast(e.message, { ms: 7000 }); }
-    loadFillSite();
-    return;
-  }
-  const r = await fillChat(`/api/autofill/${F.site}/check`);
-  if (r) loadFillSite();
+// one piece of work started at a time on a site: the browser takes seconds to start, and a second press meanwhile
+// started the same work twice. Its button spins from the press until the server says how it goes
+async function startWork(what, run) {
+  const site = F.site;
+  if (F.starting[site]) return;
+  F.starting[site] = what;
+  repaintCopy();
+  try { await run(); }
+  finally { delete F.starting[site]; if (site === F.site) repaintCopy(); }
 }
 
-async function learnRoute() {
-  await flushTyping();
-  if (!(await closePlainFirst(t("Close and record the route")))) return;
-  const r = await fillChat(`/api/autofill/${F.site}/learn`);
-  if (r) loadFillSite();
+function checkSite() {
+  return startWork("check", async () => {
+    await flushTyping();
+    const v = fillView();
+    if (v && !v.route.recorded && !ui.chat.available) { toast(missingAgentText()); return; }
+    if (!(await closePlainFirst(t("Close and check for updates")))) return;
+    if (v && v.route.recorded) {
+      try { await api("POST", `/api/autofill/${encodeURIComponent(F.site)}/check`, {}); }
+      catch (e) { toast(e.message, { ms: 7000 }); }
+      await loadFillSite();
+      return;
+    }
+    const r = await fillChat(`/api/autofill/${F.site}/check`);
+    if (r) await loadFillSite();
+  });
 }
 
-async function applyPlan() {
-  await flushTyping();
-  const v = fillView();
-  if (!v || !v.pending.some((p) => p.checked)) return;
-  if (!(await closePlainFirst(t("Close and make the changes")))) return;
-  // changes with a recorded recipe go up without AI; a chat opens only for the ones the AI makes
-  if (!v.pending.some((p) => p.checked && p.via !== "recipe")) {
-    try { await api("POST", `/api/autofill/${encodeURIComponent(F.site)}/apply`, {}); }
-    catch (e) { toast(e.message, { ms: 7000 }); }
-    loadFillSite();
-    return;
-  }
-  const r = await fillChat(`/api/autofill/${F.site}/apply`);
-  if (r) loadFillSite();
+function learnRoute() {
+  return startWork("learn", async () => {
+    await flushTyping();
+    if (!(await closePlainFirst(t("Close and record the route")))) return;
+    const r = await fillChat(`/api/autofill/${F.site}/learn`);
+    if (r) await loadFillSite();
+  });
+}
+
+// what is typed but not saved would go up as it was before: said, never pushed over
+async function savedBeforePush() {
+  if (await flushTyping()) return true;
+  toast(t("Nothing was pushed: some text in the copy is not saved yet. It is marked “Not saved”."), { ms: 7000, warn: true });
+  return false;
+}
+
+function applyPlan() {
+  return startWork("apply", async () => {
+    if (!(await savedBeforePush())) return;
+    const v = fillView();
+    if (!v || !v.pending.some((p) => p.checked)) return;
+    if (!(await closePlainFirst(t("Close and make the changes")))) return;
+    // changes with a recorded recipe go up without AI; a chat opens only for the ones the AI makes
+    if (!v.pending.some((p) => p.checked && p.via !== "recipe")) {
+      try { await api("POST", `/api/autofill/${encodeURIComponent(F.site)}/apply`, {}); }
+      catch (e) { toast(e.message, { ms: 7000 }); }
+      await loadFillSite();
+      return;
+    }
+    const r = await fillChat(`/api/autofill/${F.site}/apply`);
+    if (r) await loadFillSite();
+  });
 }
 
 // a change whose recipe stopped: the AI makes it, and records the recipe anew on the way
-async function redoByAI(i) {
-  await flushTyping();
-  if (!(await closePlainFirst(t("Close and make the changes")))) return;
-  const r = await fillChat(`/api/autofill/${F.site}/apply`, { only: [i.id], ai: true });
-  if (r) loadFillSite();
+function redoByAI(i) {
+  return startWork("apply", async () => {
+    if (!(await savedBeforePush())) return;
+    if (!(await closePlainFirst(t("Close and make the changes")))) return;
+    const r = await fillChat(`/api/autofill/${F.site}/apply`, { only: [i.id], ai: true });
+    if (r) await loadFillSite();
+  });
 }
 
 function listenFill(es) {
@@ -346,7 +448,9 @@ function paintPlatform() {
   // back to where it was opened from: its company's page, or the Job sites table
   const back = own && H.tab === "companies" ? backToCompany(own, t("Application profile")) : backTo("platforms", fillSite().name);
   if (!F.sites || !fillView()) {
-    el.replaceChildren(huntBar(), h("div", { class: "fill-wrap" }, back, h("div", { class: "muted" }, t("Loading…"))));
+    const why = F.sites ? F.failed[F.site] : F.error;
+    el.replaceChildren(huntBar(), h("div", { class: "fill-wrap" }, back,
+      why ? loadFailed(why, () => (F.sites ? loadFillSite() : loadFill())) : h("div", { class: "muted" }, t("Loading…"))));
     return;
   }
   const wrap = el.querySelector(".fill-scroll");
@@ -384,6 +488,7 @@ function paintPlatform() {
 function syncCard(v) {
   const site = fillSite();
   const reading = !!v.reading;
+  const starting = F.starting[site.id];
   if (!v.synced) {
     const err = (v.last_check || {}).error;
     return h("div", { class: "fill-card fill-start" },
@@ -398,7 +503,7 @@ function syncCard(v) {
         h("li", null, t("From then on “Check for updates” reads {site} by itself in seconds, without AI, and you edit the copy here.", { site: site.name }))),
       h("p", { class: "muted" }, t("Nothing changes on {site} until you press “Make these changes”.", { site: site.name })),
       h("div", { class: "row" },
-        h("button", { class: "btn primary", id: "fill-check", "aria-busy": reading && "true", disabled: !ui.chat.available || reading,
+        h("button", { class: "btn primary", id: "fill-check", "aria-busy": (reading || starting) && "true", disabled: !ui.chat.available || reading || !!starting,
           title: ui.chat.available ? null : missingAgentText(), onclick: checkSite }, icon("sparkle"),
           reading ? t("The AI is reading") : t("Read {site}", { site: site.name }))));
   }
@@ -406,8 +511,9 @@ function syncCard(v) {
   const lc = v.last_check || {};
   const r = v.route;
   // while it reads, "Check for updates" spins and says how far it got: one spinner for one piece of work
+  const going = !!c || reading || starting === "check" || starting === "learn";
   const busyText = c ? (c.pages ? t("Reading {site}: page {n} of {total}", { site: site.name, n: Math.max(1, c.page), total: c.pages }) : t("Reading {site}", { site: site.name }))
-    : reading ? t("The AI is reading") : null;
+    : reading ? t("The AI is reading") : going ? t("Reading {site}", { site: site.name }) : null;
   const status = busyText ? null
     : lc.error ? h("span", { class: "fs-status bad" }, icon("alert"), lc.signed_out ? t("{site} wants you to sign in.", { site: site.name }) : t("The last check didn't finish."))
     : h("span", { class: "fs-status" }, icon("check"),
@@ -431,9 +537,9 @@ function syncCard(v) {
       h("span", { class: "spacer" }),
       // a broken route can't check: the row's button is the way on, never one that fails the same way again
       broken && !unsure
-        ? h("button", { class: "btn primary", id: "fill-check", disabled: !ui.chat.available, title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
+        ? h("button", { class: "btn primary", id: "fill-check", "aria-busy": going && "true", disabled: !ui.chat.available || !!starting, title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
           icon("sparkle"), t("Record the route anew"))
-        : h("button", { class: "btn", id: "fill-check", "aria-busy": (!!c || reading) && "true", disabled: !!c || reading || (!r.recorded && !ui.chat.available),
+        : h("button", { class: "btn", id: "fill-check", "aria-busy": going && "true", disabled: going || !!starting || (!r.recorded && !ui.chat.available),
           title: !r.recorded && !ui.chat.available ? missingAgentText() : null, onclick: checkSite },
           icon("refresh"), busyText || t("Check for updates"))),
     !broken && h("div", { class: "fsy-route muted" }, r.recorded
@@ -444,7 +550,7 @@ function syncCard(v) {
     unsure && h("div", { class: "fill-banner warn", id: "fill-unsure" }, icon("alert"),
       h("span", { class: "nb-text" }, t("Resume Studio couldn't read {site}. The sign-in may have expired, or the site may have changed. Sign in to {site}, then check for updates again; if it still can't be read, have the AI record the route anew.", { site: site.name })),
       h("button", { class: "btn sm primary", onclick: openSite }, icon("external"), t("Sign in to {site}", { site: site.name })),
-      h("button", { class: "btn sm", disabled: !ui.chat.available, title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
+      h("button", { class: "btn sm", "aria-busy": starting === "learn" && "true", disabled: !ui.chat.available || !!starting, title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
         icon("sparkle"), t("Record the route anew"))),
     (lc.notes || []).map((n) => h("div", { class: "fill-banner" }, icon("alert"), h("span", { class: "nb-text" },
       n.kind === "removed_there_changed_here"
@@ -502,7 +608,7 @@ function copyArea(v) {
     out.push(h("div", { class: "fill-group" },
       h("div", { class: "fg-title" }, t(SECTION_NAMES[sec] || sec)),
       items.map((it) => copyItem(v, it, baseById[it.id], ref.items[it.id], busy.has("item." + it.id))),
-      removed.map((b) => h("div", { class: "fi removed" }, h("div", { class: "fi-row" },
+      removed.map((b) => h("div", { class: "fi removed", "data-id": b.id }, h("div", { class: "fi-row" },
         h("span", { class: "fi-op op-remove" }, t("Removed")), h("span", { class: "fi-label" }, h("span", { class: "fi-name" }, itemTitle(b.section, b.fields))),
         h("span", { class: "muted fi-hint" }, t("goes from {site} when you push", { site: site.name })),
         h("button", { class: "btn sm ghost", onclick: () => editCopy({ op: "revert", change: "item." + b.id }) }, icon("rewind"), t("Keep it"))))),
@@ -522,7 +628,16 @@ function copyArea(v) {
 function formMatch(label, body) {
   const site = F.site;
   return takeView(site, () => api("PUT", `/api/autofill/${encodeURIComponent(site)}/form-map`, { label, ...body }))
-    .then((v) => { if (v && site === F.site && W.ws === "fill") paintFill(); }, (e) => toast(e.message));
+    .then((v) => { if (v && site === F.site && W.ws === "fill") paintFill(); return true; }, (e) => { toast(e.message, { warn: true }); return false; });
+}
+// an answer for this site only, typed in: refused, it stays as typed, marked, and goes again once the field is left
+async function saveOwnAnswer(label, value) {
+  const key = `form:${F.site}|${label}`, mine = { v: value, going: true };
+  FX.unsaved.set(key, mine);
+  const ok = await formMatch(label, { value });
+  if (FX.unsaved.get(key) !== mine) return;
+  if (ok) FX.unsaved.delete(key); else mine.going = false;
+  whenReleased(repaintCopy);
 }
 
 // the applicant item a site's field is matched to, by the name the window gives it
@@ -545,7 +660,11 @@ function formRuleText(x) {
 function formGroup(v) {
   const rows = v.form_fields || [];
   if (!rows.length) return null;
-  if (!FX.data) { loadFacts(); return null; }   // drawn again once the applicant details are in
+  if (!FX.data) {   // drawn again once the applicant details are in
+    if (FX.error) return loadFailed(FX.error, loadFacts);
+    loadFacts();
+    return null;
+  }
   const site = fillSite();
   const options = [
     { value: "", label: t("Match by the field's wording") },
@@ -562,8 +681,10 @@ function formGroup(v) {
       onChange: (val) => (val === "__site" ? formMatch(x.label, { value: "" }) : val ? formMatch(x.label, { to: val }) : formMatch(x.label, { auto: true })) }).el;
     let said;
     if (x.how === "site") {
-      said = h("input", { type: "text", class: "ffm-own", value: x.value, placeholder: t("Not answered"), spellcheck: "false", "aria-label": x.label,
-        onchange: (e) => formMatch(x.label, { value: e.target.value.trim() }) });
+      const key = `form:${site.id}|${x.label}`, bad = notSaved(key);
+      said = [h("input", { type: "text", class: "ffm-own" + (bad ? " unsaved" : ""), value: FX.unsaved.has(key) ? FX.unsaved.get(key).v : x.value, placeholder: t("Not answered"), spellcheck: "false", "aria-label": x.label,
+        onchange: (e) => saveOwnAnswer(x.label, e.target.value.trim()),
+        onblur: (e) => { if (!repainting && notSaved(key)) saveOwnAnswer(x.label, e.target.value.trim()); } }), bad && h("div", { class: "ff-warn", role: "status" }, t("Not saved"))];
     } else if (x.state === "unanswered") {
       said = h("button", { type: "button", class: "linkish ffm-fill", onclick: () => (x.derived ? select("profile") : openPersonalInfo(x.to)) },
         x.derived ? t("Not in the resume yet") : t("Not answered yet: fill it in"));
@@ -601,11 +722,22 @@ function skippedGroup(v, skipped) {
     h("div", { class: "fg-title" }, t("Not on {site}'s profile", { site: site.name })),
     h("p", { class: "muted fsk-note" },
       t("{site}'s online resume has no section for these entries of your resume, so they are not in the copy and are never pushed. If {site} does have such a section, have the AI record the route anew.", { site: site.name }),
-      " ", h("button", { type: "button", class: "linkish", disabled: !ui.chat.available, title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
+      " ", h("button", { type: "button", class: "linkish", disabled: !ui.chat.available || !!F.starting[site.id], title: ui.chat.available ? null : missingAgentText(), onclick: learnRoute },
         t("Record the route anew"))),
     [...bySec].map(([sec, labels]) => h("div", { class: "fi same fsk-row" },
       h("span", { class: "fsk-sec" }, sec),
       h("span", { class: "fsk-names" }, labels.join(sep)))));
+}
+
+// an entry taken out of the copy. The site has it: its row says so, with "Keep it". Only the copy had it: Undo puts it back
+async function removeItem(it, own) {
+  if (!(await editCopy({ op: "remove", item: it.id }))) return;
+  whenReleased(() => {
+    const row = document.querySelector(`#fillspace .fi.removed[data-id="${CSS.escape(it.id)}"] button`);
+    if (row && (!document.activeElement || document.activeElement === document.body)) row.focus({ preventScroll: true });
+  });
+  if (own) toast(t("“{name}” has been removed", { name: itemTitle(it.section, it.fields) }), { ms: 7000,
+    action: { label: t("Undo"), fn: () => addItem(it.section, it.fields) } });
 }
 
 async function addItem(section, fields) {
@@ -645,7 +777,7 @@ function copyItem(v, it, b, ref, busy) {
         ref && Object.keys(ref.fields).length > 0 && !open && h("span", { class: "fi-ref-dot", title: t("Your resume words this differently") })),
       busy && h("span", { class: "fi-state s-doing" }, h("span", { class: "spin" }), t(APPLIED.doing)),
       h("button", { type: "button", class: "btn icon sm ghost", title: t("Remove from the copy"), "aria-label": t("Remove from the copy"), disabled: busy,
-        onclick: () => editCopy({ op: "remove", item: it.id }) }, icon("trash")),
+        onclick: () => removeItem(it, !b) }, icon("trash")),
       h("button", { type: "button", class: "btn icon sm ghost", title: open ? t("Hide the fields") : t("Show the fields"), onclick: () => { F.open[it.id] = !open; paintFill(); } }, icon(open ? "up" : "down"))),
     open && h("div", { class: "fi-body" }, (v.site.fields[it.section] || []).map((f) => fieldEdit(v, it, b, f, ref && ref.fields[f], busy))));
 }
@@ -655,15 +787,19 @@ function fieldEdit(v, it, b, f, refValue, busy) {
   const site = fillSite();
   const item = it.id;
   const key = `${item}|${f}`;
-  const value = String((it.fields || {})[f] || "");
+  const draft = draftOf(item, f), bad = !!draft && draft.bad;
+  const value = draft ? draft.value : String((it.fields || {})[f] || "");
   const was = b ? String((b.fields || {})[f] || "") : null;
   const conflict = v.conflicts[(item === "basics" ? "basics" : item) + "." + f];
   const lim = v.site.limits[`${it.section}.${f}`];
   const shown = (s) => (DATE_FIELDS.has(f) && s === "present" ? t("present") : s);
   const count = h("span", { class: "ff-count" });
-  const paintCount = (s) => {
-    count.textContent = lim ? `${s.length.toLocaleString()} / ${lim.toLocaleString()}` : "";
-    count.classList.toggle("over", !!lim && s.length > lim);
+  const over = lim && h("div", { class: "ff-warn" }, t("{site} takes at most {n} characters here: shorten it before it goes up.", { site: site.name, n: lim.toLocaleString() }));
+  const paintCount = (s) => {   // while it is typed too, not only once the page is drawn anew
+    if (!lim) return;
+    count.textContent = `${s.length.toLocaleString()} / ${lim.toLocaleString()}`;
+    count.classList.toggle("over", s.length > lim);
+    over.classList.toggle("hidden", s.length <= lim);
   };
   paintCount(value);
   const onInput = (e) => {
@@ -671,15 +807,17 @@ function fieldEdit(v, it, b, f, refValue, busy) {
     if (e.target.tagName === "TEXTAREA") autosizeFull(e.target);
     typed(item, f, e.target.value);
   };
-  const box = LONG_FIELDS.has(f)
-    ? h("textarea", { class: "ff-to", rows: 1, spellcheck: "false", disabled: busy, "aria-label": fieldName(it.section, f), "data-edit": key, oninput: onInput }, value)
-    : h("input", { class: "ff-to ff-line", spellcheck: "false", disabled: busy, "aria-label": fieldName(it.section, f), "data-edit": key, value,
-      placeholder: DATE_FIELDS.has(f) ? t("YYYY-MM, or present") : "", oninput: onInput });
+  const look = { spellcheck: "false", disabled: busy, "aria-label": fieldName(it.section, f), "data-edit": key, oninput: onInput, onblur: () => leftField(item, f) };
+  const mark = bad ? " unsaved" : "";
+  const box = DATE_FIELDS.has(f) ? dateEdit(it, f, key, value, busy, mark)
+    : LONG_FIELDS.has(f) ? h("textarea", { class: "ff-to" + mark, rows: 1, ...look }, value)
+      : h("input", { class: "ff-to ff-line" + mark, value, ...look });
+  const unread = v.pending.some((p) => p.id === "item." + item && p.fields.some((x) => x.name === f && x.bad_date));
   const differs = was !== null && was !== value && !conflict;
   return h("div", { class: "ff" + (conflict ? " conflict" : differs ? " changed" : "") },
-    h("div", { class: "ff-name" }, fieldName(it.section, f), h("span", { class: "spacer" }),
+    h("div", { class: "ff-name" }, fieldName(it.section, f), bad && h("span", { class: "ff-unsaved", role: "status" }, t("Not saved")), h("span", { class: "spacer" }),
       differs && h("button", { type: "button", class: "linkish ff-reset", disabled: busy, title: t("Go back to what {site} has", { site: site.name }),
-        onclick: () => editCopy({ op: "set", item, field: f, value: was }) }, t("Undo my edit")),
+        onclick: () => setField(item, f, was) }, t("Undo my edit")),
       count),
     conflict && h("div", { class: "ff-conflict" },
       h("div", { class: "ffc-head" }, icon("alert"), t("Changed both here and on {site}. Which to keep?", { site: site.name })),
@@ -691,18 +829,33 @@ function fieldEdit(v, it, b, f, refValue, busy) {
     box,
     differs && h("div", { class: "ff-from" }, h("span", { class: "ff-k" }, t("Now on {site}:", { site: site.name })), " ", was ? shown(was) : h("i", null, t("(empty)"))),
     refValue && !busy && h("div", { class: "ff-ref" }, h("span", { class: "ff-k" }, t("Your resume:")), " ", h("span", { class: "ffr-v" }, shown(refValue)),
-      h("button", { type: "button", class: "linkish", onclick: () => editCopy({ op: "set", item, field: f, value: refValue }) }, t("Use this"))),
-    lim && value.length > lim && h("div", { class: "ff-warn" }, t("{site} takes at most {n} characters here: shorten it before it goes up.", { site: site.name, n: lim.toLocaleString() })));
+      h("button", { type: "button", class: "linkish", onclick: () => setField(item, f, refValue) }, t("Use this"))),
+    unread && h("div", { class: "ff-warn" }, t("This date cannot be read. Pick a month.")),
+    over);
+}
+
+// a date of the copy: picked, like the resume's months, never typed (2024-13 went up as typed). What the site wrote in
+// its own way stays as it is until the user picks another
+function dateEdit(it, f, key, value, busy, mark) {
+  const label = fieldName(it.section, f), now = isPresent(value);
+  const btn = h("button", { type: "button", class: "select month-pick" + mark, "data-date": key, "data-key": key, disabled: busy, "aria-haspopup": "dialog", "aria-label": label },
+    icon("calendar"), h("span", { class: "sel-label" + (value && !now ? "" : " ph") }, now ? t("Present") : value ? shortDate(value) : t("Pick a month")), icon("chev"));
+  btn.onclick = () => (Float.cur && Float.cur.anchor === btn ? closeFloat()
+    : openMonthPicker(btn, label, value, (v) => { if (v !== value) setField(it.id, f, v); }, { yearOnly: true }));
+  if (f !== "end") return btn;
+  return [btn, h("div", { class: "month-opts" }, h("button", { type: "button", class: "check-row", role: "checkbox", "aria-checked": String(now), "data-key": key + "|present", disabled: busy,
+    onclick: () => setField(it.id, f, now ? "" : "present") }, h("span", { class: "check" + (now ? " on" : "") }), t("Present")))];
 }
 
 function skillsCard(v, local, base, ref, busy) {
   const site = fillSite();
-  const value = (local.skills || []).join("\n");
-  const ta = h("textarea", { class: "ff-to", rows: 3, spellcheck: "false", disabled: busy, "aria-label": t("Skills"), "data-edit": "skills|skills",
+  const draft = draftOf("skills", "skills"), bad = !!draft && draft.bad;
+  const value = draft ? draft.value : (local.skills || []).join("\n");
+  const ta = h("textarea", { class: "ff-to" + (bad ? " unsaved" : ""), rows: 3, onblur: () => leftField("skills", "skills"), spellcheck: "false", disabled: busy, "aria-label": t("Skills"), "data-edit": "skills|skills",
     oninput: (e) => { autosizeFull(e.target); typed("skills", "skills", e.target.value); } }, value);
   return h("div", { class: "fill-group" }, h("div", { class: "fg-title" }, t(SECTION_NAMES.skills)),
     h("div", { class: "fi copy" }, h("div", { class: "fi-body" },
-      h("div", { class: "ff" }, h("div", { class: "ff-name" }, t("One per line"), h("span", { class: "spacer" }),
+      h("div", { class: "ff" }, h("div", { class: "ff-name" }, t("One per line"), bad && h("span", { class: "ff-unsaved", role: "status" }, t("Not saved")), h("span", { class: "spacer" }),
         h("span", { class: "ff-count" }, t("{n} skill", { n: (local.skills || []).length }, "{n} skills"))), ta),
       ref.skills.length > 0 && h("div", { class: "ff-ref" }, h("span", { class: "ff-k" }, t("In your resume, not here yet:")), " ",
         h("span", { class: "ffr-v" }, ref.skills.join(", ")),
@@ -750,7 +903,7 @@ function pushItem(v, i) {
   const a = i.applied;
   const box = h("button", { type: "button", class: "check" + (i.checked ? " on" : ""), role: "checkbox", "aria-checked": String(i.checked),
     disabled: busy, "aria-label": pushLabel(i),
-    onclick: () => saveTicks({ ...Object.fromEntries(v.pending.map((x) => [x.id, x.checked])), [i.id]: !i.checked }) });
+    onclick: () => saveTicks({ [i.id]: !i.checked }) });
   const key = "push:" + i.id;
   return h("div", { class: "fi op-" + i.op + (i.checked ? "" : " off"), "data-id": i.id },
     h("div", { class: "fi-row" },
@@ -774,8 +927,9 @@ function pushItem(v, i) {
         a.by === "recipe" && a.step ? t("Stopped at step {n} ({step}): {error}", { n: a.step, step: a.what, error: a.note }) : a.note,
         a.by === "recipe" && !a.saved ? " " + t("Nothing was saved.") : ""),
       a.by === "recipe" && a.kind !== "signed_out" && a.kind !== "unsafe" && h("button", { type: "button", class: "btn sm fi-redo",
-        disabled: !ui.chat.available || (v.applying || []).length > 0, title: ui.chat.available ? null : missingAgentText(), onclick: () => redoByAI(i) },
+        disabled: !ui.chat.available || (v.applying || []).length > 0 || !!F.starting[site.id], title: ui.chat.available ? null : missingAgentText(), onclick: () => redoByAI(i) },
       icon("sparkle"), t("Let the AI do it and record the recipe anew"))),
+    i.empty && h("div", { class: "fi-note" }, icon("alert"), h("span", { class: "fi-note-text" }, t("This entry has nothing filled in yet. Complete it in the copy, or untick it."))),
     i.section === "form" && h("div", { class: "fi-note quiet" }, i.sensitive && icon("shield"),
       h("span", { class: "fi-note-text" }, i.sensitive ? t("Typed into {site} by Resume Studio itself; never shown to the AI.", { site: site.name }) + " " : "",
         h("button", { type: "button", class: "linkish", onclick: openPersonalInfo }, t("Change it in Applicant information")))),
@@ -786,6 +940,7 @@ function pushItem(v, i) {
           : i.section === "attachment" ? t("Resume file") : fieldName(i.section, f.name), h("span", { class: "spacer" }),
           f.limit && h("span", { class: "ff-count" + (f.over ? " over" : "") }, `${(f.to || "").length.toLocaleString()} / ${f.limit.toLocaleString()}`)),
         diffEl(shown(f.from), shown(f.to), i.id + "|" + f.name, F.unfolded),
+        f.bad_date && h("div", { class: "ff-warn" }, t("This date cannot be read. Pick a month.")),
         f.over && h("div", { class: "ff-warn" }, t("{site} takes at most {n} characters here: shorten it before it goes up.", { site: site.name, n: f.limit.toLocaleString() })));
     })));
 }
@@ -812,7 +967,7 @@ function paintFillSites() {
 // ================================================================ the user's sites
 function siteMenu(anchor, s) {
   const v = fillView();
-  const reading = !!(v && v.reading);
+  const reading = !!(v && v.reading) || !!F.starting[s.id];
   // the platforms' order (the switcher's, and which one opens first) stays the user's to set
   const list = platformSites();
   const i = list.findIndex((x) => x.id === s.id);
@@ -882,13 +1037,18 @@ function noSitesCard() {
 }
 
 async function addSite(body) {
-  let r;
-  try { r = await api("POST", "/api/autofill/sites", body); }
-  catch (e) { toast(e.message, { ms: 7000 }); return false; }
-  F.sites = r.sites; F.presets = r.presets;
-  await flushTyping();
-  await fillSitesChanged(r.site.id);
-  return true;
+  if (F.adding) return false;   // the second press of a double click
+  F.adding = true;
+  try {
+    const had = (F.sites || []).map((s) => s.id);
+    const r = await api("POST", "/api/autofill/sites", body);
+    F.sites = r.sites; F.presets = r.presets;
+    await flushTyping();
+    if (had.includes(r.site.id)) toast(t("{site} is already in the list", { site: r.site.name }));
+    await fillSitesChanged(r.site.id);
+    return true;
+  } catch (e) { toast(e.message, { ms: 7000 }); return false; }
+  finally { F.adding = false; }
 }
 
 // add a site (s = null) or change one; nothing is saved before "Add" / "Done"
@@ -903,7 +1063,10 @@ function siteDialog(s) {
   const notes = h("textarea", { id: "site-notes", rows: 3, spellcheck: "false",
     placeholder: t("e.g. My online resume is under 我的 → 在线简历. Keep descriptions under 300 characters.") }, s ? s.notes || "" : "");
   const close = () => { root.replaceChildren(); document.removeEventListener("keydown", onKey); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+    if (e.key === "Enter" && !e.isComposing && (e.target === name || e.target === home)) { e.preventDefault(); done(); }
+  };
   document.addEventListener("keydown", onKey);
   // a company's site: its name and address are the company's (changed on its page), the rest is the site's
   const co = !!(s && s.kind === "company");
@@ -924,7 +1087,7 @@ function siteDialog(s) {
     h("label", null, t("Sites Resume Studio knows"), h("span", { class: "hint" }, t("Each comes with notes for the AI about its editor"))),
     h("div", { class: "row wrap" }, F.presets.filter((p) => !p.added).map((p) =>
       h("button", { class: "btn", onclick: async () => { if (await addSite({ preset: p.id })) close(); } }, icon("plus"), p.name))));
-  root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(); } },
+  root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close()) },
     h("div", { class: "modal site-dialog", role: "dialog", "aria-modal": "true", "aria-label": s ? t("Site settings") : t("Add a site") },
       h("h3", null, s ? t("{site} settings", { site: s.name }) : t("Add a site")),
       presetRow,
@@ -991,6 +1154,8 @@ function paintFillFoot() {
   const site = fillSite();
   const ticked = v.pending.filter((i) => i.checked);
   const over = ticked.some((i) => i.fields.some((f) => f.over));
+  const unread = ticked.filter((i) => i.fields.some((f) => f.bad_date)), empty = ticked.some((i) => i.empty);
+  const starting = F.starting[site.id];
   const nc = Object.keys(v.conflicts).length;
   const applying = (v.applying || []).length > 0;
   const byRecipe = ticked.filter((i) => i.via === "recipe").length;
@@ -999,11 +1164,13 @@ function paintFillFoot() {
     h("span", { class: "ff-sum" }, v.pushing ? t("Making the changes by the recorded recipes, without AI. Each one is read back from {site}.", { site: site.name })
       : applying ? t("The AI is making the changes in the browser; follow along in the chat.")
       : F.tab === "push" && needAI && !ui.chat.available ? missingAgentText()
-      : F.tab === "push" && ticked.length && byRecipe && !nc && !over
+      : F.tab === "push" && ticked.length && byRecipe && !nc && !over && !unread.length && !empty
         ? (needAI ? t("{n} by recipe in seconds, {m} by the AI", { n: byRecipe, m: needAI })
           : t("{n} change ticked, all by recipe, without AI", { n: byRecipe }, "{n} changes ticked, all by recipe, without AI"))
       : nc ? t("Settle the {n} conflict first.", { n: nc }, "Settle the {n} conflicts first.")
       : over ? t("Some text is over {site}'s limit.", { site: site.name })
+      : unread.length ? t("The dates of these entries cannot be read. Pick a month for each first: {items}", { items: unread.map((i) => i.label).join(listSep()) })
+      : empty ? t("A new entry has nothing filled in yet. Complete it or untick it first.")
       : !v.pending.length ? t("Your copy says what {site} says.", { site: site.name })
       : F.tab === "push" ? (ticked.length ? t("{n} change ticked", { n: ticked.length }, "{n} changes ticked") : t("Nothing ticked"))
       : t("{n} change waits to go up", { n: v.pending.length }, "{n} changes wait to go up")),
@@ -1011,7 +1178,7 @@ function paintFillFoot() {
     applying && h("button", { class: "btn", onclick: showBrowser }, t("Show the browser")),
     F.tab !== "push" && v.pending.length > 0 && h("button", { class: "btn primary", id: "fill-review", onclick: () => setFillTab("push") },
       t("Review and push ({n})", { n: v.pending.length })),
-    F.tab === "push" && h("button", { class: "btn primary", id: "fill-apply", disabled: applying || over || nc > 0 || !ticked.length || (needAI > 0 && !ui.chat.available), onclick: applyPlan },
+    F.tab === "push" && h("button", { class: "btn primary", id: "fill-apply", "aria-busy": starting === "apply" && "true", disabled: applying || !!starting || over || unread.length > 0 || empty || nc > 0 || !ticked.length || (needAI > 0 && !ui.chat.available), onclick: applyPlan },
       icon(ticked.length && !needAI ? "bolt" : "sparkle"),t("Make these changes on {site}", { site: site.name }))].filter(Boolean));
 }
 // ================================================================ the workspace frame

@@ -75,7 +75,7 @@ function modal({ title, message = "", input = null, placeholder = "", ok = t("OK
     const okBtn = h("button", { class: "btn " + (danger ? "danger-soft" : "primary"), onclick: done }, ok);
     const cancelBtn = h("button", { class: "btn", onclick: () => close(field ? null : false) }, t("Cancel"));
     document.addEventListener("keydown", onKey, true);
-    root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(field ? null : false); } },
+    root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close(field ? null : false)) },
       h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
         h("h3", null, title), message && (message instanceof Node ? message : h("p", null, message)), field,
         h("div", { class: "acts" }, cancelBtn, okBtn))));
@@ -1032,9 +1032,10 @@ function monthField(label, e, key) {
   return h("div", { class: "field" }, h("label", null, label), btn, opts);
 }
 
-function openMonthPicker(anchor, label, value, pick) {
-  const cur = value.match(/^(\d{4})-(\d{1,2})/);
-  let year = cur ? +cur[1] : new Date().getFullYear();
+// `yearOnly`: a year without a month can be picked too (some sites have only the year)
+function openMonthPicker(anchor, label, value, pick, { yearOnly = false } = {}) {
+  const cur = value.match(/^(\d{4})-(\d{1,2})/), known = value.match(/^\d{4}/), set = value && !isPresent(value);
+  let year = known ? +known[0] : new Date().getFullYear();
   const fmt = new Intl.DateTimeFormat(document.documentElement.lang || "en", { month: "short" });
   const names = Array.from({ length: 12 }, (_, i) => fmt.format(new Date(2000, i, 1)));
   const choose = (v) => { pick(v); closeFloat(); anchor.focus({ preventScroll: true }); };   // the keyboard goes on from the field
@@ -1057,7 +1058,9 @@ function openMonthPicker(anchor, label, value, pick) {
         h("span", { class: "mp-year" }, String(year)),
         h("button", { type: "button", class: "btn icon sm ghost mp-next", "aria-label": t("Next year"), onclick: () => turn(1) }, icon("chevRight"))),
       grid,
-      ...(cur ? [h("div", { class: "mp-foot" }, h("button", { type: "button", class: "btn sm ghost", onclick: () => choose("") }, t("Clear")))] : []));
+      ...(set || yearOnly ? [h("div", { class: "mp-foot" },
+        yearOnly && h("button", { type: "button", class: "btn sm ghost mp-only", onclick: () => choose(String(year)) }, t("{year} only", { year })),
+        set && h("button", { type: "button", class: "btn sm ghost", onclick: () => choose("") }, t("Clear")))] : []));
     if (focusSel) { const f = panel.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
   };
   draw();
@@ -1840,7 +1843,7 @@ function openSettings(section = null) {
   // bubble phase: an open dropdown takes Escape first (it stops the event in the capture phase)
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
-  root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(); } },
+  root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close()) },
     h("div", { class: "modal settings", role: "dialog", "aria-modal": "true", "aria-label": t("Settings") },
       // a plugin's own page takes the place of this list (web/plugins.js openPluginPage)
       h("div", { class: "settings-body" }, h("div", { class: "settings-main" },

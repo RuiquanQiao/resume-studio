@@ -115,7 +115,7 @@ async function loadHunt({ quiet = false } = {}) {
         const [data] = await Promise.all([huntFetch(), views]);
         const now = data !== H.data || !!views || !!(H.page && H.page.kind !== "platform");
         changed = changed || now;
-        H.data = data; H.viewsStale = false;
+        H.data = data; H.viewsStale = false; H.error = "";
         if (H.page && H.page.kind !== "platform") await loadHuntPage({ quiet: true });
         // each answer is shown as it comes: a scan says "changed" every few seconds, and painting only once the
         // changes stopped left the table at "Loading…" for the whole scan (user, 2026-11-12)
@@ -125,7 +125,7 @@ async function loadHunt({ quiet = false } = {}) {
       readDone();
       pickedAhead();
       if (!H.autoScan) { H.autoScan = true; api("POST", "/api/hunt/scan", { auto: true }).catch(() => {}); }
-    } catch (e) { changed = true; if (!quiet) toast(e.message); }
+    } catch (e) { changed = true; H.error = e.message; if (!quiet && H.data) toast(e.message); }   // no data yet: the page says so
     finally { H.loading = null; }
     if (changed) paint();
   })();
@@ -193,6 +193,8 @@ async function checkLogo({ token, url }) {
 function listenHunt(es) {
   es.addEventListener("facts", () => loadFacts());
   es.addEventListener("materials", () => { if (MT.data) loadMaterials(); });
+  // the entries a document can prove are the resume's: read again while the page shows them, else when it opens
+  es.addEventListener("file", () => { if (!MT.data) return; if (W.ws === "resume" && ui.sel.kind === "materials") loadMaterials(); else MT.stale = true; });
   loadFacts();
   es.addEventListener("logo-check", (m) => checkLogo(JSON.parse(m.data)));
   // how far a scan has got: only its block is repainted, nothing reloaded
@@ -209,6 +211,7 @@ function listenHunt(es) {
     // another window arranged a table: not the echo of this one's own save, nor while it has one waiting
     if (d.views && !Object.keys(DBV.timers).length && Date.now() - DBV.saved > 2000) H.viewsStale = true;
     loadHunt({ quiet: true });
+    factsAfterHunt();
     // a company's 网申 profile takes its name, address and subset from the company: a change there is its copy's
     if ((F.sites || []).some((s) => s.kind === "company")) {
       api("GET", "/api/autofill").then((r) => {
@@ -274,7 +277,7 @@ function paintFill() {
     // before the sites have loaded (a restart) the page waits for them: dropped then, a platform's page open at the
     // restart came back as the table (2026-11-12)
     if ((H.tab === "platforms" || H.tab === "companies") && H.page && H.page.kind === "platform" && (!F.sites || F.sites.some((s) => s.id === H.page.id))) {
-      if (!F.sites) loadFill();
+      if (!F.sites && !F.error) loadFill();
       paintPlatform();
       return;
     }
@@ -354,7 +357,7 @@ function paintHuntNow(el) {
   // the server): "View the evidence" closed under the reader as it came (CI, 2026-12-02)
   const opened = old && old.dataset.page === key ? openFolds(old) : null;
   let body;
-  if (!H.data) body = h("div", { class: "muted" }, t("Loading…"));
+  if (!H.data) body = H.error ? loadFailed(H.error, () => loadHunt()) : h("div", { class: "muted" }, t("Loading…"));
   else if (H.page && H.page.kind === "company") body = H.view && H.view.company ? companyPage(H.view) : h("div", { class: "muted" }, t("Loading…"));
   else if (H.page && H.page.kind === "app") body = H.view && H.view.application ? appPage(H.view) : h("div", { class: "muted" }, t("Loading…"));
   else if (H.page && H.page.kind === "directory") body = directoryPage();
@@ -1075,7 +1078,8 @@ async function stopScan(ids = null) {
 // pointer the label itself says "Stop scanning", so no tooltip repeats it
 function stoppable(attrs, running, onStop) {
   return h("button", { ...attrs, class: (attrs.class || "btn sm") + " scan-stoppable", "aria-busy": "true",
-    "aria-label": t("Click to stop scanning"), onclick: onStop },
+    // the second press of the double click that started it stops nothing
+    "aria-label": t("Click to stop scanning"), onclick: (e) => { if (e.detail < 2) onStop(e); } },
     h("span", { class: "ss-face" },
       h("span", { class: "ss-run" }, h("span", { class: "spin" }), running),
       h("span", { class: "ss-stop" }, icon("stop"), t("Stop scanning"))));
@@ -1371,7 +1375,7 @@ function editTracks() {
       toast(t("Tracks saved"));
     } catch (e) { toast(e.message); }
   };
-  root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(); } },
+  root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close()) },
     h("div", { class: "modal trk-modal", role: "dialog", "aria-modal": "true", "aria-label": t("Your tracks") },
       h("h3", null, t("Your tracks")),
       h("p", null, t("One track per kind of role you go for. A role is picked for you when its title has one of a track's words; separate words with commas, and join two with + when a title needs both. Two or three letters (AI, ML) count only as a whole word.")),
@@ -2007,7 +2011,11 @@ const OLD_ALL_PLATFORMS = new Set(["All platforms", "全部平台", "すべて�
 // Every site the user keeps a profile on: the job platforms (LinkedIn, BOSS直聘…) and the companies' own careers
 // sites (网申), told apart by their Type, so the table holds three sites or three hundred (2026-11-15)
 function platformsTable() {
-  if (!F.sites) { loadFill(); return h("div", { class: "muted" }, t("Loading…")); }
+  if (!F.sites) {
+    if (F.error) return loadFailed(F.error, loadFill);
+    loadFill();
+    return h("div", { class: "muted" }, t("Loading…"));
+  }
   const sites = F.sites;
   const apps = (H.data && H.data.applications) || [];
   const companies = Object.fromEntries(((H.data && H.data.companies) || []).map((c) => [c.id, c]));
@@ -2144,7 +2152,7 @@ function formModal({ title, message = "", fields, ok = t("OK"), onOk = null }) {
       return h("div", { class: "field" + (f.list && f.list.length ? " fm-combo" : "") }, h("label", { for: "fm-" + f.key }, f.label, f.hint && h("span", { class: "hint" }, f.hint)), inputs[f.key],
         f.list && f.list.length > 0 && suggest(f, inputs[f.key]));
     });
-    root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(null); } },
+    root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close(null)) },
       h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": title },
         h("h3", null, title), message && h("p", null, message), rows, slot,
         h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => close(null) }, t("Cancel")),
@@ -2240,7 +2248,7 @@ async function historyModal({ target = "", name = "" } = {}) {
   const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   document.addEventListener("keydown", onKey, true);
   const list = h("div", { class: "hist-list" }, h("p", { class: "muted" }, t("Loading…")));
-  root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(); } },
+  root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close()) },
     h("div", { class: "modal hist-modal", role: "dialog", "aria-modal": "true", "aria-label": t("What the AI changed") },
       h("h3", null, name ? t("What the AI changed in {name}", { name }) : t("What the AI changed")),
       h("p", null, t("Every change a chat made to a company or a role. Undo puts back what that change replaced; a field you or another chat changed since stays as it is.")),
@@ -2442,7 +2450,7 @@ function sameCompanyModal(r, close) {
     });
     const other = h("button", { class: "btn primary", onclick: () => end("different") }, t("Add as another company"));
     document.addEventListener("keydown", onKey, true);
-    root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) end(null); } },
+    root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => end(null)) },
       h("div", { class: "modal same-modal", role: "dialog", "aria-modal": "true" },
         h("h3", null, t("Is “{name}” already in your companies?", { name: r.name })),
         h("p", null, t("Your companies have a similar name. If one of them is this employer, choose it: it is then shown as added here. Otherwise, add it as another company.")),
@@ -3406,12 +3414,30 @@ async function applyTracker() {
 // page of the resume workspace, grouped by what each field is about. One answer per field for every site
 // (autofill/facts.py); a field a site asked that nothing knew is added to its group by itself; a field whose answer
 // differs by company is answered on each company's page instead.
-const FX = { data: null, adding: null, newRel: false };
+const FX = {
+  data: null, error: "", stale: false,
+  adding: null, justOpened: false,   // the group a field is being added to
+  newRel: null,          // a relative being added: on screen until the company is picked
+  unsaved: new Map(),    // field -> {v, going}: an answer on its way, or refused: it stays in its field, marked, and goes again once the field is left
+  rels: null,            // the same for the relatives' list: {list, going}
+  relSaves: Promise.resolve(),   // one after another: the newest list is the one that stays
+};
 
 async function loadFacts() {
-  try { FX.data = await api("GET", "/api/facts"); }
-  catch (e) { return; }
-  repaintFacts();
+  const was = FX.data;
+  FX.stale = false;
+  try { FX.data = await api("GET", "/api/facts"); FX.error = ""; }
+  catch (e) { FX.error = e.message; if (!FX.data) repaintFacts(); return; }
+  if (!was || JSON.stringify(was) !== JSON.stringify(FX.data)) repaintFacts();
+}
+
+// the companies to choose from are the tables': read again while the page shows them, else when it opens
+let factsTimer = 0;
+function factsAfterHunt() {
+  if (!FX.data) return;
+  if (!(W.ws === "resume" && ui.sel.kind === "details")) { FX.stale = true; return; }
+  clearTimeout(factsTimer);
+  factsTimer = setTimeout(loadFacts, 400);
 }
 
 // the page, or the company page that shows a company's own answers, drawn again where it is shown
@@ -3441,11 +3467,26 @@ const setFact = (id, body, opts) => factsCall("PUT", "/api/facts/" + encodeURICo
 const listSep = () => (/^(zh|ja)/.test(document.documentElement.lang || "") ? "、" : ", ");
 const factName = (f) => (f.preset ? t(f.name) : f.name);
 
-function factControl(f, value, onSave) {
-  const id = "fact-" + f.id + (onSave ? "-co" : "");
-  const save = onSave || ((v, typed) => setFact(f.id, { value: v }, { repaint: !typed }));
+// an answer typed in: refused by the server, it stays as typed
+async function saveAnswer(key, v, save) {
+  const mine = { v, going: true }, marked = FX.unsaved.has(key);
+  FX.unsaved.set(key, mine);
+  const r = await save(v, true);
+  if (FX.unsaved.get(key) !== mine) return;   // answered anew meanwhile
+  if (r) FX.unsaved.delete(key); else mine.going = false;
+  if (!r || marked) whenReleased(repaintFacts);
+}
+const notSaved = (key) => { const u = FX.unsaved.get(key); return !!u && !u.going; };
+const unsavedMark = (on) => on && h("span", { class: "hint hf-unsaved", role: "status" }, t("Not saved"));
+
+// `co`: the company whose own answer this is (its page), else the answer for every site
+function factControl(f, value, co = "") {
+  const id = "fact-" + f.id + (co ? "-co" : ""), key = co + "|" + f.id;
+  const url = co ? "/api/facts-company/" + encodeURIComponent(co) : "/api/facts/" + encodeURIComponent(f.id);
+  const body = (v) => (co ? { field: f.id, value: v } : { value: v });
+  const save = (v, typed) => factsCall("PUT", url, body(v), { repaint: !typed });
   if (f.kind === "choice") {
-    return uiSelect({ id, label: factName(f), value: value || "", menuWidth: 260, search: f.options.length > 8,
+    return uiSelect({ id, label: factName(f), value: value || "", menuWidth: 260, search: !f.preset || f.options.length > 8,
       searchPlaceholder: t("Search"), create: !f.preset, placeholder: t("Not answered"),
       options: [{ value: "", label: t("Not answered") }, ...f.options.map((o) => ({ value: o, label: o }))],
       onChange: (v) => save(v, false) }).el;
@@ -3464,8 +3505,13 @@ function factControl(f, value, onSave) {
       : openDatePicker(btn, factName(f), value || "", (v) => { if (v !== (value || "")) { value = v; paint(); save(v, true); } }));
     return btn;
   }
-  return h("input", { id, type: "text", value: value || "", spellcheck: "false", autocomplete: "off", placeholder: f.example ? t(f.example) : t("Not answered"),
-    onchange: (e) => { const v = e.target.value.trim(); if (v !== (value || "")) { value = v; save(v, true); } } });
+  let shown = FX.unsaved.has(key) ? FX.unsaved.get(key).v : value || "";
+  const box = h("input", { id, type: "text", class: notSaved(key) ? "unsaved" : null, value: shown, spellcheck: "false", autocomplete: "off", placeholder: f.example ? t(f.example) : t("Not answered"),
+    onchange: () => { const v = box.value.trim(); if (v !== shown) { shown = v; saveAnswer(key, v, save); } },
+    onblur: () => { if (!repainting && notSaved(key)) saveAnswer(key, box.value.trim(), save); } });
+  // the window closed or reloaded with the cursor still in the box
+  box.saveNow = () => { if (box.value.trim() !== shown || notSaved(key)) lastSave(url, body(box.value.trim())); };
+  return box;
 }
 
 // a field taken in can be told what kind of answer it takes; a preset's kind is fixed
@@ -3485,8 +3531,16 @@ function factMenu(f, btn) {
     ...(f.preset ? [] : factKinds().map((k) => ({ label: k.label, icon: f.kind === k.id ? "check" : k.icon, disabled: f.kind === k.id,
       onClick: () => setFact(f.id, { kind: k.id }) }))),
     !f.preset && "sep",
-    !f.preset && { label: t("Remove this field"), icon: "trash", danger: true, onClick: () => factsCall("DELETE", "/api/facts/" + encodeURIComponent(f.id)) },
+    !f.preset && { label: t("Remove this field"), icon: "trash", danger: true, onClick: () => removeFact(f) },
   ], { align: "end" });
+}
+
+// an answer goes with its field and can't be brought back: asked first (a field never answered goes at once)
+async function removeFact(f) {
+  const answered = f.value || Object.values(FX.data.by_company).some((a) => a[f.id]);
+  if (answered && !(await modal({ title: t("Remove “{name}”?", { name: factName(f) }), danger: true, ok: t("Remove"),
+    message: t("Its answer is removed with it and is no longer filled in on any site. This cannot be undone.") }))) return;
+  factsCall("DELETE", "/api/facts/" + encodeURIComponent(f.id));
 }
 
 function factField(f) {
@@ -3496,7 +3550,7 @@ function factField(f) {
     onclick: (e) => factMenu(f, e.currentTarget) }, icon("more"));
   return h("div", { class: "field fx-field" + (f.value || f.per_company ? "" : " fx-empty"), "data-fact": f.id },
     h("label", { for: "fact-" + f.id, title: f.sensitive ? t("Typed into sites by Resume Studio itself; never shown to the AI") : null },
-      f.sensitive && icon("shield"), h("span", { class: "fx-name" }, factName(f)), hint && h("span", { class: "hint" }, hint), more),
+      f.sensitive && icon("shield"), h("span", { class: "fx-name" }, factName(f)), hint && h("span", { class: "hint" }, hint), unsavedMark(notSaved("|" + f.id)), more),
     f.per_company
       ? h("div", { class: "fx-percompany" }, icon("briefcase"), h("span", null, nCo
         ? t("Answered on {n} company's page", { n: nCo }, "Answered on {n} companies' pages") : t("Answered on each company's page")))
@@ -3509,11 +3563,16 @@ function addFactRow(group) {
   async function add() {
     const name = input.value.trim();
     if (!name) { input.focus(); return; }
-    if (await factsCall("POST", "/api/facts", { name, group }, { repaint: false })) FX.adding = null;
+    if (FX.addingNow) return;   // the second press of a double click
+    FX.addingNow = true;
+    try { if (await factsCall("POST", "/api/facts", { name, group }, { repaint: false })) FX.adding = null; }
+    finally { FX.addingNow = false; }
     repaintFacts();
   }
   // the row opened: ready to type in; drawn anew while the user types elsewhere, it leaves the cursor there
-  requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) input.focus(); });
+  const opened = FX.justOpened;
+  FX.justOpened = false;
+  requestAnimationFrame(() => { if (opened || !document.activeElement || document.activeElement === document.body) input.focus(); });
   return h("div", { class: "fx-new-row" }, input,
     h("button", { type: "button", class: "btn sm primary", onclick: add }, t("Add")),
     h("button", { type: "button", class: "btn sm ghost", onclick: () => { FX.adding = null; repaintFacts(); } }, t("Cancel")));
@@ -3522,31 +3581,59 @@ function addFactRow(group) {
 function relativesCard() {
   const r = FX.data.relatives;
   const companies = FX.data.companies;
-  const save = (list, extra = {}) => factsCall("PUT", "/api/facts-relatives", { entries: list.filter((x) => x.company || x.company_name), ...extra });
-  const entries = r.entries.map((e) => ({ ...e }));
+  // the list as the user has it: on its way to the server, or refused by it, it stays as typed
+  const save = (list) => {
+    const mine = { list, going: true };
+    FX.rels = mine;
+    const run = async () => {
+      const out = await factsCall("PUT", "/api/facts-relatives", { entries: list });
+      if (FX.rels !== mine) return out;   // changed again meanwhile: that save says how it stands
+      if (out) FX.rels = null; else mine.going = false;
+      whenReleased(repaintFacts);
+      return out;
+    };
+    FX.relSaves = FX.relSaves.then(run, run);
+    return FX.relSaves;
+  };
+  const listed = () => (FX.rels ? FX.rels.list : FX.data.relatives.entries);
+  const refused = !!FX.rels && !FX.rels.going;
+  const entries = listed().map((e) => ({ ...e }));
   // a row being added: on screen until its company is picked (the list keeps only rows with a company)
-  if (FX.newRel) entries.push({ company: "", company_name: "", relation: "", name: "", position: "" });
+  if (FX.newRel) entries.push(FX.newRel);
   const rows = entries.map((e, n) => {
+    const isNew = e === FX.newRel;
+    const marked = (key) => refused && !isNew && (e[key] || "") !== ((r.entries[n] || {})[key] || "");
     const pick = uiSelect({ id: "rel-co-" + n, label: t("Company"), value: e.company || e.company_name || "", menuWidth: 300, search: true,
       searchPlaceholder: t("Search"), create: true, placeholder: t("Choose a company"),
       options: companies.map((c) => ({ value: c.id, label: c.name })),
       onChange: (v) => {
         const c = companies.find((x) => x.id === v);
-        entries[n] = { ...e, company: c ? c.id : "", company_name: c ? c.name : v };
-        FX.newRel = false;
-        save(entries);
+        const row = { ...e, company: c ? c.id : "", company_name: c ? c.name : v };
+        const list = isNew ? [...listed(), row] : listed().map((x, i) => (i === n ? row : x));
+        if (isNew) FX.newRel = null;
+        save(list);
       } });
-    const text = (key, label, ph) => h("div", { class: "field" }, h("label", null, label),
-      h("input", { type: "text", value: e[key] || "", placeholder: ph, autocomplete: "off",
-        onchange: (ev) => { entries[n] = { ...entries[n], [key]: ev.target.value.trim() }; save(entries); } }));
+    const text = (key, label, ph) => {
+      const put = (v) => { e[key] = v; save(listed().map((x, i) => (i === n ? { ...x, [key]: v } : x))); };
+      return h("div", { class: "field" }, h("label", { for: `rel-${key}-${n}` }, label, unsavedMark(marked(key))),
+        h("input", { type: "text", id: `rel-${key}-${n}`, class: marked(key) ? "unsaved" : null, value: e[key] || "", placeholder: ph, autocomplete: "off", "aria-label": label,
+          oninput: isNew ? (ev) => { e[key] = ev.target.value; } : null,
+          onchange: isNew ? null : (ev) => put(ev.target.value.trim()),
+          onblur: isNew ? null : (ev) => { if (!repainting && marked(key) && FX.rels && !FX.rels.going) put(ev.target.value.trim()); } }));
+    };
     return h("div", { class: "fx-rel" },
-      h("div", { class: "field" }, h("label", null, t("Company")), pick.el),
+      h("div", { class: "field" }, h("label", null, t("Company"), unsavedMark(marked("company_name"))), pick.el),
       text("relation", t("Relation"), t("e.g. Father")), text("name", t("Relative's name"), ""), text("position", t("Position"), ""),
       h("button", { type: "button", class: "btn icon sm ghost fx-remove", "aria-label": t("Remove this company"),
-        onclick: () => { if (!e.company && !e.company_name) { FX.newRel = false; repaintFacts(); } else save(entries.filter((_, i) => i !== n)); } }, icon("x")));
+        onclick: async () => {
+          if (isNew) { FX.newRel = null; repaintFacts(); return; }
+          if (!(await save(listed().filter((_, i) => i !== n)))) return;
+          toast(t("“{name}” has been removed", { name: e.company_name || pick.el.textContent }), { ms: 7000,
+            action: { label: t("Undo"), fn: () => save([...listed().slice(0, n), e, ...listed().slice(n)]) } });
+        } }, icon("x")));
   });
   const done = h("button", { type: "button", class: "check-row fx-complete", role: "checkbox", "aria-checked": String(r.checked),
-    onclick: () => save(entries, { checked: !r.checked }) },
+    onclick: () => factsCall("PUT", "/api/facts-relatives", { checked: !r.checked }) },
     h("span", { class: "check" + (r.checked ? " on" : "") }),
     h("span", null, t("This list is complete"),
       h("span", { class: "hint muted" }, t("Every company not listed is answered “No”. Until then, a site that asks is left for you to answer."))));
@@ -3554,12 +3641,17 @@ function relativesCard() {
     rows.length ? h("div", { class: "fx-rels" }, rows) : h("p", { class: "muted card-p" }, t("No companies listed.")),
     done,
   ], { cls: "fx-card", actions: !FX.newRel && h("button", { type: "button", class: "btn icon sm ghost", id: "fx-add-relative",
-    "aria-label": t("Add a company"), title: t("Add a company"), onclick: () => { FX.newRel = true; repaintFacts(); } }, icon("plus")) });
+    "aria-label": t("Add a company"), title: t("Add a company"), onclick: () => { FX.newRel = { company: "", company_name: "", relation: "", name: "", position: "" }; repaintFacts(); } }, icon("plus")) });
 }
 
 // the resume workspace's page (its outline's "Applicant information")
 function detailsForm() {
-  if (!FX.data) { loadFacts(); return h("div", { class: "muted" }, t("Loading…")); }
+  if (!FX.data) {
+    if (FX.error) return [h("div", { class: "ed-head" }, h("h1", null, t("Applicant information"))), loadFailed(FX.error, loadFacts)];
+    loadFacts();
+    return h("div", { class: "muted" }, t("Loading…"));
+  }
+  if (FX.stale) loadFacts();
   const cards = FX.data.groups.map((g) => {
     const list = FX.data.fields.filter((f) => f.group === g.id);
     if (!list.length && g.id === "other" && FX.adding !== g.id) return null;
@@ -3568,7 +3660,7 @@ function detailsForm() {
       FX.adding === g.id && h("div", { class: "fx-acts" }, addFactRow(g.id)),
     ], { cls: "fx-card", count: list.length || null,
       actions: h("button", { type: "button", class: "btn icon sm ghost fx-add", "data-group": g.id, "aria-label": t("Add a field to “{group}”", { group: t(g.name) }),
-        title: t("Add a field"), onclick: () => { FX.adding = g.id; repaintFacts(); } }, icon("plus")) });
+        title: t("Add a field"), onclick: () => { FX.adding = g.id; FX.justOpened = true; repaintFacts(); } }, icon("plus")) });
   });
   return [
     h("div", { class: "ed-head" }, h("h1", null, t("Applicant information"))),
@@ -3585,8 +3677,8 @@ function companyFactsCard(c) {
   const mine = FX.data.by_company[c.id] || {};
   return card(t("Application answers for this company"), t("the fields answered on each company's page"), [
     h("div", { class: "grid2 fx-grid" }, list.map((f) => h("div", { class: "field fx-field", "data-fact": f.id },
-      h("label", { for: "fact-" + f.id + "-co" }, h("span", { class: "fx-name" }, factName(f))),
-      factControl(f, mine[f.id] || "", (v, typed) => factsCall("PUT", "/api/facts-company/" + encodeURIComponent(c.id), { field: f.id, value: v }, { repaint: !typed }))))),
+      h("label", { for: "fact-" + f.id + "-co" }, h("span", { class: "fx-name" }, factName(f)), unsavedMark(notSaved(c.id + "|" + f.id))),
+      factControl(f, mine[f.id] || "", c.id)))),
   ], { cls: "fx-card", fold: "company-facts" });
 }
 

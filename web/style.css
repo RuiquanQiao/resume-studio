@@ -235,6 +235,8 @@ body[data-chat="off"] .workspace { grid-template-columns: minmax(600px, 1fr) 5px
 .entry:hover .e-tools, .entry.on .e-tools { display: flex; }
 .check { flex: none; width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--line-strong); background: var(--panel); display: grid; place-items: center; cursor: pointer; padding: 0; transition: background .12s, border-color .12s; }
 .check:hover { border-color: var(--accent); }
+.check { position: relative; }
+.check::before { content: ""; position: absolute; inset: -6px; }   /* as easy to hit as any button (29 px), looking the same */
 .check.on { background: var(--accent-fill); border-color: var(--accent-fill); }
 .check.on::after { content: ""; width: 8px; height: 4.5px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: translateY(-1px) rotate(-45deg); }
 .empty { margin: 18px 8px; padding: 18px 16px; border: 1px dashed var(--line-strong); border-radius: var(--r); text-align: center; color: var(--text-2); }
@@ -951,6 +953,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px va
 .jobs-loading { padding: 18px 8px; text-align: center; }
 .linkish { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: inherit; }
 .linkish:hover { text-decoration: underline; }
+.linkish { position: relative; }
+.linkish::after { content: ""; position: absolute; inset: -4px -2px; }   /* a press just beside the words counts */
 .linkish.warn { color: var(--warn); }
 .linkish svg.i { width: 13px; height: 13px; }
 /* not connected yet */
@@ -1346,6 +1350,8 @@ button.fg-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-h
 .ff-to:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 .ff-to:disabled { background: var(--panel-2); color: var(--text-2); }
 .ff-warn { font-size: var(--fs-meta); color: var(--bad); }
+.ff-unsaved { font-weight: 500; color: var(--bad); }
+.ff .month-opts { margin-top: 2px; }
 /* the local copy: sync bar, its two views, fields that differ from the site, conflicts, the resume's wording */
 .fill-sync { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 10px 16px; }
 .fsy-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
@@ -1419,7 +1425,9 @@ button.fg-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-h
 .fsk-names { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ff-line { height: 32px; }
 .ff.changed .ff-to { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); background: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); }
-.ff.conflict .ff-to { border-color: var(--warn); }
+.ff.changed .month-pick { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); background: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); }
+.ff.conflict :is(.ff-to, .month-pick) { border-color: var(--warn); }
+.ff :is(.ff-to, .month-pick).unsaved, .ffm-own.unsaved { border-color: var(--bad); }
 .ff-conflict { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: var(--r); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
 .ffc-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-meta); font-weight: 600; color: var(--text); }
 .ffc-head svg.i { width: 14px; height: 14px; color: var(--warn); }
@@ -2597,6 +2605,8 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
 .dir-none { padding: 24px 20px; background: var(--panel); border-radius: var(--r-lg); color: var(--text-2); font-size: var(--fs-body); }
 .dir-none .t { color: var(--text); font-weight: 600; margin-bottom: 4px; }
 .dir-none p { margin: 0; max-width: 640px; }
+.load-failed { padding: 12px 2px; background: none; }
+.load-failed .btn { margin-top: 12px; }
 .dir-more { display: flex; justify-content: center; padding: 4px 0 8px; }
 /* narrow: the facts go under the name as one wrapped line, and the column heads go */
 @container (max-width: 1180px) {
