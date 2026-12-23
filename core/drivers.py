@@ -82,6 +82,9 @@ class Driver:
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          creationflags=NO_WINDOW)
             assert turn.proc.stdout and turn.proc.stderr
+            if turn.cancelled:   # stopped while it was starting (ChatRunner.cancel had no process to interrupt)
+                turn.close()
+                runner_kill(turn)
             stderr_chunks: list[bytes] = []
             threading.Thread(target=lambda: stderr_chunks.append(turn.proc.stderr.read()), daemon=True).start()
             self.begin(runner, turn, spec)
@@ -807,7 +810,7 @@ class CodexDriver(Driver):
             item = turn.state["items"].get(p.get("itemId")) or {}
             changes = item.get("changes") or []
             inp = {"path": ", ".join(str(c.get("path") or "") for c in changes) or p.get("grantRoot") or "",
-                   "diff": "\n".join(str(c.get("diff") or "") for c in changes)[:6000], "description": p.get("reason") or ""}
+                   "diff": "\n".join(str(c.get("diff") or "") for c in changes), "description": p.get("reason") or ""}
             _new_ask(runner, turn, f"codex-{rid}", "permission", "Edit", inp, suggestions=[{"type": "session"}], rpc_id=rid, method=method)
         elif method == "item/tool/requestUserInput":
             qs = [{"id": q.get("id"), "question": q.get("question") or "", "header": q.get("header") or "",

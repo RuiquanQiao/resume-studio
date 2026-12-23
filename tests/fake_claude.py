@@ -13,6 +13,10 @@ Behaviour switches, read from the message text:
   PERM   -> ask permission to Write a file, report what the user decided
   QUESTION -> AskUserQuestion (colour: Red / Blue), echo the answer
   PLAN   -> ExitPlanMode with a two-step plan, echo approval or feedback
+  ASKFOR {json} -> ask permission for any tool: {"tool", "input", "suggestions"}
+  CRASH  -> ask permission to run a command, then die with an error whatever the answer
+  RUNNING -> a command that goes on until interrupted
+  SAY <text> -> answer with that text
   TASKS  -> TaskCreate x2, TaskUpdate the first to completed
   /context -> answer like a local slash command (synthetic message, no streaming)
 Env:
@@ -121,14 +125,15 @@ def wait_response(request_id):
         time.sleep(0.02)
 
 
-def ask(tool, inp, tool_use_id):
+def ask(tool, inp, tool_use_id, suggestions=None):
     rid = str(uuid.uuid4())
     out({"type": "assistant", "parent_tool_use_id": None, "session_id": sid, "uuid": str(uuid.uuid4()),
          "message": {"model": model, "content": [{"type": "tool_use", "id": tool_use_id, "name": tool, "input": inp}]}})
     out({"type": "control_request", "request_id": rid, "request": {
         "subtype": "can_use_tool", "tool_name": tool, "display_name": tool, "input": inp, "tool_use_id": tool_use_id,
         "description": inp.get("file_path", ""),
-        "permission_suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}] if tool == "Write" else []}})
+        "permission_suggestions": suggestions if suggestions is not None
+        else [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}] if tool == "Write" else []}})
     return wait_response(rid)
 
 
@@ -251,6 +256,28 @@ def handle(prompt, content):
         if interrupted.is_set():
             out({"type": "user", "session_id": sid, "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}})
             return False
+    if prompt.startswith("ASKFOR "):
+        want = json.loads(prompt[len("ASKFOR "):])
+        ans = ask(want["tool"], want["input"], "toolu_any", want.get("suggestions") or [])
+        if ans is None:
+            return False
+        ok = ans.get("behavior") == "allow"
+        tool_result("toolu_any", "ok" if ok else ans.get("message", "denied"), is_error=not ok)
+        reply("已允许。" if ok else "已拒绝。")
+        return True
+    if "CRASH" in prompt:
+        ask("Bash", {"command": "echo 1"}, "toolu_crash")
+        sys.stderr.write("boom: the process crashed\n")
+        sys.stderr.flush()
+        return False
+    if "RUNNING" in prompt:
+        out({"type": "assistant", "parent_tool_use_id": None, "session_id": sid,
+             "message": {"model": model, "content": [{"type": "tool_use", "id": "toolu_long", "name": "Bash", "input": {"command": "python scan.py --all"}}]}})
+        interrupted.wait(30)
+        return False
+    if prompt.startswith("SAY "):
+        reply(prompt[len("SAY "):])
+        return True
     if "PERM" in prompt:
         ans = ask("Write", {"file_path": "E:/data/notes.md", "content": "hello\nworld"}, "toolu_w")
         if ans is None:
