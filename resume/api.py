@@ -7,6 +7,8 @@ import threading
 from contextlib import ExitStack
 from pathlib import Path
 
+from ruamel.yaml.error import YAMLError
+
 from core import agents, session_lifecycle
 from core.agents import AgentHub
 from core.chat import IMAGE_TYPES, MODES, ChatRunner, valid_effort, valid_mode, valid_model
@@ -51,7 +53,10 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
     # ---- data ------------------------------------------------------------
     @app.route("GET", "/api/state")
     def state(req: Request):
-        return studio.state()
+        try:
+            return studio.probe()
+        except (OSError, ValueError, YAMLError) as e:   # broken by hand, or no resume: the window says so (cannotOpen)
+            raise HttpError(422, t("This file can't be read as a resume: {error}", error=e))
 
     @app.route("PUT", "/api/item")
     def put_item(req: Request):

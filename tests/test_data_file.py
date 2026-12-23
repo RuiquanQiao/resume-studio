@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import sys
 
+import pytest
+
 from conftest import ROOT, SAMPLE
 
 
@@ -232,3 +234,16 @@ def test_a_move_that_cannot_finish_leaves_the_data_where_it_was(tmp_path, monkey
         pass
     assert loose.is_file() and (tmp_path / "resume-studio-data" / "plan").is_dir() and (tmp_path / "exports").is_dir()
     assert not (tmp_path / "data" / "resume.yaml").exists()
+
+@pytest.mark.parametrize("text", ["- 1\n- 2\n", "只是一段文字\n", "", "services:\n  web: {image: nginx}\n",
+                                  "profile: 3\nentries: 你好\n", "profile: {name: 某人}\nentries: [一, 二]\n"])
+def test_a_yaml_file_that_is_no_resume_is_refused(server, data_file, tmp_path, monkeypatch, text):
+    """It parsed, so it was opened: the window stayed blank, on every start after too (2026-12-24)."""
+    other = tmp_path / "other.yaml"
+    other.write_text(text, encoding="utf-8")
+    pick(monkeypatch, other)
+    for mode in ("open", "new"):
+        status, r = server.req("POST", "/api/data-file", {"mode": mode})
+        assert status == 400 and "error" in r
+    assert server.req("GET", "/api/state")[1]["data_path"] == str(data_file)
+    assert other.read_text(encoding="utf-8") == text

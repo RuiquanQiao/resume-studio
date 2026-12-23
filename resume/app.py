@@ -201,11 +201,11 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
         if target == studio.store.path.resolve():
             return {"path": str(target), "same": True}
         existed = target.exists()     # "new" on an existing file opens it; it is never overwritten
-        if mode == "open":
-            if not existed:
-                raise HttpError(404, i18n.t("File not found: {path}", path=target))
+        if mode == "open" and not existed:
+            raise HttpError(404, i18n.t("File not found: {path}", path=target))
+        if existed:
             try:
-                Studio(target).store.load()
+                Studio(target).probe()
             except Exception as e:  # noqa: BLE001
                 raise HttpError(400, i18n.t("This file can't be read as a resume: {error}", error=e))
         probe = Studio(target)   # one window per data file: two would overwrite each other's edits

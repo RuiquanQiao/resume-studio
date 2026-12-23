@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ruamel.yaml.error import YAMLError
+
 from core.i18n import system_locale, t
 from core.store import YamlStore, fingerprint, merge_into, to_plain
 
@@ -39,7 +41,11 @@ class Studio:
         an older format is rewritten in the current one, so Claude reads the same keys as SKILL.md."""
         if self.store.exists():
             with self.store.lock:
-                doc = self.store._yaml.load(self.store.read_text())
+                try:
+                    doc = self.store._yaml.load(self.store.read_text())
+                    model.check(doc)
+                except (OSError, ValueError, YAMLError):
+                    return False   # the window opens and says what is wrong with it (web/app.js cannotOpen)
                 if model.migrate(doc):
                     self.store.save(doc)
             return False
@@ -48,6 +54,15 @@ class Studio:
         return True
 
     # ---- reading -------------------------------------------------------
+    def probe(self) -> dict:
+        """The state of a file that is a resume; raises when it can't be shown as one."""
+        try:
+            doc = self.store.peek()
+        except (AttributeError, KeyError, TypeError):   # parts of the wrong kind: as it is, so check() names them
+            doc = self.store._yaml.load(self.store.read_text())
+        model.check(doc)
+        return self.state()
+
     def state(self) -> dict:
         doc, digest = self.store.load()
         plain = to_plain(doc)
