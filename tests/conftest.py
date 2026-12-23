@@ -198,6 +198,14 @@ def headless_shell() -> Path | None:
     return None
 
 
+# The app under test drives chrome-headless-shell too, never the user's installed Chrome: a scan, a check or a page
+# opened by a test with an address it had not stubbed started that one, twice in a night (2026-12-24). A test about
+# Chrome or Edge themselves names its browser.
+if headless_shell():
+    os.environ.setdefault("RESUME_STUDIO_BROWSER", str(headless_shell()))
+    os.environ.setdefault("RESUME_STUDIO_BROWSER_HEADLESS", "1")
+
+
 @contextlib.contextmanager
 def e2e_browser(p, name: str, **options):
     """A persistent Playwright context for the e2e tests: chrome-headless-shell when the machine has one, else
