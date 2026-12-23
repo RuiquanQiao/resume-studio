@@ -13,6 +13,8 @@ def test_no_two_scripts_give_the_same_name_to_two_things():
     script: two changes made side by side each added a `loadFailed` and a `draftOf` (2026-12-24)."""
     where = collections.defaultdict(list)
     for name in re.findall(r'<script src="([\w./-]+\.js)"', (WEB / "index.html").read_text(encoding="utf-8")):
+        if not (WEB / name).exists():
+            continue                                               # window.js is made by the server
         text = (WEB / name).read_text(encoding="utf-8")
         for m in re.finditer(r"^(?:async )?(?:function\*?|const|let|class) (\w+)", text, re.M):
             where[m[1]].append(name)
