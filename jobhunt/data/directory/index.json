@@ -1,6 +1,6 @@
 {
  "updated": "2026-12-24",
- "version": "2026-12-23T18:55:29Z",
+ "version": "2026-12-23T22:21:36Z",
  "countries": [
   {
    "code": "cn",
@@ -9,7 +9,7 @@
    "system": 1438,
    "logos": 6532,
    "intros": 8110,
-   "sha": "66a7f5220743"
+   "sha": "d8c96a837c4f"
   },
   {
    "code": "au",
@@ -18,7 +18,7 @@
    "system": 431,
    "logos": 3300,
    "intros": 3739,
-   "sha": "240fb1047306"
+   "sha": "1fb5fdf68e0a"
   },
   {
    "code": "nz",
@@ -27,7 +27,7 @@
    "system": 94,
    "logos": 967,
    "intros": 1040,
-   "sha": "5c340fdfaaa5"
+   "sha": "dacaa3ced14f"
   },
   {
    "code": "sg",
@@ -36,7 +36,7 @@
    "system": 101,
    "logos": 552,
    "intros": 583,
-   "sha": "2937309829bd"
+   "sha": "f2c9372d108d"
   },
   {
    "code": "hk",
@@ -45,7 +45,7 @@
    "system": 45,
    "logos": 360,
    "intros": 390,
-   "sha": "2fff9ec306fb"
+   "sha": "95373deb4c02"
   },
   {
    "code": "gb",
@@ -54,7 +54,7 @@
    "system": 548,
    "logos": 3854,
    "intros": 4064,
-   "sha": "99a8f57648ef"
+   "sha": "0041fc075f69"
   },
   {
    "code": "us",
@@ -63,7 +63,7 @@
    "system": 1307,
    "logos": 4789,
    "intros": 5132,
-   "sha": "bdcc66f14721"
+   "sha": "36f89cc6a8c7"
   },
   {
    "code": "ca",
@@ -72,7 +72,7 @@
    "system": 494,
    "logos": 1875,
    "intros": 2015,
-   "sha": "bd06f501c973"
+   "sha": "1fa8eee5260d"
   },
   {
    "code": "jp",
@@ -90,7 +90,7 @@
    "system": 59,
    "logos": 1568,
    "intros": 2097,
-   "sha": "bd4fc6752fb7"
+   "sha": "ac03c20948d0"
   },
   {
    "code": "de",
@@ -99,7 +99,7 @@
    "system": 247,
    "logos": 3774,
    "intros": 3984,
-   "sha": "beea20b11590"
+   "sha": "3949231738c9"
   },
   {
    "code": "fr",
@@ -108,7 +108,7 @@
    "system": 192,
    "logos": 1903,
    "intros": 2023,
-   "sha": "7058fc60aefb"
+   "sha": "1d54ef658f13"
   },
   {
    "code": "nl",
@@ -117,7 +117,7 @@
    "system": 185,
    "logos": 1730,
    "intros": 1807,
-   "sha": "b5f17aafe222"
+   "sha": "2de02c89f39e"
   },
   {
    "code": "it",
@@ -126,7 +126,7 @@
    "system": 140,
    "logos": 1819,
    "intros": 1983,
-   "sha": "93c371c6be0b"
+   "sha": "462b272e4019"
   }
  ],
  "industries": {
