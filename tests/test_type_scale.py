@@ -67,3 +67,20 @@ def test_roles_get_their_tier():
     for sel in bodies:
         assert "var(--fs-body)" in _rule(css, sel), f"{sel} is read as content: --fs-body"
     assert "var(--fs-body)" in _rule(css, ".plan-text")         # what the user writes
+
+
+def _light(hex_: str) -> float:
+    parts = [int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in parts)
+    return .2126 * r + .7152 * g + .0722 * b
+
+
+def test_the_status_colours_can_be_read_on_their_own_ground():
+    """"Short", "1 line" and the red Delete were 3 to 4.2 : 1 on their tinted chips in the light theme."""
+    css = (WEB / "style.css").read_text(encoding="utf-8")
+    themes = [_root_block(css), css.split("@media (prefers-color-scheme: dark)", 1)[1]]
+    for theme in themes:
+        for name in ("ok", "bad", "warn", "violet"):
+            ink, ground = (re.search(rf"--{n}:\s*(#[0-9a-f]{{6}})", theme).group(1) for n in (name, name + "-soft"))
+            hi, lo = sorted((_light(ink), _light(ground)), reverse=True)
+            assert (hi + .05) / (lo + .05) >= 4.5, (name, ink, ground)
