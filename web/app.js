@@ -3176,7 +3176,7 @@ async function doRender() {
     }
   } catch (e) {
     clearTimeout(busyTimer);
-    setBadge({ ok: false, errors: [e.message] });
+    if (vid === ui.subsetId && !viewingKept()) setBadge({ ok: false, errors: [e.message] });   // another one is shown by now
   } finally {
     await measured;
     r.busy = false;

@@ -415,7 +415,14 @@ class Studio:
         if lang:
             v["lang"] = lang
         build = self._safe(subset_id) + (f"@{self._safe(lang)}" if lang else "")
-        return {**self._render_view(model.build_view(doc, v), str(subset.get("engine") or "latex"), build, images and pdf, pdf),
+        args = (model.build_view(doc, v), str(subset.get("engine") or "latex"), build, images and pdf, pdf)
+        try:
+            result = self._render_view(*args)
+        except OSError:   # deleted while it was set: its build folder went with it (_prune_builds)
+            if model.get_subset(self.store.load()[0], subset_id) is None:
+                raise KeyError(t("This subset no longer exists")) from None
+            result = self._render_view(*args)   # deleted and brought back: the folder is made again
+        return {**result,
                 "subset": subset_id, "digest": digest}
 
     def render_version(self, subset_id: str, n: int, images: bool = True) -> dict:

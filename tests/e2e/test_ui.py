@@ -6275,6 +6275,7 @@ def test_a_long_library_draws_only_what_is_near_and_still_jumps_to_the_card(page
         new = server.req("POST", "/api/entries", {"section": "projects"})[1]["id"]
         server.req("PUT", "/api/item", {"kind": "entry", "id": new, "data": {**entry, "id": new, "title": f"Project {i}"}, "base": None})
         ids.append(new)
+    choose(page, "#subset-select", "ALL")   # a subset folds the entries it leaves out
     page.wait_for_function("(id) => entryById(id) && display(entryById(id).title) === 'Project 59' && cardEl(edFor('entry', id))", arg=ids[-1])
     assert page.evaluate("() => [...document.querySelectorAll('.doc-card')].some((x) => !x.style.contentVisibility && getComputedStyle(x).contentVisibility === 'auto')")
     off = """(redraw) => { if (redraw) paintDocument(); const mid = document.querySelector('#editor');

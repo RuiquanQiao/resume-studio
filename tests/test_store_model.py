@@ -117,7 +117,8 @@ def test_validate_and_ids(data_file):
     assert model.validate(doc) == []
     assert model.next_entry_id(doc) == "EXP-006"                      # one counter, whatever the section
     model.get_item(doc, "subset", "RES-TECH-EN")["entries"].append("EXP-404")
-    assert any("EXP-404" in w for w in model.validate(doc))
+    warned = model.validate(doc)   # by the subset's name, never an internal id
+    assert len(warned) == 1 and model.get_item(doc, "subset", "RES-TECH-EN")["label"] in warned[0] and "EXP-404" not in warned[0]
 
 
 def test_moving_section_keeps_the_id(data_file):

@@ -389,3 +389,33 @@ def test_exports_follow_an_absolute_folder(data_file, tmp_path):
     settings = to_plain(st.store.load()[0]["settings"])
     st.update_item("settings", None, {**settings, "export_dir": str(tmp_path / "far")}, None)
     assert st.export_dir() == tmp_path / "far"
+
+
+def test_a_subset_deleted_while_its_preview_is_made_is_said_to_be_gone(data_file, monkeypatch):
+    st = Studio(data_file)
+    sub = st.state()["doc"]["subsets"][-1]
+    at = len(st.state()["doc"]["subsets"]) - 1
+    calls = []
+
+    def vanished(*_):   # the build folder went with the subset
+        calls.append(1)
+        if len(calls) == 1:
+            st.delete_subset(sub["id"])
+        raise NotADirectoryError(267, "gone")
+
+    monkeypatch.setattr(st, "_render_view", vanished)
+    with pytest.raises(KeyError):
+        st.render(sub["id"])
+    assert len(calls) == 1
+    # deleted and brought back meanwhile: made again
+    st.put_back("subset", sub, at)
+    calls.clear()
+
+    def once(*_):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("gone")
+        return {"ok": True}
+
+    monkeypatch.setattr(st, "_render_view", once)
+    assert st.render(sub["id"])["ok"]
