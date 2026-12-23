@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -40,3 +41,13 @@ def test_a_swap_refused_for_good_still_says_so(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         atomic.replace(src, dst)
     assert len(calls) == len(atomic.WAITS) + 1
+
+
+def test_every_swap_of_a_file_goes_through_the_one_that_tries_again():
+    """Four writers had their own os.replace, two of them giving up at the first refusal: career-ops' cv.md, read by
+    its owner at that moment, answered 500 (CI, 2026-12-24)."""
+    root = Path(atomic.__file__).resolve().parent.parent
+    own = [f"{p.relative_to(root).as_posix()}:{n}" for part in ("autofill", "core", "interview", "jobhunt", "jobs", "plugins", "resume")
+           for p in (root / part).rglob("*.py") if p != Path(atomic.__file__).resolve()
+           for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if "os.replace(" in line.split("#")[0]]
+    assert not own, f"use core.atomic.replace: {own}"

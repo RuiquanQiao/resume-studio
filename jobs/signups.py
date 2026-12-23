@@ -17,13 +17,13 @@ This is kept apart from the tool (one JSON file next to the data file), so it su
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
+from core.atomic import replace as atomic_replace
 from core.i18n import t
 
 
@@ -51,7 +51,7 @@ class Signups:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        os.replace(tmp, self.path)
+        atomic_replace(tmp, self.path)
 
     # ---- sign-ups ----------------------------------------------------------------
     def all(self) -> list[dict]:

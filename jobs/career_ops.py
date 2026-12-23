@@ -33,6 +33,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
+from core.atomic import replace as atomic_replace
 from core.i18n import Prefs, t
 from core.store import to_plain
 
@@ -889,7 +890,7 @@ class CareerOps(JobTool):
                 continue
             tmp = path.with_name(path.name + ".tmp")
             tmp.write_text(files[name], encoding="utf-8", newline="\n")
-            os.replace(tmp, path)
+            atomic_replace(tmp, path)
             mine[name] = new
             wrote.append(name)
         state[str(data)] = mine

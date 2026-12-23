@@ -575,9 +575,16 @@ function dbvRefit(tries = 0) {
   const w = dbvPane();
   if (w <= 0) { DBV.refit = false; if (tries < 60) setTimeout(() => dbvRefit(tries + 1), 100); return; }   // still hidden: look again shortly
   // the same rows at another width: not a change in what they show (hunt.js keeps tables going back by the width too)
-  if (w !== dbvLastPane && document.querySelector(".dbv-wrap") && typeof paintHunt === "function" && !dbvBusy()) { dbvLastPane = w; huntGo(paintHunt); }
+  if (w === dbvLastPane || !document.querySelector(".dbv-wrap") || typeof paintHunt !== "function") return;
+  if (dbvBusy()) { DBV.pending = true; return; }   // an open cell editor: fitted once it closes
+  dbvLastPane = w;
+  huntGo(paintHunt);
 }
-window.addEventListener("resize", () => { clearTimeout(DBV.resizeTimer); DBV.resizeTimer = setTimeout(dbvRefit, 120); });
+const dbvResized = () => { clearTimeout(DBV.resizeTimer); DBV.resizeTimer = setTimeout(dbvRefit, 120); };
+window.addEventListener("resize", dbvResized);
+// the pane's own width too: a side pane dragged wider, opened or closed is no window resize, and the table kept the
+// width it had before (CI, 2026-12-24)
+if (document.querySelector("#fillspace")) new ResizeObserver(dbvResized).observe(document.querySelector("#fillspace"));
 
 // the widths that fit `avail` pixels: each column scaled from its own width, none below its type's minimum
 function dbvFit(cols, width, avail) {

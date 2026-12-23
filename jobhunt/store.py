@@ -63,7 +63,6 @@ the site puts a role it closed back to "want to apply".
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
@@ -71,6 +70,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
+from core.atomic import replace as atomic_replace
 from core.domains import url_domain
 from core.i18n import t
 
@@ -561,14 +561,7 @@ class Hunt:
         else:
             text = json.dumps(data, ensure_ascii=False, indent=1)
         tmp.write_text(text, encoding="utf-8", newline="\n")
-        for attempt in range(20):   # Windows: a reader may hold the file for a moment
-            try:
-                os.replace(tmp, path)
-                break
-            except PermissionError:
-                if attempt == 19:
-                    raise
-                time.sleep(0.05)
+        atomic_replace(tmp, path)
         # what this process wrote is read anew: the look kept by (time, size) missed an interview moved by a day,
         # written within the same tick of the file clock (2026-11-15)
         with self._peek_lock:
@@ -641,14 +634,7 @@ class Hunt:
         path = self._file("events.tsv")
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-        for attempt in range(20):   # Windows: a reader may hold the file for a moment
-            try:
-                os.replace(tmp, path)
-                break
-            except PermissionError:
-                if attempt == 19:
-                    raise
-                time.sleep(0.05)
+        atomic_replace(tmp, path)
 
     def edit_event(self, ref: str, n: Any, *, was: str = "", on: Any = None, note: Any = None) -> dict:
         """The user's correction of a line in the timeline: when it happened (`on`, a date with or without its

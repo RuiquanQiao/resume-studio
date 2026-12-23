@@ -26,6 +26,8 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
+from .atomic import replace as atomic_replace
+
 DATA_DIR = "resume-studio-data"   # next to the data file: the user's own records
 CACHE_DIR = ".cache"              # inside DATA_DIR: rebuilt on demand, never exported
 OLD_DATA_DIR = ".studio"          # before 2026-10-28: records and caches together, hidden
@@ -214,15 +216,8 @@ class YamlStore:
             self._snapshot(old_text.encode("utf-8"), "-outside")
 
     def _replace(self, tmp: Path) -> None:
-        """Move the new text into place. On Windows a reader that has the file open for a moment (the
-        window's watcher, an editor, a virus scanner) makes the swap fail, so it is retried briefly."""
-        for wait in (0.02, 0.05, 0.1, 0.2, 0.4):
-            try:
-                os.replace(tmp, self.path)
-                return
-            except PermissionError:
-                time.sleep(wait)
-        os.replace(tmp, self.path)
+        """Move the new text into place."""
+        atomic_replace(tmp, self.path)
 
     def _snapshot(self, data: bytes | None = None, tag: str = "") -> None:
         if data is None:

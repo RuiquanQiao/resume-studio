@@ -3615,6 +3615,21 @@ def test_back_from_a_company_page_the_table_is_where_it_was_left(page_all, serve
     pg.set_viewport_size({"width": 1440, "height": 900})
 
 
+def test_a_table_fits_its_pane_when_a_side_pane_changes_its_width(page_all, server):
+    """A side pane dragged wider is no window resize: the table kept the width it had and ran past its pane (it showed
+    on CI as a wait of 60 s now and then, 2026-12-24)."""
+    pg = page_all
+    hunt_co(server, "星河科技", ["算法工程师"])
+    hunt_open(pg)
+    fits = "() => dbvPane() > 0 && dbvLastPane === dbvPane()"
+    pg.wait_for_function(fits)
+    pg.evaluate("() => new Promise((ok) => setTimeout(ok, 300))")        # no fit still on its way from the first drawing
+    was = pg.evaluate("dbvPane()")
+    pg.evaluate("() => document.querySelector('#workspace').style.setProperty('--w-left', '520px')")
+    pg.wait_for_function("(was) => dbvPane() !== was", arg=was)
+    pg.wait_for_function(fits, timeout=8000)
+
+
 def test_a_cv_edited_in_career_ops_is_never_overwritten(connected, page_all, server):
     pg = page_all
     open_job_search(pg)
