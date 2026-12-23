@@ -18,6 +18,8 @@ def test_a_ticker_as_people_write_it_gives_its_listings():
                        "上交所 601398；港交所 1398": ["sh601398", "hk01398"], "港交所 09995 / 上交所 688331": ["hk09995", "sh688331"],
                        "SEHK 0005": ["hk00005"], "NASDAQ: AAPL": ["usAAPL"], "NYSE BRK-B": ["usBRK.B"], "LSE TSCO": ["ukTSCO"], "LSE BP": ["ukBP."],
                        "TSE 7203": ["jp7203"], "TSE 285A": ["jp285A"], "ASX BHP": ["auBHP"], "SEHK 0002 (CLP Holdings)": [], "": [],
+                       "KRX 005930": ["kr005930"], "KOSDAQ 0009K0": ["kr0009K0"], "TSX GIB.A, NYSE GIB": ["caGIB.A", "usGIB"], "TSXV PNG": ["caPNG"], "NZX FPH": ["nzFPH"],
+                       "Euronext Paris OR": ["euOR"], "Borsa Italiana ENI": ["euENI"], "NYSE IBM (parent)": [],
                        "XETRA SAP": [], "600519": []}.items():
         assert codes(text) == want, text
 
@@ -92,3 +94,21 @@ def test_a_newer_directory_renews_only_its_own_figures():
     assert directory.newer_facts({**c, "kept": ["facts.revenue"]}, REC).get("revenue") is None
     assert "revenue" not in directory.newer_facts({**c, "facts": {**c["facts"], "revenue": {**c["facts"]["revenue"], "as_of": "2026-12"}}}, REC)
     assert directory.newer_facts({**c, "facts": {**c["facts"], "group": True}}, REC) == {}
+
+
+def test_seoul_and_toronto_are_read_from_their_own_pages_and_a_listing_without_a_quote_is_not_asked_for(tmp_path):
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        if "naver" in url:
+            return '{"datas":[{"itemCode":"005930","stockName":"삼성전자","marketValueFullRaw":"1065776590238400","localTradedAt":"2026-12-23T20:00:00+09:00"}]}'.encode()
+        return b'{"data":{"getQuoteBySymbol":{"name":"CGI Inc. Class A Subordinate Voting Shares","MarketCap":29000000000,"datetime":"2026-12-23T12:07:57-05:00"}}}'
+    q = Quotes(tmp_path, fetch=fetch)
+    q.want(["kr005930", "caGIB.A", "nzFPH", "euOR"], wait=5)
+    assert len(asked) == 2
+    seoul = q.lay({"listed": "yes", "ticker": "KRX 005930"}, ["Samsung Electronics", "삼성전자 주식회사"])["cap"]
+    assert seoul["value"] == 1065776590238400 and seoul["currency"] == "KRW" and seoul["as_of"] == "2026-12-23" and "naver" in seoul["source"]
+    assert q.lay({"listed": "yes", "ticker": "TSX GIB.A"}, ["CGI"])["cap"]["currency"] == "CAD"
+    kept = {"listed": "yes", "ticker": "Euronext Paris OR", "cap": {"value": 9, "currency": "EUR", "as_of": "2026-12-23", "source": "https://live.euronext.com/"}}
+    assert q.lay(kept, ["L'Oréal"])["cap"]["value"] == 9 and same(["Société Générale"], ["SOCIETE GENERALE"])

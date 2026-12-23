@@ -1,9 +1,10 @@
 """Market values as they are now, for the listed companies on the user's list and in the directory (user, 2026-12-23:
 a market value changes every day, so it is read when it is shown, never kept as a fact).
 
-From Tencent's public quote page (qt.gtimg.cn: Shanghai, Shenzhen, Beijing, Hong Kong, New York, London, Tokyo) and the
-ASX's own (Sydney): no key, no sign-in, nothing of the user's is sent but the codes asked for. Neither promises to stay:
-when one doesn't answer, the figure kept with the company shows, with its own date.
+From Tencent's public quote page (qt.gtimg.cn: Shanghai, Shenzhen, Beijing, Hong Kong, New York, London, Tokyo), Naver's
+(Seoul) and the exchanges' own (Sydney, Toronto): no key, no sign-in, nothing of the user's is sent but the codes asked
+for. None promises to stay: when one doesn't answer, the figure kept with the company shows, with its own date. Listings
+in Wellington, Paris, Amsterdam and Milan have a page to look at, not a quote: the directory's dated figure shows.
 
 `Quotes.lay(facts, names)` gives a company's facts with today's value in them. The files are never changed by it: a
 quote lives in the cache only. A value the user typed (`kept`) stays the one shown.
@@ -15,6 +16,8 @@ import os
 import re
 import threading
 import time
+import unicodedata
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -26,7 +29,10 @@ AGAIN = 6 * 3600         # one a source doesn't know
 KEEP = 7 * 86400         # older than this it says nothing about today: the company's own dated figure shows
 TENCENT = "https://qt.gtimg.cn/q="
 ASX = "https://asx.api.markitdigital.com/asx-research/1.0/companies/{}/header"
-UA = {"User-Agent": "Mozilla/5.0"}
+NAVER = "https://polling.finance.naver.com/api/realtime/domestic/stock/"
+TMX = "https://app-money.tmx.com/graphql?query="
+UNQUOTED = ("nz", "eu")   # a page only
+UA = {"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"}
 
 
 def codes(ticker: str) -> list[str]:
@@ -60,13 +66,31 @@ def codes(ticker: str) -> list[str]:
         m = re.search(r"(?:澳交所|ASX)[\s:：]+([A-Z0-9]{3})\b", part)
         if m:
             out.append("au" + m.group(1))
+            continue
+        m = re.search(r"(?:KRX|KOSPI|KOSDAQ|KONEX)\D{0,3}(\d[0-9A-Z]{5})\b", part)
+        if m:
+            out.append("kr" + m.group(1))
+            continue
+        m = re.search(r"TSX(?:[ -]?V)?[\s:：]+([A-Z][A-Z0-9.\-]{0,8})\b", part)
+        if m:
+            out.append("ca" + m.group(1).replace("-", "."))
+            continue
+        m = re.search(r"NZX[\s:：]+([A-Z0-9]{3})\b", part)
+        if m:
+            out.append("nz" + m.group(1))
+            continue
+        m = re.search(r"(?:Euronext(?: Growth| Access)?(?: Paris| Amsterdam| Milan)?|Borsa Italiana|Borsa)[\s:：]+([A-Z0-9]{2,6})\b", part)
+        if m:
+            out.append("eu" + m.group(1))
     return list(dict.fromkeys(out))
 
 
 def page(code: str) -> str:
     """Where a person can look the figure up."""
     m, c = code[:2], code[2:]
-    return (f"https://www.asx.com.au/markets/company/{c}" if m == "au" else f"https://gu.qq.com/{code}/gp" if m in ("sh", "sz", "bj", "hk", "us")
+    own = {"au": "https://www.asx.com.au/markets/company/", "kr": "https://finance.naver.com/item/main.naver?code=", "ca": "https://money.tmx.com/en/quote/",
+           "nz": "https://www.nzx.com/companies/", "eu": "https://live.euronext.com/en/search_instruments/"}
+    return (own[m] + c if m in own else f"https://gu.qq.com/{code}/gp" if m in ("sh", "sz", "bj", "hk", "us")
             else TENCENT + code)
 
 
@@ -100,18 +124,25 @@ def read_tencent(text: str) -> dict[str, dict]:
     return out
 
 
+def read_naver(raw: bytes) -> dict[str, dict]:
+    return {"kr" + d["itemCode"]: {"value": round(_num(d.get("marketValueFullRaw"))), "currency": "KRW", "day": str(d.get("localTradedAt") or "")[:10], "names": [d.get("stockName") or ""]}
+            for d in json.loads(raw).get("datas") or [] if _num(d.get("marketValueFullRaw")) > 0 and re.match(r"\d{4}-\d\d-\d\d", str(d.get("localTradedAt") or ""))}
+
+
 def _plain(s: Any) -> str:
-    s = re.sub(r"[(（].*?[)）]", "", str(s or "")).casefold()
+    s = unicodedata.normalize("NFKD", re.sub(r"[(（].*?[)）]", "", str(s or "")))
+    s = unicodedata.normalize("NFC", re.sub(r"[\u0300-\u036f]", "", s)).casefold()   # L'Oréal, quoted as L'OREAL
+    s = re.sub(r"\b(class [a-c] )?(subordinate|non-|multiple )?\s*voting shares$", "", s)
     s = re.sub(r"^\*?s?\*?st(?=[\u4e00-\u9fff])", "", s)   # an exchange's warning mark: *ST超华
     s = re.sub(r"\b(the|incorporated|inc|corporation|corp|company|co|limited|ltd|plc|holdings?|group|llc|sa|nv|ag|se|class [a-c]|com)\b\.?", " ", s)
-    s = re.sub(r"(股份)?有限(责任)?公司|控股|集团|股份|-sw$|-w$|-s$", "", s)
+    s = re.sub(r"(股份)?有限(责任)?公司|주식회사|㈜|控股|集团|股份|-sw$|-w$|-s$", "", s)
     return re.sub(r"[\W_]+", "", s)
 
 
 def same(names: Iterable[str], quoted: Iterable[str]) -> bool:
     """The listing is the company's own, not that of a parent it was written under."""
     a, b = {_plain(x) for x in names} - {""}, {_plain(x) for x in quoted} - {""}
-    return any(x == y or (min(len(x), len(y)) >= (2 if re.search(r"[\u4e00-\u9fff]", x + y) else 4) and (x.startswith(y) or y.startswith(x))) for x in a for y in b)
+    return any(x == y or (min(len(x), len(y)) >= (2 if re.search(r"[\u4e00-\u9fff\uac00-\ud7a3]", x + y) else 4) and (x.startswith(y) or y.startswith(x))) for x in a for y in b)
 
 
 class Quotes:
@@ -129,13 +160,14 @@ class Quotes:
 
     def due(self, cs: Iterable[str]) -> list[str]:
         now = time.time()
-        return [c for c in dict.fromkeys(cs) if now - (q := self.known.get(c) or {}).get("at", 0) > (FRESH if q.get("value") else AGAIN)]
+        return [c for c in dict.fromkeys(cs) if c[:2] not in UNQUOTED and now - (q := self.known.get(c) or {}).get("at", 0) > (FRESH if q.get("value") else AGAIN)]
 
     def read(self, cs: list[str]) -> bool:
         """Asks for these now; True when a value shown changed. A source that doesn't answer leaves what is known."""
         got: dict[str, dict] = {}
         asked: list[str] = []
-        ten = [c for c in cs if c[:2] != "au"]
+        cs = [c for c in cs if c[:2] not in UNQUOTED]
+        ten = [c for c in cs if c[:2] not in ("au", "kr", "ca")]
         for i in range(0, len(ten), 60):
             part = ten[i:i + 60]
             try:
@@ -149,6 +181,23 @@ class Quotes:
                 asked.append(c)
                 if _num(d.get("marketCap")) > 0:
                     got[c] = {"value": round(_num(d["marketCap"])), "currency": "AUD", "day": time.strftime("%Y-%m-%d"), "names": [d.get("displayName") or ""]}
+            except (OSError, ValueError):
+                continue
+        seoul = [c for c in cs if c[:2] == "kr"]
+        for i in range(0, len(seoul), 50):
+            part = seoul[i:i + 50]
+            try:
+                got.update(read_naver(self.fetch(NAVER + ",".join(c[2:] for c in part))))
+                asked += part
+            except (OSError, ValueError):
+                break
+        for c in (c for c in cs if c[:2] == "ca"):
+            try:
+                q = urllib.parse.quote('{getQuoteBySymbol(symbol:"%s"){name MarketCap datetime}}' % c[2:], safe="")
+                d = (json.loads(self.fetch(TMX + q)).get("data") or {}).get("getQuoteBySymbol") or {}
+                asked.append(c)
+                if _num(d.get("MarketCap")) > 0:
+                    got[c] = {"value": round(_num(d["MarketCap"])), "currency": "CAD", "day": str(d.get("datetime") or time.strftime("%Y-%m-%d"))[:10], "names": [d.get("name") or ""]}
             except (OSError, ValueError):
                 continue
         now, changed = time.time(), False

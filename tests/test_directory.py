@@ -454,3 +454,12 @@ def test_an_unlisted_employers_figures_name_their_wikidata_item():
     f = facts_of({"name": "Yooralla", "facts": {"item": "Q8055234", "period": "2024", "currency": "AUD", "revenue": 146963244, "employees": 1490}})
     assert f["revenue"] == {"value": 146963244, "currency": "AUD", "as_of": "2024", "source": "https://www.wikidata.org/wiki/Q8055234"}
     assert f["employees"]["source"].endswith("/Q8055234")
+
+
+def test_a_figure_from_a_published_list_keeps_its_own_period_and_page():
+    from jobhunt.directory import facts_of
+    f = facts_of({"name": "A", "facts": {"item": "Q8055234", "period": "2024", "employees": 1490, "currency": "CNY", "revenue": 5000000000, "valuation": 12000000000, "valuation_currency": "USD",
+                                         "funding": "Series D", "src": {"revenue": ["2025", "https://e.com/top500"], "valuation": ["2026-06", "https://e.com/unicorns"], "funding": ["2026", "https://e.com/u"]}}})
+    assert f["revenue"] == {"value": 5000000000, "currency": "CNY", "as_of": "2025", "source": "https://e.com/top500"}
+    assert f["valuation"] == {"value": 12000000000, "currency": "USD", "as_of": "2026-06", "source": "https://e.com/unicorns"} and f["funding"] == "Series D"
+    assert f["employees"]["as_of"] == "2024" and "wikidata" in f["employees"]["source"]

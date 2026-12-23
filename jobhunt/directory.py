@@ -121,11 +121,20 @@ def facts_of(rec: dict) -> dict:
     out: dict = {k: f[k] for k in ("founded", "growth", "standing", "group") if f.get(k)}
     if rec.get("listed"):
         out.update(listed="yes", ticker=str(rec["listed"]))
+    own = f.get("src") if isinstance(f.get("src"), dict) else {}   # a figure from a published list has its own period and page
+
+    def read_at(k: str) -> dict:
+        period, url = (own.get(k) or [f.get("period") or "", src])[:2]
+        return {"value": f[k], "as_of": period, "source": url}
     if f.get("employees"):
-        out["employees"] = {"value": f["employees"], "as_of": f.get("period") or "", "source": src}
+        out["employees"] = read_at("employees")
     for k in ("revenue", "profit", "assets"):
         if f.get(k) is not None and f.get("currency"):
-            out[k] = {"value": f[k], "currency": f["currency"], "as_of": f.get("period") or "", "source": src}
+            out[k] = {**read_at(k), "currency": f["currency"]}
+    if f.get("valuation") and f.get("valuation_currency"):
+        out["valuation"] = {**read_at("valuation"), "currency": f["valuation_currency"]}
+    if f.get("funding"):
+        out["funding"] = f["funding"]
     if f.get("cap") and f.get("cap_currency"):
         out["cap"] = {"value": f["cap"], "currency": f["cap_currency"], "as_of": f.get("cap_date") or "",
                       "source": quotes.page(quoted[0]) if (quoted := quotes.codes(rec.get("listed") or "")) else src}
@@ -585,7 +594,8 @@ class Directory:
 
 
 # where the directory's own figures come from: one of these in a company's facts may be renewed by a newer directory
-OURS = ("https://emweb.securities.eastmoney.com/", "https://www.wikidata.org/wiki/", "https://gu.qq.com/", quotes.TENCENT, "https://www.asx.com.au/markets/company/")
+OURS = ("https://emweb.securities.eastmoney.com/", "https://www.wikidata.org/wiki/", "https://gu.qq.com/", quotes.TENCENT, "https://www.asx.com.au/markets/company/", "https://baike.baidu.com/item/",
+        "https://finance.naver.com/item/", "https://money.tmx.com/", "https://www.nzx.com/companies/", "https://live.euronext.com/")
 
 
 def newer_facts(company: dict, rec: dict) -> dict:
@@ -603,7 +613,7 @@ def newer_facts(company: dict, rec: dict) -> dict:
             out[k] = b
     if "revenue" in out and "facts.growth" not in kept:   # the growth is that year's
         out["growth"] = new.get("growth")
-    for k in ("listed", "ticker", "founded", "standing", "group"):
+    for k in ("listed", "ticker", "founded", "standing", "group", "funding"):
         if new.get(k) and not have.get(k) and "facts." + k not in kept and not (k == "ticker" and have.get("listed") == "no"):
             out[k] = new[k]
     return out
