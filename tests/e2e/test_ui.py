@@ -5893,3 +5893,394 @@ def test_controls_are_the_apps_own_and_long_text_ends_in_an_ellipsis(page_all, s
         a, b, c, quieter = pg.evaluate(ratio)
         assert min(a, b, c) >= 4.5 and quieter > 1, (scheme, a, b, c, quieter)
     pg.emulate_media(color_scheme="light")
+
+
+# ---- the resume workspace: nothing typed is lost, nothing fails in silence (review, 2026-12-24) ----
+HEAD = ".doc-card [data-key=headline]"
+SAVED = "#save-status:text-is('已保存')"
+
+
+def go(pg, kind):
+    pg.evaluate("(k) => select(k, k === 'subset' || k === 'versions' ? ui.subsetId : null)", kind)
+    pg.wait_for_selector(".is-page")
+
+
+def elsewhere(server, kind, item, **changes):
+    """The AI or another window changes an item."""
+    it = next(x for x in state(server)["doc"]["entries" if kind == "entry" else "subsets"] if x["id"] == item)
+    status, _ = server.req("PUT", "/api/item", {"kind": kind, "id": item, "data": {**it, **changes}, "base": None})
+    assert status == 200
+
+
+def entry_of(server, eid):
+    return next((e for e in state(server)["doc"]["entries"] if e["id"] == eid), None)
+
+
+def test_a_save_that_failed_is_said_and_tried_again(page, server):
+    """The corner said "Saved" over a headline that was never kept, and a failed save waited for the next keystroke."""
+    down = {"on": True}
+    page.route("**/api/item", lambda r: r.fulfill(status=503, json={"error": "disk busy"}) if down["on"] else r.continue_())
+    page.fill(HEAD, "NEW HEADLINE")
+    open_entry(page, "EXP-002")
+    page.fill("#active input[data-key=title]", "KEPT TITLE")
+    page.wait_for_function("() => [...ui.heads.values()].some((x) => x.failed) && [...ui.eds.values()].some((x) => x.failed)")
+    assert "disk busy" in page.inner_text("#save-status") and page.locator("#save-status.bad").count()
+    down["on"] = False
+    page.wait_for_selector(SAVED, timeout=15000)
+    assert subset(server)["headline"]["en"] == "NEW HEADLINE" and entry_of(server, "EXP-002")["title"]["en"] == "KEPT TITLE"
+
+
+@needs_tex
+def test_export_waits_for_what_was_just_typed_and_says_when_it_could_not(page, server, data_file):
+    page.fill(HEAD, "ZHEADLINE")
+    page.evaluate("() => { queueLayout('font_size', 9.5, 5000); return exportPdf(); }")
+    assert subset(server)["headline"]["en"] == "ZHEADLINE" and subset(server)["layout"]["font_size"] == 9.5
+    assert "ZHEADLINE" in max(data_file.parent.rglob("main.tex"), key=lambda f: f.stat().st_mtime).read_text(encoding="utf-8")
+    page.route("**/api/item", lambda r: r.fulfill(status=503, json={"error": "disk busy"}))
+    page.fill(HEAD, "LOST?")
+    page.evaluate("() => exportPdf()")
+    assert "尚未保存" in page.inner_text("#toast")
+    page.unroute("**/api/item")
+    page.wait_for_selector(SAVED, timeout=15000)
+
+
+def test_a_headline_being_typed_stays_in_its_box(page, server):
+    """Another control used within half a second drew the old headline again; a language switch dropped it."""
+    page.locator(HEAD).fill("TYPED HEAD")
+    page.evaluate("() => paintDocument()")
+    assert page.input_value(HEAD) == "TYPED HEAD"
+    page.click(".doc-top .seg button >> nth=1")
+    page.locator(HEAD).fill("ZH TEXT")
+    wait_until(lambda: subset(server)["headline"] == {"en": "TYPED HEAD", "zh": "ZH TEXT"})
+
+
+def test_a_subset_id_is_taken_whole_and_a_refused_one_costs_nothing(page, server):
+    go(page, "subset")
+    box = page.locator("#editor input[data-key=id]")
+    box.fill("RES-TECH-ZH")
+    page.locator("#editor input[data-key=label]").fill("NEW LABEL")     # leaving the box enters the id: it is refused
+    assert box.input_value() == "RES-TECH-EN" and "已存在" in page.inner_text("#toast")
+    wait_until(lambda: subset(server)["label"] == "NEW LABEL")
+    box.fill("")
+    box.press("Enter")
+    assert box.input_value() == "RES-TECH-EN" and value_of(page, "#subset-select") == "RES-TECH-EN"
+    # typed on while the save is on its way: the rest is saved next, and the window stays on the subset
+    held = held_items(page)
+    box.fill("算法")
+    box.press("Enter")
+    wait_until(lambda: held)
+    page.locator("#editor input[data-key=label]").fill("LATER")
+    box.fill("算法-2")
+    box.press("Enter")
+    while held or page.evaluate("() => ui.saving"):
+        if held:
+            held.pop(0).continue_()
+        rest(0.05)
+    wait_until(lambda: subset(server, "算法-2")["label"] == "LATER")
+    page.wait_for_selector(SAVED)
+    assert value_of(page, "#subset-select") == "算法-2" and page.inner_text("#active .ed-head .id") == "算法-2"
+
+
+def held_items(page) -> list:
+    held: list = []
+    page.route("**/api/item", lambda r: held.append(r))
+    return held
+
+
+def test_an_id_with_kept_versions_is_refused_and_the_rest_is_saved(page, server):
+    server.req("POST", "/api/subsets/RES-TECH-ZH/versions", {"note": "kept"})
+    server.req("DELETE", "/api/subsets/RES-TECH-ZH")
+    page.wait_for_function("() => subsets().length === 2")
+    go(page, "subset")
+    page.locator("#editor input[data-key=label]").fill("STILL SAVED")
+    page.locator("#editor input[data-key=id]").fill("RES-TECH-ZH")
+    page.locator("#editor input[data-key=id]").press("Enter")
+    page.wait_for_function("() => document.querySelector('#toast').innerText.includes('已删除的子集')")
+    wait_until(lambda: subset(server)["label"] == "STILL SAVED")
+    assert page.input_value("#editor input[data-key=id]") == "RES-TECH-EN"
+
+
+def section_ids(pg):
+    return pg.evaluate("() => [...document.querySelectorAll('.section-rows .sort-row input:first-of-type')].map((x) => x.value)")
+
+
+def test_a_section_id_takes_its_entries_along_and_is_never_used_twice(page, server):
+    go(page, "sections")
+    box = page.locator(".section-rows .sort-row[data-row='section:projects'] input").first
+    box.fill("work-I-did")
+    box.press("Enter")
+    wait_until(lambda: [e["section"] for e in state(server)["doc"]["entries"]][1:3] == ["work-I-did"] * 2)
+    assert next(s for s in state(server)["doc"]["sections"] if s["id"] == "work-I-did")["fit"] is True   # still held to the length range
+    page.wait_for_selector(".section-rows .sort-row[data-row='section:work-I-did']")
+    first = page.locator(".section-rows .sort-row input").first
+    was = first.input_value()
+    for taken in ("work-I-did", ""):
+        first.fill(taken)
+        first.press("Enter")
+        assert first.input_value() == was
+    add, n = page.locator(".section-rows > .btn"), page.locator(".section-rows .sort-row").count()
+    add.click()
+    add.click()
+    page.locator(".section-rows .sort-row").nth(n).locator(".btn.danger").click()
+    add.click()
+    page.wait_for_selector(SAVED)
+    ids = page.evaluate("() => ui.draft.map((s) => s.id)")
+    assert len(set(ids)) == len(ids) == n + 2 == page.locator(".section-rows .sort-row").count()
+
+
+def test_two_sections_with_one_id_in_the_file_both_show(page, server):
+    secs = state(server)["doc"]["sections"]
+    server.req("PUT", "/api/item", {"kind": "sections", "data": [*secs, {"id": "projects", "title": "Again", "kind": "timeline"}], "base": None})
+    page.wait_for_function("(n) => sections().length === n", arg=len(secs) + 1)
+    go(page, "sections")
+    rows = page.locator(".section-rows .sort-row[data-row='section:projects']")
+    assert rows.count() == 2
+    rows.nth(1).locator(".btn.danger").click()
+    wait_until(lambda: len(state(server)["doc"]["sections"]) == len(secs))
+
+
+def ticks(pg):
+    return pg.evaluate("() => [...document.querySelectorAll('.c-check')].map((x) => x.classList.contains('on'))")
+
+
+def test_a_contact_hidden_in_a_subset_stays_hidden_when_its_label_changes(page, server):
+    page.click(".c-check >> nth=2")
+    page.wait_for_function("() => !document.querySelectorAll('.c-check')[2].classList.contains('on')")
+    page.locator(".c-label").nth(2).fill("mobile")
+    wait_until(lambda: subset(server)["hide_contacts"] == ["mobile"] and subset(server, "RES-TECH-ZH")["hide_contacts"] == ["mobile"])
+    page.wait_for_selector(SAVED)
+    assert ticks(page) == [True, True, False]
+    for i in (3, 4):
+        page.click(".contacts > .btn")
+        page.locator(".c-value").nth(i).fill(f"no label {i}")
+    page.click(".c-check >> nth=3")
+    page.wait_for_function("() => !document.querySelectorAll('.c-check')[3].classList.contains('on')")
+    assert ticks(page) == [True, True, False, False, True]
+
+
+def test_a_version_is_compared_with_now_under_its_own_row(page, server):
+    for head in ("one", "two"):
+        elsewhere(server, "subset", "RES-TECH-EN", headline=head)
+        server.req("POST", "/api/subsets/RES-TECH-EN/versions", {"note": head})
+    elsewhere(server, "subset", "RES-TECH-EN", headline="three")
+    go(page, "versions")
+    page.wait_for_selector(".vrow[data-n='1']")
+    page.click(".vrow[data-n='1'] .vacts .btn.icon")
+    page.click(".menu-item:has-text('和当前对比')")
+    page.wait_for_function("() => { const x = document.querySelector(\".vrow[data-n='1'] .vdiff\"); return x && x.innerText.includes('three') && x.innerText.includes('one'); }")
+
+
+@needs_tex
+def test_a_deleted_subset_leaves_no_banner_and_comes_back(page, server):
+    before = state(server)["doc"]["subsets"]
+    server.req("POST", "/api/subsets/RES-TECH-EN/versions", {"note": "kept"})
+    page.evaluate("() => viewVersion('RES-TECH-EN', 1)")
+    page.wait_for_selector("#viewing:not(.hidden)")
+    page.evaluate("() => void deleteSubset()")
+    page.click(".modal .danger-soft")
+    page.wait_for_selector("#toast .btn")
+    assert page.locator("#viewing:not(.hidden)").count() == 0
+    page.click("#toast .btn")
+    wait_until(lambda: state(server)["doc"]["subsets"] == before)
+    page.wait_for_function("() => ui.subsetId === 'RES-TECH-EN' && document.querySelector('#pages').children.length && !ui.render.busy")
+    # deleted for good: the version a role got still opens, on the page that can bring the subset back
+    server.req("DELETE", "/api/subsets/RES-TECH-EN")
+    page.wait_for_function("() => ui.subsetId === 'ALL'")
+    page.evaluate("() => showSent('RES-TECH-EN', 1)")
+    page.wait_for_selector(".vrow.viewing[data-n='1']")
+    page.wait_for_selector("#pages[data-subset='RES-TECH-EN@v1']", timeout=60000)
+
+
+def test_adding_and_deleting_say_when_they_fail(page, server):
+    page.route("**/api/entries**", lambda r: r.fulfill(status=503, json={"error": "disk busy"}))
+    page.route("**/api/subsets/RES-TECH-EN", lambda r: r.fulfill(status=503, json={"error": "disk busy"}))
+    for act in ("newEntry('projects')", "deleteEntry('EXP-002')", "deleteSubset()"):
+        page.evaluate("(a) => { document.querySelector('#toast').replaceChildren(); void eval(a); }", act)
+        if "delete" in act:
+            page.click(".modal .danger-soft")
+        page.wait_for_function("() => document.querySelector('#toast').innerText.includes('disk busy')")
+    assert len(state(server)["doc"]["entries"]) == 5 and value_of(page, "#subset-select") == "RES-TECH-EN"
+
+
+def test_a_month_and_a_path_chosen_while_the_entry_changes_are_kept(page, server):
+    open_entry(page, "EXP-002")
+    page.click("#active [data-key=start]")
+    page.wait_for_selector(".month-pop")
+    elsewhere(server, "entry", "EXP-002", notes="changed by the AI")
+    page.wait_for_function("() => entryById('EXP-002').notes === 'changed by the AI' && !ui.refreshing")
+    page.click(".month-pop .mp-m >> nth=0")
+    wait_until(lambda: entry_of(server, "EXP-002")["start"].endswith("-01"))
+    assert page.inner_text("#active [data-key=start]").strip().endswith(".01")
+    page.evaluate("() => void typeEvidence(ui.draft)")
+    page.wait_for_selector(".modal input")
+    elsewhere(server, "entry", "EXP-002", notes="changed again", evidence=[])
+    page.wait_for_function("() => entryById('EXP-002').notes === 'changed again' && !ui.refreshing")
+    page.evaluate("() => select('entry', 'EXP-003')")                    # and the user has moved on
+    page.fill(".modal input", "E:/nowhere/proj")
+    page.click(".modal .primary")
+    wait_until(lambda: entry_of(server, "EXP-002")["evidence"] == ["E:/nowhere/proj"])
+
+
+@needs_tex
+def test_an_export_folder_outside_the_data_folder_opens(page, server, tmp_path, monkeypatch):
+    out = tmp_path.parent / (tmp_path.name + "-far")
+    settings = state(server)["doc"]["settings"]
+    server.req("PUT", "/api/item", {"kind": "settings", "data": {**settings, "export_dir": str(out)}, "base": None})
+    monkeypatch.setenv("STUDIO_NO_SHELL", "1")
+    assert server.req("POST", "/api/reveal", {"exports": True})[1] == {"ok": False}      # nothing exported yet
+    r = server.req("POST", "/api/subsets/RES-TECH-EN/export")[1]
+    assert Path(r["exported"]["pdf"]).parent == out
+    assert server.req("POST", "/api/reveal", {"exports": True})[1]["ok"]
+    assert server.req("POST", "/api/reveal", {"path": r["exported"]["pdf"]})[1]["ok"]
+    assert not server.req("POST", "/api/reveal", {"path": str(tmp_path.parent)})[1]["ok"]
+
+
+@needs_tex
+def test_what_the_page_cannot_show_is_said_above_the_preview(page, server):
+    """A long address ran off the page and an emoji printed as an empty box under a green "1 page"."""
+    elsewhere(server, "entry", "EXP-002", link="https://github.com/alexchen/" + "quizloom-lecture-slides-" * 5)
+    elsewhere(server, "entry", "EXP-003", notes="", subtitle="Side project 😀")
+    page.wait_for_selector("#issues .issue:has-text('😀')", timeout=60000)
+    page.click("#issues .issue:has-text('超出页边距')")
+    page.click(".menu .menu-item >> nth=0")
+    page.wait_for_selector(".doc-card.on[data-key='entry:EXP-002']")
+    elsewhere(server, "subset", "RES-TECH-EN", layout={"font": "No Such Font"})
+    page.wait_for_selector("#render-errors:has-text('No Such Font')", timeout=60000)
+    assert "main.tex" not in page.inner_text("#render-errors")
+
+
+def test_an_entry_deleted_elsewhere_keeps_what_was_typed_in_it(page, server):
+    refs = subset(server)["entries"]
+    order = [e["id"] for e in state(server)["doc"]["entries"]]
+    open_entry(page, "EXP-003")
+    open_facts(page)
+    page.route("**/api/item", lambda r: r.fulfill(status=503, json={"error": "disk busy"}))   # typed, and not saved yet
+    page.locator("#active textarea[data-key=notes]").fill("LONG NOTES I TYPED")
+    server.req("DELETE", "/api/entries/EXP-003")
+    page.wait_for_selector(".gone-item")
+    assert page.locator("#save-status.bad").count()
+    page.unroute("**/api/item")
+    page.click(".gone-item .btn >> nth=0")
+    wait_until(lambda: entry_of(server, "EXP-003")["notes"] == "LONG NOTES I TYPED")
+    assert subset(server)["entries"] == refs and [e["id"] for e in state(server)["doc"]["entries"]] == order
+    page.wait_for_selector(".gone-item", state="detached")
+    page.wait_for_selector(SAVED)
+
+
+def test_the_keyboard_stays_where_it_was(page, server):
+    """Every action drew its part anew and left the focus on nothing: a second key press did nothing."""
+    focused = "() => { const a = document.activeElement, r = a.closest('[data-id], [data-row], .bullet'); return [a.getAttribute('aria-label') || a.className, r && (r.dataset.id || r.dataset.row || [...r.parentElement.querySelectorAll('.bullet')].indexOf(r))]; }"
+    open_entry(page, "EXP-002")
+    page.locator("#bullets .bullet").nth(0).locator("[aria-label='下移']").focus()
+    page.keyboard.press("Enter")
+    name, at = page.evaluate(focused)
+    assert name in ("下移", "上移") and at == 1            # the last bullet can only go up
+    tick = page.locator("#library .entry[data-id='EXP-003'] .check")
+    tick.focus()
+    page.keyboard.press("Space")
+    wait_until(lambda: "EXP-003" not in subset(server)["entries"])
+    page.wait_for_selector("#library .entry.out[data-id='EXP-003']")
+    assert page.evaluate(focused)[1] == "EXP-003"
+    go(page, "sections")
+    row = page.locator(".section-rows .sort-row").nth(0)
+    sid = row.get_attribute("data-row")
+    row.locator(".drag-handle").focus()
+    for at in (1, 2):
+        page.keyboard.press("ArrowDown")
+        page.wait_for_function("([id, n]) => [...document.querySelectorAll('.section-rows .sort-row')].findIndex((r) => r.dataset.row === id) === n", arg=[sid, at])
+        assert page.evaluate(focused)[1] == sid
+    # Escape in a dialog is the dialog's: the Layout panel behind it stays
+    page.click("#layout-toggle")
+    page.click("#settings-btn")
+    page.wait_for_selector(".modal.settings")
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".modal", state="detached")
+    assert page.evaluate("() => ui.layoutOpen")
+
+
+def test_discarding_a_conflict_leaves_nothing_unsaved(page, server):
+    open_entry(page, "EXP-002")
+    page.route("**/api/item", lambda r: r.fulfill(status=503, json={"error": "disk busy"}))
+    page.fill("#active input[data-key=title]", "MINE")
+    elsewhere(server, "entry", "EXP-002", title="THEIRS")
+    page.wait_for_selector("#active .banner")
+    page.unroute("**/api/item")
+    page.click("#active .banner .danger-soft")
+    page.click(".modal .danger-soft")
+    page.wait_for_selector(SAVED)
+    assert page.input_value("#active input[data-key=title]") == "THEIRS"
+
+
+def test_fields_have_names_and_an_end_before_the_start_is_pointed_out(page, server):
+    elsewhere(server, "entry", "EXP-002", start="2025-08", end="2024-01")
+    page.wait_for_selector("[data-key='entry:EXP-002'] .month-odd:not(.hidden)")
+    assert page.locator(".month-odd:not(.hidden)").count() == 1
+    nameless = "() => [...document.querySelectorAll('.topbar button, .preview-toolbar button, #editor input, #editor textarea, #editor button')].filter((x) => x.offsetParent && !x.getAttribute('aria-label') && !x.innerText.trim() && !x.placeholder).map((x) => x.outerHTML.slice(0, 120))"
+    assert page.evaluate(nameless) == []
+    page.set_viewport_size({"width": 900, "height": 700})
+    assert page.evaluate(nameless) == []
+    go(page, "sections")
+    assert page.evaluate(nameless) == []
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+
+def test_ticks_made_at_once_are_all_kept(page, server):
+    every, had = {e["id"] for e in state(server)["doc"]["entries"]}, set(subset(server)["entries"])
+    page.evaluate("""() => { const ids = [...document.querySelectorAll('#library .entry')].map((x) => x.dataset.id);
+      for (const e of ids) document.querySelector(`#library .entry[data-id='${e}'] .check`).click(); }""")
+    wait_until(lambda: set(subset(server)["entries"]) == every - had)
+
+
+def test_long_names_and_small_controls_fit(page, server):
+    long = "Averyveryverylongtitlewithoutanyspaceatall" * 4
+    elsewhere(server, "entry", "EXP-002", title=long)
+    elsewhere(server, "subset", "RES-TECH-EN", label=long)
+    page.wait_for_function("(x) => display(entryById('EXP-002').title) === x", arg=long)
+    inside = "(sel) => { const x = document.querySelector(sel), p = x.parentElement.getBoundingClientRect(), r = x.getBoundingClientRect(); return r.right <= p.right + 1 && x.scrollWidth <= x.clientWidth + 1; }"
+    assert page.evaluate("() => { const x = document.querySelector('.lib-hint'); return x.scrollWidth <= x.clientWidth; }")
+    page.evaluate("() => void deleteEntry('EXP-002')")
+    page.wait_for_selector(".modal h3")
+    assert page.evaluate(inside, ".modal h3")
+    page.keyboard.press("Escape")
+    go(page, "versions")
+    page.wait_for_selector(".is-page .ed-head .id")
+    assert page.evaluate("() => { const x = document.querySelector('.is-page .ed-head .id'); return x.getBoundingClientRect().right <= document.querySelector('#editor').getBoundingClientRect().right && getComputedStyle(x).textOverflow === 'ellipsis'; }")
+    if not page.evaluate("() => ui.layoutOpen"):
+        page.click("#layout-toggle")
+    assert page.evaluate("() => { const x = document.querySelector('.len-unit'); return x.scrollWidth <= x.clientWidth; }")
+    # what a click on a tick box reaches is at least 24px each way
+    assert page.evaluate("""() => { const c = document.querySelector('#library .entry .check'), r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return [[-12, 0], [12, 0], [0, -12], [0, 12]].every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) === c); }""")
+    chip = page.evaluate("() => { const c = document.createElement('span'); c.className = 'line-chip long'; c.textContent = 'Too long'; document.querySelector('.is-page').append(c); const ok = c.scrollWidth <= c.clientWidth; c.remove(); return ok; }")
+    assert chip
+    page.evaluate("(x) => toast('已删除子集「' + x + '」', { action: { label: t('Undo'), fn() {} } })", long)
+    assert page.evaluate("() => { const x = document.querySelector('#toast'), b = x.querySelector('.btn').getBoundingClientRect(); return x.scrollWidth <= x.clientWidth && b.right <= x.getBoundingClientRect().right; }")
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_state_colours_read_on_their_own_surface(page_all, scheme):
+    page_all.emulate_media(color_scheme=scheme)
+    low = page_all.evaluate("""() => { const n = (c) => { const x = document.createElement('i'); x.style.color = `var(${c})`; document.body.append(x); const v = getComputedStyle(x).color.match(/[0-9.]+/g).slice(0, 3)
+        .map((k) => k / 255).map((k) => (k <= .03928 ? k / 12.92 : ((k + .055) / 1.055) ** 2.4)); x.remove(); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+      return ['ok', 'warn', 'bad'].filter((c) => { const [x, y] = [n('--' + c), n(`--${c}-soft`)].sort((p, q) => q - p); return (x + .05) / (y + .05) < 4.5; }); }""")
+    page_all.emulate_media(color_scheme="light")
+    assert low == []
+
+
+def test_a_long_library_draws_only_what_is_near_and_still_jumps_to_the_card(page, server):
+    doc = server.req("GET", "/api/state")[1]["doc"]
+    entry = next(e for e in doc["entries"] if e["id"] == "EXP-002")
+    ids = []
+    for i in range(60):
+        new = server.req("POST", "/api/entries", {"section": "projects"})[1]["id"]
+        server.req("PUT", "/api/item", {"kind": "entry", "id": new, "data": {**entry, "id": new, "title": f"Project {i}"}, "base": None})
+        ids.append(new)
+    page.wait_for_function("(id) => entryById(id) && display(entryById(id).title) === 'Project 59' && cardEl(edFor('entry', id))", arg=ids[-1])
+    assert page.evaluate("() => [...document.querySelectorAll('.doc-card')].some((x) => !x.style.contentVisibility && getComputedStyle(x).contentVisibility === 'auto')")
+    off = """(redraw) => { if (redraw) paintDocument(); const mid = document.querySelector('#editor');
+        return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() =>
+            done(Math.round(cardEl(ui.ed).getBoundingClientRect().top - mid.getBoundingClientRect().top - docTopGap())))))); }"""
+    for i in (40, 10, 50):
+        page.evaluate("(id) => select('entry', id)", ids[i])
+        assert abs(page.evaluate(off, False)) <= 2, i
+        assert abs(page.evaluate(off, True)) <= 2, i
