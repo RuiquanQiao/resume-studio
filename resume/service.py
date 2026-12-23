@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import time
 from pathlib import Path
@@ -24,6 +23,12 @@ class Conflict(Exception):
     def __init__(self, current: Any):
         super().__init__("changed elsewhere")
         self.current = current
+
+
+class Gone(KeyError):
+    """The item was deleted meanwhile."""
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else ""   # KeyError's own puts quotes around it
 
 
 class Studio:
@@ -163,23 +168,24 @@ class Studio:
         return self.state()
 
     # ---- writing (per item, so concurrent edits elsewhere survive) -----
-    def update_item(self, kind: str, item_id: str | None, data: Any, base: str | None) -> dict:
+    def update_item(self, kind: str, item_id: str | None, data: Any, base: str | None, renames: dict | None = None) -> dict:
+        """`renames`: section ids changed by hand ({old: new}); what refers to them follows."""
         with self.store.lock:
             doc, _ = self.store.load()
             current = model.get_item(doc, kind, item_id)
             if current is None and kind == "subset" and str(item_id) == model.ALL_ID:
                 current = self._add_all_subset(doc)
             if current is None and kind in ("entry", "subset"):
-                raise KeyError(t("{kind} {id} doesn't exist", kind=kind, id=item_id))
+                raise Gone(t("This entry no longer exists") if kind == "entry" else t("This subset no longer exists"))
             if base and current is not None and fingerprint(current) != base:
                 raise Conflict(to_plain(current))
             if kind in ("entry", "subset"):
                 data = dict(data)
-                new_id = str(data.get("id") or item_id)
+                new_id = str(data.get("id") or "").strip() or str(item_id)
                 if kind == "subset" and model.ALL_ID in (str(item_id), new_id) and new_id != str(item_id):
                     raise ValueError(t("ALL is reserved for the full set: it can't be renamed or used for a subset"))
-                if new_id != str(item_id) and model.get_item(doc, kind, new_id) is not None:
-                    raise ValueError(t("ID {id} already exists", id=new_id))
+                if new_id != str(item_id):
+                    self._check_id(doc, kind, new_id, str(item_id))
                 data["id"] = new_id
                 merge_into(current, data)
                 if kind == "entry" and new_id != str(item_id):  # keep subsets pointing at it
@@ -191,18 +197,86 @@ class Studio:
             elif current is None:
                 doc[kind] = data
             else:
+                if kind == "sections" and renames:
+                    self._rename_sections(doc, renames, data)
+                    current = doc["sections"]
+                contacts = to_plain(current.get("contacts") or []) if kind == "profile" else []
                 before = [str(x) for x in (current.get("languages") or [])] if kind == "settings" else []
                 doc[kind] = merge_into(current, data)
                 if kind == "settings":  # a new resume language: the default sections get their titles in it
                     for lang in data.get("languages") or []:
                         if str(lang) not in before:
                             model.add_language_titles(doc, str(lang))
+                if kind == "profile":
+                    model.keep_hidden(doc, contacts)
             self.store.save(doc)
+            if kind == "sections" and renames:
+                self.versions.rename_sections({str(a): str(b) for a, b in renames.items() if str(a) != str(b)})
             if kind == "subset" and str(data["id"]) != str(item_id):
                 self._rename_builds(str(item_id), str(data["id"]))
                 self.versions.rename(str(item_id), str(data["id"]))
                 for fn in self.on_subset_renamed:
                     fn(str(item_id), str(data["id"]))
+        return self.state()
+
+    def _check_id(self, doc: Any, kind: str, new_id: str, old_id: str = "") -> None:
+        """An id must not be another item's, nor (a subset's) one whose versions are kept: they would be mixed or lost.
+        Letters that differ only in case count as the same: the two would be one file on Windows."""
+        taken = {str(x.get("id")).casefold() for x in doc.get("entries" if kind == "entry" else "subsets") or []}
+        if new_id.casefold() in taken - {old_id.casefold()}:
+            raise ValueError(t("ID {id} already exists", id=new_id))
+        if kind == "subset" and new_id.casefold() != old_id.casefold() and self.versions.has(new_id):
+            raise ValueError(t("ID {id} belonged to a deleted subset whose versions are kept. Please choose another ID", id=new_id))
+
+    @staticmethod
+    def _rename_sections(doc: Any, renames: dict, data: list[dict]) -> None:
+        ids = [str(s.get("id")) for s in doc.get("sections") or []]
+        steps = [(str(a), str(b)) for a, b in renames.items() if str(a) in ids and str(a) != str(b)]
+        kept = set(ids) - {old for old, _ in steps}
+        for _, new in steps:
+            if not new or new in kept:
+                raise ValueError(t("ID {id} already exists", id=new))
+            kept.add(new)
+        for old, _ in steps:   # all at once: one section may take the id another just gave up
+            model.rename_section(doc, old, "\0" + old)
+        for old, new in steps:
+            model.rename_section(doc, "\0" + old, new)
+        fits = {str(s.get("id")): s["fit"] for s in doc["sections"] if "fit" in s}
+        for s in data:   # `data` replaces the sections next: it says what the old id said about the length range
+            if str(s.get("id")) in {new for _, new in steps} & set(fits):
+                s.setdefault("fit", fits[str(s["id"])])
+
+    def hide_contact(self, subset_id: str, index: int, label: str, hide: bool) -> dict:
+        """Leave one of the profile's contacts off one subset's resume, or show it again (the ticks under Profile)."""
+        with self.store.lock:
+            doc, _ = self.store.load()
+            v = model.get_item(doc, "subset", subset_id)
+            contacts = (doc.get("profile") or {}).get("contacts") or []
+            if v is None or model.is_all(v):
+                raise KeyError(t("This subset no longer exists"))
+            if not 0 <= index < len(contacts) or str(contacts[index].get("label") or "") != label:
+                raise Conflict(to_plain(contacts))
+            model.set_contact_hidden(doc, v, index, hide)
+            self.store.save(doc)
+        return self.state()
+
+    def put_back(self, kind: str, data: dict, at: int, refs: dict[str, int] | None = None) -> dict:
+        """A subset or an entry deleted a moment ago, as it was, at its old place; `refs`: the subsets an entry was in
+        ({subset id: its place there})."""
+        with self.store.lock:
+            doc, _ = self.store.load()
+            key = "entries" if kind == "entry" else "subsets"
+            item_id = str(data.get("id") or "")
+            if not item_id or item_id == model.ALL_ID or model.get_item(doc, kind, item_id) is not None:
+                raise ValueError(t("ID {id} already exists", id=item_id))
+            if doc.get(key) is None:
+                doc[key] = []
+            doc[key].insert(max(0, min(int(at), len(doc[key]))), data)
+            for sid, i in (refs or {}).items():
+                v = model.get_item(doc, "subset", sid)
+                if v is not None and not model.is_all(v) and item_id not in [str(x) for x in v.get("entries") or []]:
+                    v.setdefault("entries", []).insert(max(0, int(i)), item_id)
+            self.store.save(doc)
         return self.state()
 
     def _rename_builds(self, old_id: str, new_id: str) -> None:
@@ -233,6 +307,8 @@ class Studio:
             new_id = model.next_entry_id(doc)
             entry = {"id": new_id, "section": section, "title": "", "subtitle": "", "start": "", "end": "",
                      "bullets": [], "notes": "", "evidence": []}
+            if not doc.get("sections"):   # an entry in no section is on no resume
+                doc["sections"] = model.default_sections([str(x) for x in (doc.get("settings") or {}).get("languages") or ["en"]])
             if doc.get("entries") is None:
                 doc["entries"] = []
             doc["entries"].append(entry)
@@ -281,12 +357,12 @@ class Studio:
             if not any(model.is_all(v) for v in doc.get("subsets") or []):
                 self._add_all_subset(doc)
             subsets = doc["subsets"]
-            existing = {str(v.get("id")) for v in subsets} | self.versions.ids()   # a deleted subset's history keeps its id
+            existing = {i.casefold() for i in {str(v.get("id")) for v in subsets} | self.versions.ids()}   # a deleted subset's history keeps its id
             base_id = (new_id or "").strip() or model.next_subset_id(doc, self.versions.ids())
             if base_id == model.ALL_ID:
                 raise ValueError(t("ALL is reserved for the full set"))
             vid, n = base_id, 2
-            while vid in existing:
+            while vid.casefold() in existing:
                 vid, n = f"{base_id}-{n}", n + 1
             src = model.get_subset(doc, copy_from) if copy_from else None
             if src is not None:
@@ -332,7 +408,15 @@ class Studio:
 
     # ---- rendering -----------------------------------------------------
     def _safe(self, name: str) -> str:
-        return re.sub(r"[^A-Za-z0-9._-]+", "_", name) or "subset"
+        """A build folder's name: plain letters only (the PDF tools take no others on every Windows), with a short mark
+        when that isn't the whole id, so two ids never build in one folder. Exports carry the id itself (file_name)."""
+        plain = versions.old_file_name(name)[:60]
+        return plain if plain == name else f"{plain}-{fingerprint(name)[:6]}"
+
+    def export_dir(self, doc: Any = None) -> Path:
+        """Where exported PDFs go: settings.export_dir, inside the data folder unless it is a full path."""
+        doc = doc if doc is not None else self.store.peek()
+        return self.data_dir / str((doc.get("settings") or {}).get("export_dir") or "exports")
 
     def render(self, subset_id: str, lang: str | None = None, images: bool = True, pdf: bool = True) -> dict:
         """Render one subset. `lang` renders it in another language (same template and layout),
@@ -346,7 +430,14 @@ class Studio:
         if lang:
             v["lang"] = lang
         build = self._safe(subset_id) + (f"@{self._safe(lang)}" if lang else "")
-        return {**self._render_view(model.build_view(doc, v), str(subset.get("engine") or "latex"), build, images and pdf, pdf),
+        args = (model.build_view(doc, v), str(subset.get("engine") or "latex"), build, images and pdf, pdf)
+        try:
+            result = self._render_view(*args)
+        except OSError:   # deleted while it was set: its build folder went with it (_prune_builds)
+            if model.get_subset(self.store.load()[0], subset_id) is None:
+                raise KeyError(t("This subset no longer exists")) from None
+            result = self._render_view(*args)   # deleted and brought back: the folder is made again
+        return {**result,
                 "subset": subset_id, "digest": digest}
 
     def render_version(self, subset_id: str, n: int, images: bool = True) -> dict:
@@ -460,10 +551,10 @@ class Studio:
         if not result["ok"]:
             return result
         doc, _ = self.store.load()
-        export_dir = self.data_dir / str((doc.get("settings") or {}).get("export_dir") or "exports")
+        export_dir = self.export_dir(doc)
         export_dir.mkdir(parents=True, exist_ok=True)
         vname = self.versions.name(subset_id, n) if n else ""
-        name = self._safe(subset_id) + ((f"-v{vname}" if vname else f"-copy-{int(n)}") if n else "")
+        name = versions.file_name(subset_id) + ((f"-v{vname}" if vname else f"-copy-{int(n)}") if n else "")
         out_pdf = export_dir / f"{name}.pdf"
         shutil.copyfile(result["pdf"], out_pdf)
         exported = {"pdf": str(out_pdf)}

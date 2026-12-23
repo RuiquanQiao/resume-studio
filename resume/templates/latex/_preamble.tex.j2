@@ -61,6 +61,8 @@
 % \rsitem{ref}{text}: a bullet that reports how many lines it took and its natural width,
 % so the editor can say "2 lines, 12% too long" for every bullet.
 \newsavebox{\rsbox}
+% \rsat{ref} / \rsat{s0}: what the lines after it belong to, for "this line runs past the margin" (latex.py _wide_lines)
+\newcommand{\rsat}[1]{\immediate\write-1{RSAT #1}}
 \makeatletter
 % (the group keeps TeX's end-of-paragraph \parshape reset local, exactly like LaTeX's own list \par)
 \newcommand{\rsitem}[2]{\item #2{\@@par\xdef\rs@n{\the\prevgraf}}\sbox{\rsbox}{#2}\typeout{RSLINE #1 \rs@n\space\the\wd\rsbox\space\the\linewidth}}

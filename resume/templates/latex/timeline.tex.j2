@@ -21,8 +21,10 @@
 }\par
 ((* for s in sections *))
 
+\rsat{s((( loop.index0 )))}
 \section{((( s.title|tex )))}
 ((* for e in s.entries *))
+\rsat{((( e.ref )))}
 ((* if s.kind == 'list' *))
 \row{((( e.title|tex )))}{((( (e.tech + e.bullets)|map('tex')|join(', ') )))}
 ((* else *))

@@ -237,6 +237,8 @@ const ui = {
   subsetId: null,
   sel: { kind: "profile", id: null },
   eds: new Map(),   // "kind:id" -> the editing state of an item open in the middle (see edFor)
+  heads: new Map(),   // subset id -> its headline as typed and not in the file yet (see queueHeadline)
+  subsetJobs: new Map(),   // subset id -> one-click changes waiting to be saved (see mutateSubset)
   ed: null,         // the one being edited
   lastDoc: null,    // {kind, id}: where the document was, for "Back to the resume" from a page
   docOpen: new Set(),   // entries not in the subset, opened as cards anyway
@@ -351,6 +353,7 @@ function refresh() {
 }
 
 function applyState(s) {
+  markGone(s);
   S = s;
   ui.stateN = (ui.stateN || 0) + 1;
   if (!subsets().some((v) => v.id === ui.subsetId)) {
@@ -378,6 +381,22 @@ function applyState(s) {
   }
 }
 
+// an entry or subset deleted elsewhere while it holds unsaved typing: the text stays here, with the place it had, until
+// the user puts it back or lets it go (goneBanner)
+function markGone(s) {
+  for (const ed of ui.eds.values()) {
+    if (!["entry", "subset"].includes(ed.kind) || !S) continue;
+    const list = (state) => (state.doc || {})[ed.kind === "entry" ? "entries" : "subsets"] || [];
+    if (list(s).some((x) => x.id === ed.id)) { ed.gone = null; continue; }
+    const at = list(S).findIndex((x) => x.id === ed.id);
+    if (at < 0 || !ed.dirty || ed.gone) continue;
+    clearTimeout(ed.timer);
+    ed.conflict = null;
+    ed.gone = { at, refs: ed.kind === "entry" ? Object.fromEntries(subsets().filter((v) => (v.entries || []).includes(ed.id)).map((v) => [v.id, v.entries.indexOf(ed.id)])) : {} };
+    setSaveStatus(t("Conflict"), true);
+  }
+}
+
 // ---- editing ------------------------------------------------------------------
 // Every item open in the middle keeps its own draft, base hash and save timer: the document shows
 // Profile and every entry at once (docs/LAYOUT.md), so leaving a card with unsaved typing still saves
@@ -387,18 +406,35 @@ function edFor(kind, id = null) {
   const key = `${kind}:${id ?? ""}`;
   let ed = ui.eds.get(key);
   if (!ed) {
-    ed = { kind, id, key, draft: clone(currentItem(kind, id)), base: itemHash(kind, id), dirty: false, seq: 0, saving: false, timer: null, conflict: null };
+    ed = { kind, id, key, draft: clone(currentItem(kind, id)), base: itemHash(kind, id), dirty: false, seq: 0, saving: null, timer: null, conflict: null,
+      failed: "", tries: 0, gone: null, renames: null };
     ui.eds.set(key, ed);
   }
   return ed;
 }
 // what the file says now, for an item without unsaved edits
 function resetEd(ed) {
-  ed.draft = clone(currentItem(ed.kind, ed.id));
+  ed.draft = into(ed.draft, clone(currentItem(ed.kind, ed.id)));
   ed.base = itemHash(ed.kind, ed.id);
   ed.dirty = false;
   ed.conflict = null;
+  ed.failed = "";
+  ed.renames = null;
 }
+// `to` says what `from` says and stays the same object, inside too: a panel opened before (a month, a path being
+// typed) still writes into the draft that is saved
+function into(to, from) {
+  if (!to || !from || typeof to !== "object" || typeof from !== "object" || Array.isArray(to) !== Array.isArray(from)) return from;
+  if (Array.isArray(to)) {
+    to.length = Math.min(to.length, from.length);
+    from.forEach((x, i) => { to[i] = into(to[i], x); });
+    return to;
+  }
+  for (const k of Object.keys(to)) if (!(k in from)) delete to[k];
+  for (const [k, x] of Object.entries(from)) to[k] = into(to[k], x);
+  return to;
+}
+const edOf = (draft) => [...ui.eds.values()].find((ed) => ed.draft === draft) || null;
 const stale = (ed) => !ed.dirty && !ed.conflict && !ed.saving && ed.base !== itemHash(ed.kind, ed.id);
 for (const [name, field] of [["draft", "draft"], ["formBase", "base"], ["dirty", "dirty"], ["conflict", "conflict"]]) {
   Object.defineProperty(ui, name, { get: () => (ui.ed ? ui.ed[field] : field === "dirty" ? false : null), set: (v) => { if (ui.ed) ui.ed[field] = v; } });
@@ -409,7 +445,7 @@ function syncEditor() {
   const { kind, id } = ui.sel;
   if (kind === "posting" || kind === "versions") return;   // not in resume.yaml / kept current by applyState
   if (docMode()) { syncDocument(); return; }
-  if (kind === "subset" && !currentItem(kind, id)) { select("profile"); return; }
+  if (kind === "subset" && !currentItem(kind, id)) { if (!(ui.eds.get("subset:" + id) || {}).gone) ui.eds.delete("subset:" + id); select("profile"); return; }
   const ed = ui.ed;
   if (!ed || itemHash(ed.kind, ed.id) === ed.base) return;
   if (ed.dirty) { ed.conflict = { current: clone(currentItem(kind, id)) }; paintEditor(); return; }
@@ -417,8 +453,7 @@ function syncEditor() {
   paintEditor({ flash: true });
 }
 
-function touch() {
-  const ed = ui.ed;
+function touch(ed = ui.ed) {
   if (!ed) return;
   ed.dirty = true;
   ed.seq++;
@@ -433,64 +468,166 @@ function setSaveStatus(msg, bad = false) {
   el.classList.toggle("bad", bad);
 }
 
-// save what is unsaved: every item (before an action that needs the file current), or with `force`
-// the open one over a conflict ("Keep mine")
-async function saveDraft(force = false) {
-  if (force) return saveItem(ui.ed, true);
-  await Promise.all([...ui.eds.values()].filter((ed) => ed.dirty).map((ed) => saveItem(ed)));
+// what the corner says: a save that failed, a conflict or text not in the file yet is said until it is dealt with, also
+// when something else was saved meanwhile
+function savedStatus() {
+  const eds = [...ui.eds.values()], heads = [...ui.heads.values()];
+  if (eds.some((ed) => ed.conflict || ed.gone)) { setSaveStatus(t("Conflict"), true); return; }
+  const failed = [...eds, ...heads].find((x) => x.failed);
+  if (failed) setSaveStatus(t("Save failed: {error}", { error: failed.failed }), true);
+  else if (ui.saving) setSaveStatus(t("Saving…"));
+  else setSaveStatus(heads.length || eds.some((ed) => ed.dirty) ? t("Unsaved") : t("Saved"));
 }
 
-async function saveItem(ed, force = false) {
-  if (!ed) return;
+// save what is unsaved: everything (before an action that needs the file current), or with `force` the open item over
+// a conflict ("Keep mine"). true once all of it is in the file.
+async function saveDraft(force = false) {
+  if (force) return saveItem(ui.ed, true);
+  const a = document.activeElement;
+  if (a && a.commitValue) a.commitValue();   // an ID being typed counts as entered
+  return saveAll();
+}
+// starts every request at once, before anything is waited for: the page may be closing
+async function saveAll() {
+  const done = await Promise.all([...[...ui.eds.values()].filter((ed) => ed.dirty || ed.saving).map((ed) => saveItem(ed)),
+    ...[...ui.heads.values()].map(saveHeadline), flushLayout()]);
+  return done.every(Boolean);
+}
+
+// true once the item is in the file, false while it isn't (refused, no connection, a conflict)
+function saveItem(ed, force = false) {
+  if (!ed) return Promise.resolve(true);
   clearTimeout(ed.timer);
-  if (!ed.dirty || ed.saving || (ed.conflict && !force)) return;
+  if (ed.saving) return ed.saving.then(() => saveItem(ed, force));   // what was typed since it left goes next
+  if (!ed.dirty || ed.gone || (ed.conflict && !force)) return Promise.resolve(!ed.dirty);
+  ed.saving = putItem(ed, force);
+  return ed.saving;
+}
+
+// a save that failed for a reason that passes (no connection, a busy disk) is tried again, after 2, 4, 8… up to 60 s
+const retryAfter = (tries) => Math.min(60000, 2000 * 2 ** (tries - 1));
+const passes = (e) => !e.status || e.status >= 500;
+
+async function putItem(ed, force) {
   const seq = ed.seq;
-  ed.saving = true;
+  const sent = clone(ed.draft);   // typing goes on while it is on its way
+  const renames = ed.renames && { ...ed.renames };
   ui.saving++;
   setSaveStatus(t("Saving…"));
   try {
-    const s = await api("PUT", "/api/item", { kind: ed.kind, id: ed.id, data: ed.draft, base: force ? null : ed.base });
-    if ((ed.kind === "entry" || ed.kind === "subset") && ed.draft.id !== ed.id) {   // renamed (a subset's id)
-      ui.eds.delete(ed.key);
-      ed.id = ed.draft.id;
-      ed.key = `${ed.kind}:${ed.id}`;
-      ui.eds.set(ed.key, ed);
-      if (ui.ed === ed) ui.sel.id = ed.id;
+    const s = await api("PUT", "/api/item", { kind: ed.kind, id: ed.id, data: sent, base: force ? null : ed.base, ...(renames ? { renames } : {}) });
+    if ((ed.kind === "entry" || ed.kind === "subset") && sent.id !== ed.id) moveEd(ed, sent.id);   // renamed (a subset's id)
+    if (renames) {   // what was renamed again meanwhile, from the ids the file has now
+      const left = Object.entries(ed.renames).map(([old, now]) => [renames[old] ?? old, now]).filter(([a, b]) => a !== b);
+      ed.renames = left.length ? Object.fromEntries(left) : null;
     }
-    if (ed.kind === "subset") { ui.subsetId = ed.draft.id; store("subset", ui.subsetId); }
+    ed.failed = "";
+    ed.tries = 0;
+    if (ed.seq === seq) ed.dirty = false;
     applyState(s);
     ed.base = itemHash(ed.kind, ed.id);
+    if (!ed.dirty) ed.draft = into(ed.draft, clone(currentItem(ed.kind, ed.id)));   // what the service added (a contact's id)
     if (ed.conflict) { ed.conflict = null; paintItem(ed); }
-    if (ed.seq === seq) { ed.dirty = false; setSaveStatus(t("Saved")); }
-    else ed.timer = setTimeout(() => saveItem(ed), 300);
+    if (ed.dirty) ed.timer = setTimeout(() => saveItem(ed), 300);
     scheduleRender(100);   // the save already waited for a pause in typing
+    return !ed.dirty;
   } catch (e) {
     if (e.status === 409) {
       ed.conflict = { current: e.data && e.data.current };
       paintItem(ed);
-      setSaveStatus(t("Conflict"), true);
-    } else setSaveStatus(t("Save failed: {error}", { error: e.message }), true);
+    } else if (e.status === 410) ui.refreshAfterSave = true;   // deleted elsewhere: the state fetched next says so (markGone)
+    else if (e.status === 400 && ed.kind === "subset" && sent.id !== ed.id && ed.draft.id === sent.id) {
+      ed.draft.id = ed.id;   // the ID was refused, not the rest: that is saved without it
+      toast(e.message, { warn: true, ms: 6000 });
+      if (ui.ed === ed) paintItem(ed);
+      ed.timer = setTimeout(() => saveItem(ed), 0);
+    } else {
+      ed.failed = e.message;
+      if (passes(e)) ed.timer = setTimeout(() => saveItem(ed), retryAfter(++ed.tries));
+    }
+    return false;
   } finally {
-    ed.saving = false;
+    ed.saving = null;
     ui.saving--;
+    savedStatus();
     if (!ui.saving && ui.refreshAfterSave) { ui.refreshAfterSave = false; refresh(); }
   }
 }
 
-// subset tweaks from the sidebar / preview toolbar: re-read, apply, retry once on conflict
-async function mutateSubset(fn) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const v = clone(subset() || (isAll() ? { id: ALL, label: "All entries", lang: langs()[0], template: "classic", headline: "", layout: {} } : null));
-    if (!v) return;   // ALL may not be in the file yet; the server adds it on first save
-    fn(v);
+// an item under its new id: its draft, and for a subset the headline and the changes still waiting for it
+function moveEd(ed, id) {
+  const old = ed.id;
+  ui.eds.delete(ed.key);
+  ed.id = id;
+  ed.key = `${ed.kind}:${id}`;
+  ui.eds.set(ed.key, ed);
+  if (ui.ed === ed) {
+    ui.sel.id = id;
+    const shown = $("#active .ed-head .id");
+    if (shown && ed.kind === "subset") shown.textContent = id;
+  }
+  if (ed.kind !== "subset") return;
+  if (ui.subsetId === old) { ui.subsetId = id; store("subset", id); }
+  for (const map of [ui.heads, ui.subsetJobs]) {
+    const x = map.get(old);
+    if (x) { map.delete(old); x.id = id; map.set(id, x); }
+  }
+}
+
+// an ID is taken as a whole (Enter, or leaving the box), never half typed. `take(value)` uses it, or says why it can't
+// be used; the box then goes back to the one in use.
+function wholeValue(input, current, take) {
+  input.commitValue = () => {
+    const val = input.value.trim();
+    const why = val === current() ? "" : !val ? t("An ID is required") : take(val);
+    if (why) toast(why, { warn: true, ms: 6000 });
+    input.value = current();
+    savedStatus();
+  };
+  input.addEventListener("input", () => setSaveStatus(t("Unsaved")));
+  input.addEventListener("change", input.commitValue);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) input.commitValue(); });
+  return input;
+}
+
+// Changes to a subset made in one step (ticks, order, template, layout, the headline): made on what the file says now,
+// one save at a time per subset; those that come while one is on its way go together in the next. true once saved.
+function mutateSubset(fn, { id = ui.subsetId, quiet = false } = {}) {
+  let job = ui.subsetJobs.get(id);
+  const fresh = !job;
+  if (fresh) ui.subsetJobs.set(id, job = { id, waiting: [] });
+  const saved = new Promise((done) => job.waiting.push({ fn, quiet, done }));
+  if (fresh) runSubsetJob(job);
+  return saved;
+}
+async function runSubsetJob(job) {
+  while (job.waiting.length) {
+    const batch = job.waiting.splice(0);
+    let ok = false;
+    try { ok = await putSubset(job, batch); }
+    catch (e) {
+      ui.subsetError = e.message;
+      if (batch.some((x) => !x.quiet)) toast(t("Save failed: {error}", { error: e.message }));
+    }
+    for (const x of batch) x.done(ok);
+  }
+  ui.subsetJobs.delete(job.id);
+}
+async function putSubset(job, batch) {
+  const own = ui.eds.get("subset:" + job.id);
+  if (own && (own.dirty || own.saving)) await saveItem(own);   // Subset settings' own typing first, or the two would conflict
+  for (let attempt = 0; ; attempt++) {
+    // ALL may not be in the file yet; the server adds it on first save
+    const v = clone(subsets().find((x) => x.id === job.id) || (job.id === ALL ? { id: ALL, label: "All entries", lang: langs()[0], template: "classic", headline: "", layout: {} } : null));
+    if (!v) return false;
+    for (const x of batch) x.fn(v);
     try {
-      const s = await api("PUT", "/api/item", { kind: "subset", id: ui.subsetId, data: v, base: itemHash("subset", ui.subsetId) });
-      applyState(s);
+      applyState(await api("PUT", "/api/item", { kind: "subset", id: job.id, data: v, base: itemHash("subset", job.id) }));
       syncEditor();
       scheduleRender(200);
-      return;
+      return true;
     } catch (e) {
-      if (e.status !== 409 || attempt) { toast(t("Save failed: {error}", { error: e.message })); return; }
+      if (e.status !== 409 || attempt >= 4) throw e;
       applyState(await api("GET", "/api/state"));
     }
   }
@@ -538,7 +675,6 @@ function openSubsetMenu() {
 
 async function switchSubset(id) {
   await saveDraft();
-  if (ui.headPending) await ui.headPending();   // a headline being typed belongs to the subset it was typed in
   ui.subsetId = id;
   store("subset", id);
   VS.viewing = null;
@@ -574,17 +710,31 @@ async function newSubset(copyFrom) {
 
 async function deleteSubset() {
   if (!(await modal({ title: t("Delete the subset “{name}”?", { name: subsetName(subset()) }), message: t("Only this subset's setup goes (which entries, headline, template and layout); the library itself is untouched."), ok: t("Delete"), danger: true }))) return;
-  applyState(await api("DELETE", "/api/subsets/" + encodeURIComponent(ui.subsetId)));
+  await saveDraft();
+  const id = ui.subsetId, was = clone(subset()), at = subsets().findIndex((v) => v.id === id);
+  let s;
+  try { s = await api("DELETE", "/api/subsets/" + encodeURIComponent(id)); }
+  catch (e) { toast(t("Could not be deleted: {error}", { error: e.message }), { warn: true }); return; }
+  const ed = ui.eds.get("subset:" + id);
+  if (ed) { clearTimeout(ed.timer); ui.eds.delete(ed.key); }
+  ui.heads.delete(id);
+  VS.viewing = null;
+  paintViewing();
   ui.subsetId = null;
-  applyState(S);
-  select("profile");
+  applyState(s);
+  await select("profile");
   clearPages();
   scheduleRender(0);
+  if (!was) return;
+  toast(t("Deleted the subset “{name}”", { name: was.label || id }), { ms: 10000, action: { label: t("Undo"), fn: async () => {
+    try { applyState(await api("POST", "/api/put-back", { kind: "subset", data: was, at })); }
+    catch (e) { toast(e.message, { warn: true }); return; }
+    switchSubset(id);
+  } } });
 }
 
 async function revealExports() {
-  const dir = S.data_path.replace(/[\\/][^\\/]+$/, "") + "/" + ((doc().settings || {}).export_dir || "exports");
-  const r = await api("POST", "/api/reveal", { path: dir }).catch(() => ({}));
+  const r = await api("POST", "/api/reveal", { exports: true }).catch(() => ({}));
   if (!r.ok) toast(t("Nothing exported yet; export once and this folder opens"));
 }
 
@@ -598,6 +748,34 @@ function showChat() {
 
 // ================================================================ middle: the outline rail (the library)
 function renderLibrary() {
+  keepPlace(document.body, drawLibrary, ".entry, .nav-row");
+}
+// A part of the page drawn anew leaves the keyboard on nothing (a second arrow press did nothing): it goes back to the
+// same control of the same row. Rows are known by data-key or data-row; a control the row no longer has gives way to
+// the first one it has.
+function keepPlace(root, draw, rows = ".doc-card, .doc-fold, .sort-row, .lr, .sec-row") {
+  const a = document.activeElement;
+  const row = a && a !== document.body && root.contains(a) ? a.closest(rows) : null;
+  const keyOf = (x) => x.dataset.key || x.dataset.row;
+  // a click leaves no visible focus on a button, so there is none to keep
+  if (!row || !keyOf(row) || !(a.matches("input, textarea") || a.matches(":focus-visible"))) { draw(); return; }
+  const key = keyOf(row), text = a.matches("input, textarea");
+  const like = (x) => x.tagName === a.tagName && x.className.replace(/ ?\bon\b/, "") === a.className.replace(/ ?\bon\b/, "") && x.dataset.key === a.dataset.key;
+  const all = (r) => [...r.querySelectorAll("button, input, textarea, [tabindex]")];
+  const nth = all(row).filter(like).indexOf(a);
+  const sel = text ? [a.selectionStart, a.selectionEnd] : null;
+  const pop = !!a.closest(".outline-pop");
+  draw();
+  if (a.isConnected || document.activeElement && document.activeElement !== document.body) return;
+  const again = [...root.querySelectorAll(rows)].find((x) => keyOf(x) === key && !!x.closest(".outline-pop") === pop);
+  if (!again) return;
+  const same = all(again).filter(like);
+  const to = [same[nth], ...(text ? [] : [...same, ...all(again)])].find((x) => x && !x.disabled);
+  if (!to) return;
+  to.focus({ preventScroll: true });
+  if (sel && sel[0] != null) try { to.setSelectionRange(...sel); } catch (_) { /* no caret */ }
+}
+function drawLibrary() {
   ScrollProbe.renders++;   // counted against a scroll being measured (ui.js): a redraw mid-gesture is a dropped frame
   const lib = $("#library");
   const scroll = lib.scrollTop;
@@ -721,7 +899,9 @@ async function moveInLibrary(id, dir) {
 
 async function newEntry(section) {
   await saveDraft();
-  const r = await api("POST", "/api/entries", { section });
+  let r;
+  try { r = await api("POST", "/api/entries", { section }); }
+  catch (e) { toast(t("The entry could not be added: {error}", { error: e.message }), { warn: true }); return; }
   applyState(r);
   if (subset() && !isAll()) await mutateSubset((v) => { v.entries = [...(v.entries || []), r.id]; });
   await select("entry", r.id);
@@ -767,6 +947,9 @@ function buildEditorKeepDraft() {
 
 function paintEditor({ flash = false, keepScroll = true } = {}) {
   if (docMode()) { paintDocument({ keepScroll, flash }); return; }
+  if (keepScroll) keepPlace($("#editor"), () => drawPage({ flash, keepScroll })); else drawPage({ flash, keepScroll });
+}
+function drawPage({ flash, keepScroll }) {
   const mid = $("#editor");
   const scroll = mid.scrollTop;
   const opened = keepScroll ? openFolds(mid) : null;   // the same page drawn anew: what the user opened stays open
@@ -792,8 +975,31 @@ function conflictBanner(ed) {
     h("button", { class: "btn sm danger-soft", onclick: async () => {
       if (!(await modal({ title: t("Discard your edits?"), message: t("What you typed here since the change goes, and the latest version loads."),
         ok: t("Discard mine, load the latest"), danger: true }))) return;
-      resetEd(ed); paintItem(ed, { flash: true });
+      resetEd(ed); savedStatus(); paintItem(ed, { flash: true });
     } }, t("Discard mine, load the latest")));
+}
+
+// an entry or a subset deleted elsewhere with unsaved typing in it (markGone): said where its text was, and either answer
+// is the user's
+const goneEds = () => [...ui.eds.values()].filter((ed) => ed.gone && ed.dirty);
+function goneBanner(ed) {
+  const name = (ed.kind === "entry" ? display(ed.draft.title) : ed.draft.label) || t("(untitled)");
+  const drop = () => { clearTimeout(ed.timer); ed.dirty = false; ed.failed = ""; ui.eds.delete(ed.key); savedStatus(); };
+  return h("div", { class: "banner warn gone-item" }, icon("alert"),
+    h("span", { class: "nb-text" }, t("The AI or another window deleted “{name}” while it had unsaved edits here.", { name })),
+    h("button", { class: "btn sm", onclick: async () => {
+      let s;
+      try { s = await api("POST", "/api/put-back", { kind: ed.kind, data: { ...ed.draft, id: ed.id }, ...ed.gone }); }
+      catch (e) { toast(e.message, { warn: true }); return; }
+      drop();
+      applyState(s);
+      if (ed.kind === "subset") switchSubset(ed.id); else { paintDocument(); select("entry", ed.id); }
+      scheduleRender();
+    } }, t("Put it back with my edits")),
+    h("button", { class: "btn sm danger-soft", onclick: async () => {
+      if (!(await modal({ title: t("Discard your edits?"), message: t("“{name}” stays deleted, and what you typed in it goes.", { name }), ok: t("Discard my edits"), danger: true }))) return;
+      drop(); paintDocument();
+    } }, t("Discard my edits")));
 }
 
 // ---- the document ----
@@ -816,15 +1022,23 @@ function docLayout() {
 function docSig() {
   const L = docLayout();
   return JSON.stringify([ui.subsetId, ui.editLang, langs(), L.secs.map((s) => [s.sec.id, display(s.sec.title), s.sec.kind, s.hidden, s.inV.map((e) => e.id),
-    s.outV.map((e) => [e.id, ui.docOpen.has(e.id), display(e.title)])]), L.orphans.map((e) => e.id)]);
+    s.outV.map((e) => [e.id, ui.docOpen.has(e.id), display(e.title)])]), L.orphans.map((e) => e.id), goneEds().map((ed) => ed.key)]);
 }
 
-function paintDocument({ keepScroll = true, flash = false } = {}) {
+function paintDocument(opts = {}) {
+  keepPlace($("#editor"), () => drawDocument(opts));
+}
+const MANY_ENTRIES = 40;
+function drawDocument({ keepScroll = true, flash = false } = {}) {
   const mid = $("#editor");
   const anchor = keepScroll ? docAnchor() : null;
   const L = docLayout();
-  const wrap = h("div", { class: "editor doc-wrap" + (flash ? " flash" : "") },
+  // a long library: cards out of sight aren't laid out until they are scrolled to, and hold the height they had
+  const many = entries().length > MANY_ENTRIES;
+  const heights = new Map(many ? [...mid.querySelectorAll(".doc-card")].map((x) => [x.dataset.key, x.offsetHeight - 24]) : []);
+  const wrap = h("div", { class: "editor doc-wrap" + (flash ? " flash" : "") + (many ? " many-cards" : "") },
     h("div", { class: "doc-top" }, outlineStrip(), h("span", { class: "spacer" }), langSwitch(), previewToggle()),
+    goneEds().map(goneBanner),
     docCard(edFor("profile")));
   const group = (title, sid, list, outV, hidden = false) => {
     const n = list.length;
@@ -846,6 +1060,7 @@ function paintDocument({ keepScroll = true, flash = false } = {}) {
     h("div", { class: "acts" },
       h("button", { class: "btn primary sm", onclick: () => newEntry((sections().find((s) => s.id === "projects") || sections()[0] || {}).id || "projects") }, icon("plus"), t("Add entry")),
       h("button", { class: "btn sm", onclick: () => startChatWith(t("Please import the experience from my old resume into resume.yaml. The old resume is at: "), { fresh: true, title: t("Import my old resume") }) }, icon("sparkle"), t("Let AI import")))));
+  for (const x of heights.size ? wrap.querySelectorAll(".doc-card") : []) if (heights.get(x.dataset.key)) x.style.containIntrinsicBlockSize = `auto ${heights.get(x.dataset.key)}px`;
   mid.replaceChildren(wrap);
   ui.docSig = docSig();
   if (anchor) restoreAnchor(anchor); else mid.scrollTop = 0;
@@ -901,10 +1116,12 @@ function markActive() {
 function paintItem(ed, { flash = false } = {}) {
   const old = docMode() && cardEl(ed);
   if (old) {
-    const fresh = docCard(ed, { out: old.classList.contains("out") });
-    old.replaceWith(fresh);
-    if (flash) fresh.classList.add("flash");
-    markActive();
+    keepPlace($("#editor"), () => {
+      const fresh = docCard(ed, { out: old.classList.contains("out") });
+      old.replaceWith(fresh);
+      if (flash) fresh.classList.add("flash");
+      markActive();
+    });
     return;
   }
   if (ed === ui.ed && !docMode()) paintEditor({ flash });
@@ -934,16 +1151,33 @@ function docAnchor() {
   if (!el) return null;
   return { key: blockKey(el), off: el.getBoundingClientRect().top - top, scroll: mid.scrollTop };
 }
+// in a long library the cards around the place gone to are laid out first: a height only guessed would move the place
+function layOutAround(el) {
+  const mid = $("#editor"), reach = 2 * mid.clientHeight;
+  if (!el.closest(".many-cards")) return;
+  for (let round = 0; round < 20; round++) {
+    const at = el.getBoundingClientRect();
+    const near = [...mid.querySelectorAll(".doc-card")].filter((x) => {
+      if (x.style.contentVisibility) return false;
+      const r = x.getBoundingClientRect();
+      return r.bottom > at.top - reach && r.top < at.bottom + reach;
+    });
+    if (!near.length) return;
+    for (const x of near) x.style.contentVisibility = "visible";
+  }
+}
 function restoreAnchor(a) {
   const mid = $("#editor");
   const el = docBlocks().find((x) => blockKey(x) === a.key);
   if (!el) { mid.scrollTop = a.scroll; return; }
+  layOutAround(el);
   mid.scrollTop += el.getBoundingClientRect().top - mid.getBoundingClientRect().top - a.off;
 }
 function scrollToCard(ed) {
   const card = cardEl(ed);
   if (!card) return;
   const mid = $("#editor");
+  layOutAround(card);
   mid.scrollTop = ed.kind === "profile" ? 0 : mid.scrollTop + card.getBoundingClientRect().top - mid.getBoundingClientRect().top - docTopGap();
   ui.here = ed.key;
   paintHere();
@@ -1085,26 +1319,39 @@ function card(title, sub, body, { cls = "", actions = null, fold = "", count = n
 // a text field bound to obj[key]; i18n fields store per-language values
 // a month picked from a panel, never typed. The end also has two ticks under it (LinkedIn's way, so the state shows
 // without opening anything): "present", and "expected" for an end month not reached yet; ticking one clears the other.
-function monthField(label, e, key) {
+function monthField(label, e, key, after = null) {
   const isEnd = key === "end";
   const btn = h("button", { type: "button", class: "select month-pick", "data-key": key, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": label });
   const opts = isEnd ? h("div", { class: "month-opts" }) : null;
   const tick = (on, text, onClick, id) => h("button", { type: "button", class: "check-row", role: "checkbox", "aria-checked": String(on), id, onclick: onClick },
     h("span", { class: "check" + (on ? " on" : "") }), text);
+  const ed = edOf(e);
+  const set = (change) => {
+    change();
+    touch(ed || undefined);
+    if (btn.isConnected) paint(); else if (ed) paintItem(ed);   // the card was drawn anew while the panel was open
+  };
   const paint = () => {
+    if (after) after();
     const v = String(e[key] ?? "").trim(), now = isEnd && isPresent(v);
     const text = now ? t("Present") : v ? shortDate(v) : t("Pick a month");
     btn.replaceChildren(icon("calendar"), h("span", { class: "sel-label" + (v && !now ? "" : " ph") }, text), icon("chev"));
     if (!isEnd) return;
     opts.replaceChildren(
-      tick(now, t("Present"), () => { if (now) e.end = ""; else { e.end = "present"; delete e.expected; } touch(); paint(); }, "end-present"),
-      tick(!!e.expected, t("Expected"), () => { if (e.expected) delete e.expected; else { e.expected = true; if (now) e.end = ""; } touch(); paint(); }, "end-expected"));
+      tick(now, t("Present"), () => set(() => { if (now) e.end = ""; else { e.end = "present"; delete e.expected; } }), "end-present"),
+      tick(!!e.expected, t("Expected"), () => set(() => { if (e.expected) delete e.expected; else { e.expected = true; if (now) e.end = ""; } }), "end-expected"));
     setTip(opts.lastChild, t("The end month isn't reached yet; the resume adds “(expected)”"));
   };
   paint();
   btn.onclick = () => (Float.cur && Float.cur.anchor === btn ? closeFloat()
-    : openMonthPicker(btn, label, String(e[key] ?? ""), (v) => { e[key] = v; touch(); paint(); }));
+    : openMonthPicker(btn, label, String(e[key] ?? ""), (v) => set(() => { e[key] = v; })));
   return h("div", { class: "field" }, h("label", null, label), btn, opts);
+}
+// "2024-01" after "2025-08": a slip of the picker the resume would print. Said, not refused.
+function endsBeforeStart(e) {
+  const [a, b] = [e.start, e.end].map((v) => String(v ?? "").match(/^(\d{4})(?:-(\d{1,2}))?/));
+  if (!a || !b || isPresent(e.end)) return false;
+  return +b[1] < +a[1] || +b[1] === +a[1] && !!a[2] && !!b[2] && +b[2] < +a[2];
 }
 
 // `yearOnly`: a year without a month can be picked too (some sites have only the year)
@@ -1317,9 +1564,11 @@ function entryForm(e = ui.draft, { out = false } = {}) {
     tfield(isList ? t("Category") : t("Name"), e, "title", { i18n: true, placeholder: isList ? t("e.g. Programming languages") : t("Company / school / project") }),
   ];
   if (!isList) {
+    const odd = h("p", { class: "month-odd hidden", role: "status" }, icon("alert"), t("The end month is before the start month"));
+    const check = () => odd.classList.toggle("hidden", !endsBeforeStart(e));
     basics.push(
       h("div", { class: "grid2" }, tfield(t("Subtitle"), e, "subtitle", { i18n: true, placeholder: t("Position / degree / role"), extra: metaChip(e.id) }), tfield(t("Location"), e, "location", { i18n: true })),
-      h("div", { class: "grid2 month-dates" }, monthField(t("Start"), e, "start"), monthField(t("End"), e, "end")),
+      h("div", { class: "grid2 month-dates" }, monthField(t("Start"), e, "start", check), monthField(t("End"), e, "end", check)), odd,
       tfield(t("Link"), e, "link", { placeholder: "https://…", link: true }));
   }
   basics.push(techField(e));   // skills as chips, each with how well the user has it (skills.js)
@@ -1384,7 +1633,7 @@ function bulletNotes(e) {
   const m = measuredFor(e.id, L);
   // only bullets written in this language: an untranslated one is flagged as missing instead
   const off = entryOffLine(e, m, L);
-  const metaOffs = metaProblems(L).filter((x) => x.id === e.id);   // the subtitle and tech line too: the button covers it
+  const metaOffs = metaProblems(L, e.id);   // the subtitle and tech line too: the button covers it
   if (off.length || metaOffs.length) {
     out.push(noteBar("compress", [off.length && offLineText(off), ...metaOffs.map((x) => t("{line}: {state}", { line: metaName(x.kind), state: x.off === "short" ? t("too short (under {lo}%)", { lo: pctOf(lineRange()[0]) }) : t("over one line") }))].filter(Boolean).join(t(", ")),
       ui.chat.available && h("button", { class: "btn sm", "data-ai": "entry:" + e.id, onclick: () => aiEntry("fit", e.id, { lang: L }) }, icon("sparkle"), t("Let AI adjust the length")), "warn"));
@@ -1432,13 +1681,23 @@ function lineChip(i, m, st) {
 function bulletsEditor(e) {
   const L = ui.editLang, O = otherLang(L);
   const box = h("div", { class: "bullets-box", "data-aid": "bullets" });
-  const redraw = () => { box.replaceWith(bulletsEditor(e)); markActive(); };
+  // `at`, `label`: the bullet and the button of it that keep the keyboard
+  const redraw = (at = null, label = "") => {
+    const fresh = bulletsEditor(e);
+    box.replaceWith(fresh);
+    markActive();
+    const row = at == null ? null : fresh.querySelectorAll(".bullet")[Math.min(at, e.bullets.length - 1)];
+    const btns = row ? [...row.querySelectorAll(".b-tools button")] : [];
+    // at the end of the list the same button is off: the one that moves it back is next
+    const to = [label, t("Move up"), t("Move down")].map((x) => btns.find((b) => b.getAttribute("aria-label") === x)).find((b) => b && !b.disabled) || btns.find((b) => !b.disabled);
+    if (to) to.focus({ preventScroll: true });
+  };
   const m = measuredFor(e.id, L);
   e.bullets.forEach((b, i) => {
     const st = bulletState(b, L);
     const otherText = b && typeof b === "object" ? b[O] || "" : "";
     const ph = st === "missing" ? `${langShort(O)}: ${otherText}` : st === "hidden" ? t("Not shown on the {lang} resume ({other}: {text})", { lang: langName(L), other: langShort(O), text: otherText }) : "";
-    const ta = h("textarea", { rows: 1, spellcheck: "false", "data-bullet": i, placeholder: ph, "aria-label": t("Bullet {n}", { n: i + 1 }), class: st !== "ok" ? "is-" + st : null,
+    const ta = h("textarea", { rows: 1, spellcheck: "false", "data-bullet": i, "aria-label": t("Bullet {n}", { n: i + 1 }), placeholder: ph, class: st !== "ok" ? "is-" + st : null,
       oninput: (ev) => { e.bullets[i] = setT(e.bullets[i], L, ev.target.value); touch(); } }, getT(b, L));
     const bilingual = langs().length > 1 && b && typeof b === "object";
     box.append(h("div", { class: "bullet" + (st !== "ok" ? " " + st : "") }, h("span", { class: "dot" }), ta, lineChip(i, m, st),
@@ -1446,8 +1705,8 @@ function bulletsEditor(e) {
         bilingual && (st === "hidden"
           ? h("button", { class: "btn icon sm ghost", title: t("Put it back on the {lang} resume", { lang: langName(L) }), onclick: () => { delete e.bullets[i][L]; touch(); redraw(); } }, icon("undo"))
           : h("button", { class: "btn icon sm ghost", title: t("Leave this bullet off the {lang} resume (the other languages keep it)", { lang: langName(L) }), onclick: () => { e.bullets[i] = { ...e.bullets[i], [L]: "" }; touch(); redraw(); } }, icon("x"))),
-        h("button", { class: "btn icon sm ghost", title: t("Move up"), disabled: i === 0, onclick: () => { [e.bullets[i - 1], e.bullets[i]] = [e.bullets[i], e.bullets[i - 1]]; touch(); redraw(); } }, icon("up")),
-        h("button", { class: "btn icon sm ghost", title: t("Move down"), disabled: i === e.bullets.length - 1, onclick: () => { [e.bullets[i + 1], e.bullets[i]] = [e.bullets[i], e.bullets[i + 1]]; touch(); redraw(); } }, icon("down")),
+        h("button", { class: "btn icon sm ghost", title: t("Move up"), disabled: i === 0, onclick: () => { [e.bullets[i - 1], e.bullets[i]] = [e.bullets[i], e.bullets[i - 1]]; touch(); redraw(i - 1, t("Move up")); } }, icon("up")),
+        h("button", { class: "btn icon sm ghost", title: t("Move down"), disabled: i === e.bullets.length - 1, onclick: () => { [e.bullets[i + 1], e.bullets[i]] = [e.bullets[i], e.bullets[i + 1]]; touch(); redraw(i + 1, t("Move down")); } }, icon("down")),
         h("button", { class: "btn icon sm ghost danger", title: langs().length > 1 ? t("Delete this bullet (in every language)") : t("Delete this bullet"), onclick: () => { e.bullets.splice(i, 1); touch(); redraw(); } }, icon("trash")))));
   });
   if (!e.bullets.length) {
@@ -1508,29 +1767,36 @@ function pickStart(e) {
   return ((doc().settings || {}).project_roots || [])[0] || "";
 }
 
-async function addEvidence(e, kind, replaceIndex = null) {
-  let r;
-  try { r = await api("POST", "/api/pick", { kind, initial: replaceIndex != null ? e.evidence[replaceIndex] : pickStart(e) }); }
-  catch (err) { toast(err.message); return; }
-  if (!r.paths.length) return;
-  if (ui.sel.kind !== "entry" || ui.draft !== e) return; // the user moved on while the dialog was open
-  if (replaceIndex != null) e.evidence.splice(replaceIndex, 1, r.paths[0]);
-  else for (const p of r.paths) if (!e.evidence.includes(p)) e.evidence.push(p);
-  touch();
-  buildEditorKeepDraft();
-  await saveDraft();
+// a path chosen or typed for an entry: into its draft as it is now, whatever changed or was opened while the dialog was up
+async function putEvidence(id, add) {
+  const ed = entryById(id) ? edFor("entry", id) : null;
+  if (!ed || !ed.draft) { toast(t("This entry no longer exists"), { warn: true }); return; }
+  ed.draft.evidence = ed.draft.evidence || [];
+  add(ed.draft.evidence);
+  touch(ed);
+  paintItem(ed);
+  await saveItem(ed);
   checkEvidence(true);
 }
 
+async function addEvidence(e, kind, replaceIndex = null) {
+  const id = e.id, old = replaceIndex != null ? e.evidence[replaceIndex] : null;
+  let r;
+  try { r = await api("POST", "/api/pick", { kind, initial: old != null ? old : pickStart(e) }); }
+  catch (err) { toast(err.message); return; }
+  if (!r.paths.length) return;
+  await putEvidence(id, (list) => {
+    if (old != null && list.includes(old)) list.splice(list.indexOf(old), 1, r.paths[0]);
+    else for (const p of r.paths) if (!list.includes(p)) list.push(p);
+  });
+}
+
 async function typeEvidence(e) {
+  const id = e.id;
   const p = await modal({ title: t("Type a path"), message: t("The full path of a folder or file. “Choose project folder” is usually easier."), input: "", placeholder: "D:/Projects/quiz-app", ok: t("Add") });
   if (!p) return;
   const clean = p.trim().replace(/^["']|["']$/g, "");
-  if (!e.evidence.includes(clean)) e.evidence.push(clean);
-  touch();
-  buildEditorKeepDraft();
-  await saveDraft();
-  checkEvidence(true);
+  if (clean) await putEvidence(id, (list) => { if (!list.includes(clean)) list.push(clean); });
 }
 
 function changeSummary(c) {
@@ -1675,10 +1941,28 @@ function paintEvidence() {
 async function deleteEntry(id) {
   if (!(await modal({ title: t("Delete “{name}”?", { name: display((entryById(id) || {}).title) || entryLabel(entryById(id)) }), message: t("It is removed from the library and every subset. You can get it back from resume-studio-data/history if needed."), ok: t("Delete"), danger: true }))) return;
   const ed = ui.eds.get("entry:" + id);
-  if (ed) { clearTimeout(ed.timer); ed.dirty = false; }
-  applyState(await api("DELETE", "/api/entries/" + encodeURIComponent(id)));
+  let s;
+  try { s = await api("DELETE", "/api/entries/" + encodeURIComponent(id)); }
+  catch (err) { toast(t("Could not be deleted: {error}", { error: err.message }), { warn: true }); return; }
+  if (ed) { clearTimeout(ed.timer); ed.dirty = false; ed.failed = ""; }
+  applyState(s);
+  savedStatus();
   if (docMode()) syncDocument(); else select("profile");
   scheduleRender();
+}
+
+// the service hides it, not the page: two contacts with one label, or none, must be told apart (resume/model.py)
+async function tickContact(subsetId, index, hide) {
+  if (!(await saveDraft())) return;   // a label typed a moment ago is what it is hidden by; the corner says why it isn't saved
+  const c = ((doc().profile || {}).contacts || [])[index];
+  if (!c) return;
+  try { applyState(await api("POST", `/api/subsets/${encodeURIComponent(subsetId)}/contact`, { index, label: c.label || "", hide })); }
+  catch (e) { toast(t("Save failed: {error}", { error: e.message }), { warn: true }); if (e.status === 409) refresh(); return; }
+  const ed = edFor("profile");
+  if (stale(ed)) resetEd(ed);
+  syncEditor();
+  paintItem(ed);
+  scheduleRender(200);
 }
 
 function profileForm(p = ui.draft) {
@@ -1691,19 +1975,14 @@ function profileForm(p = ui.draft) {
   const job = v && v.id !== ALL;
   const hiddenC = new Set(job ? v.hide_contacts || [] : []);
   p.contacts.forEach((c, i) => {
-    const shown = !hiddenC.has(c.label || "");
-    rows.append(h("div", { class: "lr" + (job ? " job" : "") },
+    const shown = !(hiddenC.has(c.label || "") || c.id && hiddenC.has(c.id));
+    rows.append(h("div", { class: "lr" + (job ? " job" : ""), "data-row": "contact:" + i },
       job && h("button", { class: "check c-check" + (shown ? " on" : ""), role: "checkbox", "aria-checked": String(shown),
         title: shown ? t("Hide in “{job}”", { job: subsetName(v) }) : t("Show in “{job}”", { job: subsetName(v) }),
-        onclick: () => mutateSubset((x) => {
-          const set = new Set(x.hide_contacts || []);
-          if (shown) set.add(c.label || ""); else set.delete(c.label || "");
-          x.hide_contacts = [...set];
-          if (!x.hide_contacts.length) delete x.hide_contacts;
-        }).then(buildEditorKeepDraft) }),
-      h("input", { class: "c-label", value: c.label ?? "", placeholder: "email", "aria-label": t("Name"), spellcheck: "false", oninput: (ev) => { c.label = ev.target.value; touch(); } }),
-      h("input", { class: "c-value", value: getT(c.value, ui.editLang), placeholder: t("Text shown"), spellcheck: "false", oninput: (ev) => { c.value = editT(c.value, ev.target.value); touch(); } }),
-      linkOpen(h("input", { class: "c-url", value: getT(c.url, ui.editLang), placeholder: t("Link (optional) mailto: / https://"), spellcheck: "false", oninput: (ev) => { c.url = editT(c.url, ev.target.value); touch(); } })),
+        onclick: () => tickContact(v.id, i, shown) }),
+      h("input", { class: "c-label", value: c.label ?? "", "aria-label": t("Contact {n}: label", { n: i + 1 }), placeholder: "email", spellcheck: "false", oninput: (ev) => { c.label = ev.target.value; touch(); } }),
+      h("input", { class: "c-value", value: getT(c.value, ui.editLang), "aria-label": t("Contact {n}: text shown", { n: i + 1 }), placeholder: t("Text shown"), spellcheck: "false", oninput: (ev) => { c.value = editT(c.value, ev.target.value); touch(); } }),
+      linkOpen(h("input", { class: "c-url", value: getT(c.url, ui.editLang), "aria-label": t("Contact {n}: link", { n: i + 1 }), placeholder: t("Link (optional) mailto: / https://"), spellcheck: "false", oninput: (ev) => { c.url = editT(c.url, ev.target.value); touch(); } })),
       h("button", { class: "btn icon sm ghost danger c-del", title: t("Delete"), onclick: () => { p.contacts.splice(i, 1); touch(); buildEditorKeepDraft(); } }, icon("x"))));
   });
   rows.append(h("button", { class: "btn sm", onclick: () => { p.contacts.push({ label: "", value: "", url: "" }); touch(); buildEditorKeepDraft(); } }, icon("plus"), t("Add contact")));
@@ -1828,26 +2107,47 @@ async function loadCountries() {
 // The headline under the name belongs to the resume picked at the top (ALL or a job), so it is
 // edited right here, in that resume, instead of on a page of its own.
 function headlineField(v, job) {
-  const cur = (v && v.headline) || "";
+  let cur = (v && v.headline) || "";
+  const typed = v && ui.heads.get(v.id);   // not in the file yet
+  if (typed) for (const [l, x] of Object.entries(typed.texts)) cur = setT(cur, l, x);
   const multi = langs().length > 1;
   const neutral = multi && isNeutral(cur) && cur;
   const tag = multi ? h("span", { class: "lang-tag" + (neutral ? " neutral" : "") }, neutral ? t("Shared") : langShort(ui.editLang)) : null;
   return h("div", { class: "field" },
     h("label", null, t("Headline / job target"), tag, h("span", { class: "hint" }, t("Belongs to “{job}”; each subset has its own", { job: job ? subsetName(v) : "ALL" }))),
-    h("input", { value: getT(cur, ui.editLang), "data-key": "headline", spellcheck: "false",
+    h("input", { value: getT(cur, ui.editLang), "data-key": "headline", spellcheck: "false", "aria-label": t("Headline / job target"),
       placeholder: job ? t("e.g. AI Agent Engineer · LLM tooling & full-stack") : t("can be empty"),
       oninput: (ev) => queueHeadline(ui.editLang, ev.target.value) }));
 }
 
+// typed text waits half a second, each language's its own, and stays here until the file has it
 function queueHeadline(lang, val) {
-  clearTimeout(ui.headTimer);
+  const id = ui.subsetId;
+  const x = ui.heads.get(id) || { id, texts: {}, timer: null, tries: 0, failed: "" };
+  ui.heads.set(id, x);
+  x.texts[lang] = val;
   setSaveStatus(t("Unsaved"));
-  ui.headPending = () => {
-    clearTimeout(ui.headTimer);
-    ui.headPending = null;
-    return mutateSubset((x) => { x.headline = setT(x.headline, lang, val); }).then(() => setSaveStatus(t("Saved")));
-  };
-  ui.headTimer = setTimeout(() => ui.headPending && ui.headPending(), 500);
+  clearTimeout(x.timer);
+  x.timer = setTimeout(() => saveHeadline(x), 500);
+}
+async function saveHeadline(x) {
+  clearTimeout(x.timer);
+  if (!subsets().some((v) => v.id === x.id) && x.id !== ALL) { ui.heads.delete(x.id); savedStatus(); return true; }   // its subset was deleted
+  const sent = { ...x.texts };
+  setSaveStatus(t("Saving…"));
+  const ok = await mutateSubset((v) => { for (const [l, val] of Object.entries(sent)) v.headline = setT(v.headline, l, val); }, { id: x.id, quiet: true });
+  if (ok) {
+    for (const [l, val] of Object.entries(sent)) if (x.texts[l] === val) delete x.texts[l];
+    x.failed = "";
+    x.tries = 0;
+    if (!Object.keys(x.texts).length && ui.heads.get(x.id) === x) ui.heads.delete(x.id);
+  } else if (ui.heads.get(x.id) === x) {
+    x.failed = ui.subsetError || t("Save failed");
+    clearTimeout(x.timer);
+    x.timer = setTimeout(() => saveHeadline(x), retryAfter(++x.tries));
+  }
+  savedStatus();
+  return ok;
 }
 
 // Resume languages: any number, from the list the templates set well; the first is the default
@@ -1992,34 +2292,55 @@ function sectionsForm() {
   const list = ui.draft;
   const rows = h("div", { class: "list-rows section-rows" });
   // shown and moved in the order of the resume picked at the top (ALL or a job): the order belongs to it
+  const ed = ui.ed;
+  const now = (id) => (ed.renames || {})[id] ?? id;   // an id changed here a moment ago: the file still has the old one
   const ids = list.map((s) => s.id);
-  const order = [...new Set([...((subset() || {}).sections || []).filter((id) => ids.includes(id)), ...ids])];
-  const move = (from, to) => mutateSubset((v) => { v.sections = moved(order, from, to); }).then(buildEditorKeepDraft);
-  const hidden = new Set((subset() || {}).hide_sections || []);
+  // two sections with one id (a file edited by hand) both have a row, or one could be neither seen nor deleted
+  const order = [...new Set([...((subset() || {}).sections || []).map(now), ...ids])].flatMap((id) => list.filter((s) => s.id === id));
+  const change = async (fn) => { if (await saveDraft()) await mutateSubset(fn); buildEditorKeepDraft(); };   // a section just added or renamed goes first
+  const move = (from, to) => change((v) => { v.sections = [...new Set(moved(order, from, to).map((s) => s.id))]; });
+  const hidden = new Set(((subset() || {}).hide_sections || []).map(now));
   const where = isAll() ? "ALL" : subsetName(subset());
-  order.map((id) => list.find((s) => s.id === id)).forEach((s) => {
+  const takeId = (s) => (id) => {
+    if (list.some((x) => x !== s && x.id === id)) return t("ID {id} already exists", { id });
+    if (!list.some((x) => x !== s && x.id === s.id)) {   // its entries and every subset follow (resume/service.py)
+      const fits = sectionFits(s), first = Object.keys(ed.renames || {}).find((k) => ed.renames[k] === s.id) ?? s.id;
+      ed.renames = { ...ed.renames, [first]: id };
+      s.id = id;
+      if (sectionFits(s) !== fits) s.fit = fits;   // the length range went by the old id
+    } else s.id = id;
+    touch(ed);
+    saveItem(ed).then(() => { if (ui.ed === ed) buildEditorKeepDraft(); });
+    return "";
+  };
+  order.forEach((s) => {
     const i = list.indexOf(s);
-    const used = entries().some((e) => e.section === s.id);
+    const twice = list.some((x) => x !== s && x.id === s.id);
+    const used = !twice && entries().some((e) => now(e.section) === s.id);
     const shown = !hidden.has(s.id);
-    rows.append(h("div", { class: "lr sort-row" + (shown ? "" : " off") },
+    rows.append(h("div", { class: "lr sort-row" + (shown ? "" : " off"), "data-row": "section:" + s.id },
       dragHandle(move),
       h("button", { class: "check" + (shown ? " on" : ""), role: "checkbox", "aria-checked": String(shown),
         title: shown ? t("Hide in “{job}”", { job: where }) : t("Show in “{job}”", { job: where }),
-        onclick: () => mutateSubset((v) => {
+        onclick: () => change((v) => {
           const set = new Set(v.hide_sections || []);
           if (shown) set.add(s.id); else set.delete(s.id);
           v.hide_sections = [...set];
           if (!v.hide_sections.length) delete v.hide_sections;
-        }).then(buildEditorKeepDraft) }),
-      h("input", { value: s.id, title: t("Section ID (the section field of entries)"), "aria-label": t("Section ID (the section field of entries)"), spellcheck: "false", oninput: (ev) => { s.id = ev.target.value; touch(); } }),
-      h("input", { value: getT(s.title, ui.editLang), placeholder: t("Title shown"), oninput: (ev) => { s.title = setT(s.title, ui.editLang, ev.target.value); touch(); } }),
+        }) }),
+      wholeValue(h("input", { value: s.id, title: t("Section ID: a name for internal use, never printed. Its entries follow when it changes"), "aria-label": t("Section ID"), spellcheck: "false" }), () => s.id, takeId(s)),
+      h("input", { value: getT(s.title, ui.editLang), "aria-label": t("Title shown"), placeholder: t("Title shown"), oninput: (ev) => { s.title = setT(s.title, ui.editLang, ev.target.value); touch(); } }),
       h("div", { class: "sec-kind" },
         uiSeg([{ value: "timeline", label: t("Timeline"), tip: t("Title + dates + bullets") }, { value: "list", label: t("List"), tip: t("“Category: items”, one per line, good for skills") }],
           s.kind || "timeline", (kind) => { s.kind = kind; touch(); buildEditorKeepDraft(); }, { cls: "sm", label: t("Section type") }),
         (s.kind || "timeline") === "timeline" && fitToggle(s)),
       h("button", { class: "btn icon sm ghost danger", disabled: used, title: used ? t("Some entries are still in this section") : t("Delete section"), onclick: () => { list.splice(i, 1); touch(); buildEditorKeepDraft(); } }, icon("x"))));
   });
-  rows.append(h("button", { class: "btn sm", onclick: () => { list.push({ id: `section-${list.length + 1}`, title: t("New section"), kind: "timeline" }); touch(); buildEditorKeepDraft(); } }, icon("plus"), t("Add section")));
+  rows.append(h("button", { class: "btn sm", onclick: () => {
+    const taken = new Set([...list.map((s) => s.id), ...entries().map((e) => e.section), ...Object.keys(ed.renames || {})]);
+    let n = list.length + 1;
+    while (taken.has(`section-${n}`)) n++;
+    list.push({ id: `section-${n}`, title: t("New section"), kind: "timeline" }); touch(); buildEditorKeepDraft(); } }, icon("plus"), t("Add section")));
 
   const st = clone(doc().settings || {});
   const saveSettings = () => putSettings(st);
@@ -2045,8 +2366,8 @@ function sectionsForm() {
       h("p", { class: "muted", style: "margin:0 0 10px;font-size:var(--fs-meta)" }, t("Timeline = title + dates + bullets; List = “Category: items”, one per line, good for skills.")), rows]),
     card(t("Resume settings"), t("Saved in resume.yaml"), [
       h("div", { class: "field" }, h("label", null, t("Resume languages"), h("span", { class: "hint" }, t("Each language keeps its own text; the first one is the default for new subsets"))), langEditor),
-      h("div", { class: "field" }, h("label", null, t("Export folder"), h("span", { class: "hint" }, t("relative to resume.yaml"))),
-        h("input", { value: st.export_dir || "exports", spellcheck: "false", onchange: (ev) => { st.export_dir = ev.target.value.trim() || "exports"; saveSettings(); } })),
+      h("div", { class: "field" }, h("label", null, t("Export folder"), h("span", { class: "hint" }, t("relative to resume.yaml, or a full path"))),
+        h("input", { value: st.export_dir || "exports", spellcheck: "false", "aria-label": t("Export folder"), onchange: (ev) => { st.export_dir = ev.target.value.trim() || "exports"; saveSettings(); } })),
     ]),
     card(t("My project folders"), t("Where your own projects live, e.g. D:/Projects"), [
       h("p", { class: "muted", style: "margin:0 0 10px;font-size:var(--fs-meta)" }, t("The AI will know your projects are here: ask it in the chat which ones are worth a place on your resume; picking a folder for an entry also starts here.")),
@@ -2060,12 +2381,19 @@ function sectionsForm() {
 // A job's own name, ID and headline. Which entries: ticks in the library; section order and
 // visibility: Sections & resume settings; template, language, layout: above the preview.
 function subsetForm() {
-  const v = ui.draft;
+  const v = ui.draft, ed = ui.ed;
+  const idBox = wholeValue(h("input", { value: v.id, "data-key": "id", "aria-label": "ID", spellcheck: "false" }), () => v.id, (id) => {
+    if (subsets().some((x) => x.id !== ed.id && x.id.toLowerCase() === id.toLowerCase())) return t("ID {id} already exists", { id });
+    v.id = id;
+    touch(ed);
+    saveItem(ed);
+    return "";
+  });
   return [
     h("div", { class: "ed-head" }, h("h1", null, t("Subset settings")), h("span", { class: "id" }, v.id), h("span", { class: "spacer" }), langSwitch()),
     postingLink(v),
     card(t("Subset"), t("Tick entries in the library on the left; template, language and layout are above the preview"), [
-      h("div", { class: "grid2" }, tfield(t("Name"), v, "label", { placeholder: t("AI Agent Engineer") }), tfield("ID", v, "id", { hint: t("also the export file name") })),
+      h("div", { class: "grid2" }, tfield(t("Name"), v, "label", { placeholder: t("AI Agent Engineer") }), h("div", { class: "field" }, h("label", null, "ID", h("span", { class: "hint" }, t("also the export file name"))), idBox)),
       tfield(t("Headline / job target"), v, "headline", { i18n: true, placeholder: t("e.g. AI Agent Engineer · LLM tooling & full-stack") }),
     ]),
   ];
@@ -2076,10 +2404,12 @@ function subsetForm() {
 // itself except right before going back to an older one, so that step can be undone too.
 const VS = {
   for: null, list: null, loading: false,   // GET /api/subsets/<for>/versions
-  open: null,                              // "n>m" whose changes are shown (m = "now" for the current text)
+  open: null,                              // "n>m" whose changes are shown (m = "now" for the current text); "row " before it: under a version's own row
   compare: {},                             // "n>m" -> {items} | {error}
   viewing: null,                           // {subset, n}: the preview shows that version instead of now
 };
+// a kept version is what the preview shows: one of the resume picked, or of a deleted subset (its own page is all it has)
+const viewingKept = () => !!VS.viewing && (VS.viewing.subset === ui.subsetId || !subsets().some((v) => v.id === VS.viewing.subset));
 const versionStatus = (id = ui.subsetId) => (S && S.subset_versions && S.subset_versions[id]) || null;
 // a version's number as shown (v2, v2.1: resume/versions.py `names`); `n` is its running number, kept by applications
 // Versions are kept and numbered by themselves when the subset goes out (resume/versions.py `names`): the user
@@ -2103,6 +2433,7 @@ function renderVersionChip() {
     : st.sent_same ? `v${vName(id, st.sent_same)}` : t("v{n} · not sent yet", { n: st.next });
   b.replaceChildren(icon("history"), h("span", null, label));
   // the tip leads with the label: a narrow window shows the chip as its icon alone (style.css)
+  b.setAttribute("aria-label", label);
   setTip(b, label + " · " + (!st.last_sent ? t("Each time this resume is sent, what it says is kept and numbered by itself")
     : st.sent_same ? t("What roles got when it went out as v{n}", { n: vName(id, st.sent_same) })
     : t("Changed since v{n} went out; when it is next sent it is kept as v{m} by itself", { n: vName(id, st.last_sent), m: st.next })));
@@ -2134,14 +2465,14 @@ async function editVersionNote(v) {
 }
 
 // the changes from version a to b (b = "now": the subset as it is), shown like `git show`
-async function toggleChanges(a, b) {
-  const key = `${a}>${b}`;
-  VS.open = VS.open === key ? null : key;
+async function toggleChanges(a, b, where = "") {
+  const key = `${a}>${b}`, at = where + key;
+  VS.open = VS.open === at ? null : at;
   paintEditor({ keepScroll: true });
-  if (VS.open !== key || VS.compare[key]) return;
+  if (VS.open !== at || VS.compare[key]) return;
   try { VS.compare[key] = await api("GET", versionsUrl(VS.for, `/${a}/compare` + (b === "now" ? "" : `?to=${b}`))); }
   catch (e) { VS.compare[key] = { error: e.message }; }
-  if (VS.open === key) paintEditor({ keepScroll: true });
+  if (VS.open === at) paintEditor({ keepScroll: true });
 }
 
 const CHANGE_NAMES = { added: "Added", removed: "Removed", changed: "Changed" };
@@ -2185,14 +2516,17 @@ function versionsView() {
     out.push(h("div", { class: "banner info" }, icon("alert"), h("span", null, t("This subset was deleted. Its versions stay: preview, export, or go back to one to bring the subset back."))));
   }
   const rows = L.versions.map((x) => {
-    const key = `${x.n - 1}>${x.n}`;
+    // the one kept before it: the numbers may leave gaps
+    const before = Math.max(0, ...L.versions.map((y) => y.n).filter((n) => n < x.n));
+    const key = `${before}>${x.n}`;
     const open = VS.open === key;
+    const toNow = VS.open === `row ${x.n}>now`;
     const viewing = VS.viewing && VS.viewing.subset === id && VS.viewing.n === x.n;
     const went = sentWith(id, x.n) || [];
     return h("div", { class: "vrow" + (open ? " open" : "") + (viewing ? " viewing" : ""), "data-n": x.n },
       h("div", { class: "vline" },
-        h("button", { class: "vtoggle", "aria-expanded": String(open), title: x.n > 1 ? t("What changed from the one kept before") : t("What it holds"),
-          onclick: () => toggleChanges(x.n - 1, x.n) }, icon(open ? "down" : "chevRight"), h("span", { class: "vnum" + (x.name ? "" : " copy") }, vLabel(x))),
+        h("button", { class: "vtoggle", "aria-expanded": String(open), title: before ? t("What changed from the one kept before") : t("What it holds"),
+          onclick: () => toggleChanges(before, x.n) }, icon(open ? "down" : "chevRight"), h("span", { class: "vnum" + (x.name ? "" : " copy") }, vLabel(x))),
         h("div", { class: "vmain" },
           h("div", { class: "vtext" + (x.note ? "" : " muted") }, x.note || (x.auto ? t("Kept by itself before going back; never sent") : t("No note"))),
           h("div", { class: "vmeta" }, fmtWhen(x.sent_at || x.at), st && st.same_as === x.n ? " · " + t("same as now") : "")),
@@ -2201,7 +2535,8 @@ function versionsView() {
           h("button", { class: "btn icon sm ghost", title: t("More"), "aria-label": t("More"), "aria-haspopup": "menu", onclick: (e) => versionRowMenu(e.currentTarget, x) }, icon("more")))),
       went.length > 0 && h("div", { class: "vsent" }, h("span", { class: "vsent-label" }, t("Went to {n} role", { n: went.length }, "Went to {n} roles")),
         went.map((w) => sentRoleChip(w.a))),
-      open && changesEl(key));
+      open && changesEl(key),
+      toNow && [h("div", { class: "vsent to-now" }, h("span", { class: "vsent-label" }, x.name ? t("What changed since v{n}", { n: x.name }) : t("Compare with now"))), changesEl(`${x.n}>now`)]);
   });
   out.push(card(t("History"), L.versions.length ? t("{n} version", { n: L.versions.length }, "{n} versions") : "",
     rows.length ? rows : h("p", { class: "muted card-p" }, t("Nothing sent yet. Mark it sent on a role or a careers site, and the version it went out as appears here."))));
@@ -2211,7 +2546,7 @@ function versionsView() {
 function versionRowMenu(anchor, x) {
   const st = (VS.list && VS.list.status) || null;
   openMenu(anchor, [
-    st && { label: t("Compare with now"), icon: "git", onClick: () => toggleChanges(x.n, "now") },
+    st && { label: t("Compare with now"), icon: "git", onClick: () => toggleChanges(x.n, "now", "row ") },
     { label: t("Export PDF"), hint: `${VS.for}-${x.name ? "v" + x.name : "copy-" + x.n}.pdf`, icon: "file", onClick: () => exportVersion(VS.for, x.n) },
     { label: t("Edit note"), icon: "pen", onClick: () => editVersionNote(x) },
     "sep",
@@ -2665,10 +3000,11 @@ function subtitleLine(id, lang) {
   const kind = m.sub ? "sub" : m.tech ? "tech" : null;
   return kind && { kind, ...m[kind] };
 }
-function metaProblems(lang = (subset() || {}).lang) {
+function metaProblems(lang = (subset() || {}).lang, only = null) {
   if (ui.linesFor[lang] !== ui.subsetId) return [];
   const out = [];
-  for (const [id, kinds] of Object.entries(ui.meta[lang] || {})) {
+  const all = ui.meta[lang] || {};
+  for (const [id, kinds] of only === null ? Object.entries(all) : [[only, all[only] || {}]]) {
     const e = entryById(id);
     if (!e || lacks(e.subtitle, lang)) continue;   // shown in another language for now: flagged as missing instead
     for (const [kind, x] of Object.entries(kinds)) { const off = metaOff(x, kind); if (off) out.push({ id, kind, off, ...x }); }
@@ -2816,7 +3152,10 @@ const CJK_FONT_LANGS = { zh: "简体中文", "zh-tw": "繁體中文", ja: "日�
 ui.fontPick = {};
 function fontControl(key, label, reset) {
   const input = h("input", { type: "text", class: "hidden", id: `ctl-${key}-custom`, spellcheck: "false", "aria-label": t("{label} (custom)", { label }),
-    placeholder: t("Name of an installed font"), onchange: (ev) => { ev.target.classList.add("hidden"); queueLayout(key, ev.target.value.trim() || undefined, 0); } });
+    placeholder: t("Name of an installed font"),
+    onchange: (ev) => { const name = ev.target.value.trim(); if (name) queueLayout(key, name, 0); ev.target.classList.add("hidden"); },
+    // left empty: nothing was picked, and the menu says the font in use again
+    onblur: (ev) => { if (!ev.target.value.trim() && subset()) { ev.target.classList.add("hidden"); updateFontControls(subset()); } } });
   const sel = uiSelect({ id: `ctl-${key}`, label, menuWidth: 320,
     onChange: (v) => {
       if (v === CUSTOM_FONT) { input.classList.remove("hidden"); input.value = ""; input.focus(); return; }
@@ -2879,14 +3218,17 @@ let layoutTimer = null;
 function queueLayout(key, value, delay = 300) {
   pendingLayout[key] = value;
   clearTimeout(layoutTimer);
-  layoutTimer = setTimeout(() => {
-    const patch = { ...pendingLayout };
-    for (const k in pendingLayout) delete pendingLayout[k];
-    mutateSubset((x) => {
-      x.layout = x.layout || {};
-      for (const [k, val] of Object.entries(patch)) { if (val === undefined) delete x.layout[k]; else x.layout[k] = val; }
-    }).then(() => { updateLayoutPanel(); if ("bullet_min" in patch || "bullet_max" in patch) paintLines(); });
-  }, delay);
+  layoutTimer = setTimeout(flushLayout, delay);
+}
+function flushLayout() {
+  clearTimeout(layoutTimer);
+  const patch = { ...pendingLayout };
+  if (!Object.keys(patch).length) return Promise.resolve(true);
+  for (const k in pendingLayout) delete pendingLayout[k];
+  return mutateSubset((x) => {
+    x.layout = x.layout || {};
+    for (const [k, val] of Object.entries(patch)) { if (val === undefined) delete x.layout[k]; else x.layout[k] = val; }
+  }).then((ok) => { updateLayoutPanel(); if ("bullet_min" in patch || "bullet_max" in patch) paintLines(); return ok; });
 }
 
 function scheduleRender(delay = 600) {
@@ -2897,7 +3239,7 @@ function scheduleRender(delay = 600) {
 async function doRender() {
   const r = ui.render;
   if (!ui.subsetId) { clearPages(); setBadge(null); return; }
-  if (VS.viewing && VS.viewing.subset === ui.subsetId) return;   // it shows a kept version, not now
+  if (viewingKept()) return;   // it shows a kept version, not now
   if (r.busy) { r.again = true; return; }
   r.busy = true;
   const vid = ui.subsetId;
@@ -2908,16 +3250,16 @@ async function doRender() {
   try {
     const res = await api("POST", `/api/subsets/${encodeURIComponent(vid)}/render`);
     clearTimeout(busyTimer);
-    if (vid === ui.subsetId && !(VS.viewing && VS.viewing.subset === vid)) {
+    if (vid === ui.subsetId && !viewingKept()) {
       r.last = res;
-      if (res.ok) { ui.lines[res.lang] = res.lines || {}; ui.meta[res.lang] = res.meta || {}; ui.linesFor[res.lang] = vid; ui.missing = res.missing || []; }
+      if (res.ok) { ui.wide = res.wide || []; ui.lacking = res.lacking || []; ui.lines[res.lang] = res.lines || {}; ui.meta[res.lang] = res.meta || {}; ui.linesFor[res.lang] = vid; ui.missing = res.missing || []; }
       await showPages(res);
       setBadge(res);
       paintLines();
     }
   } catch (e) {
     clearTimeout(busyTimer);
-    setBadge({ ok: false, errors: [e.message] });
+    if (vid === ui.subsetId && !viewingKept()) setBadge({ ok: false, errors: [e.message] });   // another one is shown by now
   } finally {
     await measured;
     r.busy = false;
@@ -2941,7 +3283,7 @@ async function measureEditLang(vid) {
 function renderIssues() {
   const box = $("#issues");
   const v = subset();
-  if (!v || !S || (VS.viewing && VS.viewing.subset === v.id)) { box.classList.add("hidden"); return; }   // they're about now, not a kept version
+  if (!v || !S || viewingKept()) { box.classList.add("hidden"); return; }   // they're about now, not a kept version
   const lang = v.lang;
   const long = longBullets(lang);
   const metas = metaProblems(lang);
@@ -2967,8 +3309,40 @@ function renderIssues() {
       { label: t("Let AI fill in the {lang} version", { lang: langName(lang) }), icon: "sparkle", disabled: !ui.chat.available, onClick: () => aiBatch("batch_translate", { target: lang }) },
     ], { minWidth: 280 }) }, icon("translate"), t("{n} entry lacks {lang}", { n: missing.length, lang: langName(lang) }, "{n} entries lack {lang}")));
   }
+  items.push(...pageIssues());
   box.replaceChildren(...items);
   box.classList.toggle("hidden", !items.length);
+}
+
+// what the page can't show, found while it was set (resume/render/latex.py): text past the margin, which a one-page
+// badge says nothing about, and characters the fonts have no shape for
+function pageIssues() {
+  const out = [];
+  const wide = (ui.wide || []).map((w) => {
+    const e = entryById(w.where), sec = w.where.startsWith("s:") ? sectionById(w.where.slice(2)) : null;
+    if (w.where && !e && !sec) return null;   // deleted since
+    return { label: e ? display(e.title) || entryLabel(e) : sec ? display(sec.title) || sec.id : t("Profile"), icon: "alert",
+      onClick: () => (e ? select("entry", e.id) : select(sec ? "sections" : "profile")) };
+  }).filter(Boolean);
+  if (wide.length) {
+    out.push(h("button", { class: "issue warn", "aria-haspopup": "menu", onclick: (ev) => openMenu(ev.currentTarget, [
+      { header: t("Text here runs past the right margin and may be cut off. Please shorten it, or break up a long web address or word") }, ...wide,
+    ], { minWidth: 280 }) }, icon("alert"), t("{n} place runs past the margin", { n: wide.length }, "{n} places run past the margin")));
+  }
+  const lacking = ui.lacking || [];
+  if (lacking.length) {
+    const v = subset();
+    const inIt = (x) => lacking.some((c) => JSON.stringify(x).includes(c));
+    const mine = (isAll() ? entries() : (v.entries || []).map(entryById).filter(Boolean)).filter((e) => inIt([e.title, e.subtitle, e.location, e.link, e.bullets, e.tech]));
+    out.push(h("button", { class: "issue warn", "aria-haspopup": "menu", onclick: (ev) => openMenu(ev.currentTarget, [
+      { header: t("The resume's fonts lack these characters and print an empty box instead. Please remove them, or choose another font") },
+      ...mine.map((e) => ({ label: display(e.title) || entryLabel(e), icon: "alert", onClick: () => select("entry", e.id) })),
+      (inIt((doc().profile || {}).contacts || []) || inIt([(doc().profile || {}).name, v.headline])) && { label: t("Profile"), icon: "alert", onClick: () => select("profile") },
+      "sep",
+      { label: t("Choose another font…"), hint: t("Layout"), icon: "sliders", onClick: () => { ui.layoutOpen = true; renderPreviewToolbar(); } },
+    ].filter(Boolean), { minWidth: 280 }) }, icon("alert"), t("Characters that cannot be printed: {chars}", { chars: lacking.join(" ") })));
+  }
+  return out;
 }
 
 async function jumpToSubtitle(id, lang) {
@@ -3059,9 +3433,14 @@ async function showPages(res) {
     res.images > 1 ? h("span", { class: "plabel" }, i === 0 || all ? t("Page {n}", { n: i + 1 }) : `${t("Page {n}", { n: i + 1 })} · ${t("over one page")}`) : null, img)));
 }
 
+async function openExported(path) {
+  const r = await api("POST", "/api/reveal", { path }).catch(() => ({}));
+  if (!r.ok) toast(t("The folder could not be opened: {path}", { path }), { ms: 6000 });
+}
+
 async function exportPdf() {
-  if (VS.viewing && VS.viewing.subset === ui.subsetId) return exportVersion(VS.viewing.subset, VS.viewing.n);   // what the preview shows
-  await saveDraft();
+  if (viewingKept()) return exportVersion(VS.viewing.subset, VS.viewing.n);   // what the preview shows
+  const saved = await saveDraft();
   $("#export-btn").disabled = true;
   try {
     const r = await api("POST", `/api/subsets/${encodeURIComponent(ui.subsetId)}/export`);
@@ -3069,8 +3448,9 @@ async function exportPdf() {
     setBadge(r);
     await showPages(r);
     const file = r.exported.pdf.split(/[\\/]/).pop();
-    toast(r.pages > 1 ? t("Exported {file} (note: {n} pages)", { file, n: r.pages }) : t("Exported {file}", { file }),
-      { ms: 6000, action: { label: t("Open folder"), fn: () => api("POST", "/api/reveal", { path: r.exported.pdf }) } });
+    toast(!saved ? t("Exported {file} without your latest edits, which are not saved yet", { file })
+      : r.pages > 1 ? t("Exported {file} (note: {n} pages)", { file, n: r.pages }) : t("Exported {file}", { file }),
+    { ms: 6000, warn: !saved, action: { label: t("Open folder"), fn: () => openExported(r.exported.pdf) } });
   } catch (e) { toast(t("Export failed: {error}", { error: e.message })); }
   finally { $("#export-btn").disabled = !subset(); }
 }
@@ -3123,7 +3503,7 @@ function connect() {
   // started meanwhile showed only "Working…", its steps and its question never came (CI, 2026-12-01)
   es.onopen = () => {
     clearTimeout(timer); timer = null; bar.classList.add("hidden");
-    if (S) { refresh(); checkEvidence(); }
+    if (S) { saveAll(); refresh(); checkEvidence(); }   // what failed while the service was away goes first
     chatCatchUp().finally(first);
   };
   es.onerror = () => {
@@ -3189,7 +3569,7 @@ function wire() {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && ["1", "2", "3", "4", "5"].includes(e.key) && (e.key !== "2" || jobsOn())) { e.preventDefault(); setWorkspace({ 1: "resume", 2: "jobs", 3: "fill", 4: "plan", 5: "interview" }[e.key]); }
     // Ctrl+6…9: the plugins' workspaces, in the top bar's order (web/plugins.js)
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[6-9]$/.test(e.key) && pluginsInBar()[e.key - 6]) { e.preventDefault(); setWorkspace("p." + pluginsInBar()[e.key - 6].id); }
-    if (e.key === "Escape" && !Float.cur && ui.layoutOpen) { ui.layoutOpen = false; renderPreviewToolbar(); }
+    if (e.key === "Escape" && !Float.cur && ui.layoutOpen && !$("#modal-root").firstChild) { ui.layoutOpen = false; renderPreviewToolbar(); }
   });
   window.addEventListener("beforeunload", () => {
     leaving = true;
@@ -3197,7 +3577,6 @@ function wire() {
     const field = document.activeElement;
     if (field && field.matches && field.matches("input, textarea")) field.blur();   // a field saved when it is left
     saveDraft();
-    if (ui.headPending) ui.headPending();
     ivFlushAll();
   });
   $("#editor").addEventListener("scroll", spyNow, { passive: true });

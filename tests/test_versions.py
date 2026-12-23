@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from core.store import to_plain
 from resume import model
 from resume.service import Studio
@@ -162,3 +164,258 @@ def test_versions_over_http(server):
     assert code == 200 and r["entries"] == []
     code, r = server.req("POST", "/api/subsets/RES-TECH-EN/versions/1/restore")
     assert code == 200 and r["subset_versions"]["RES-TECH-EN"]["latest"] == 1    # nothing changed: no extra version
+
+
+# ---- ids, files and histories (review, 2026-12-24) ------------------------------
+def rename(st: Studio, old: str, new: str) -> None:
+    edit_subset(st, old, lambda v: v.update(id=new))
+
+
+def notes(st: Studio, sid: str) -> list[str]:
+    return [v["note"] for v in st.versions.all(sid)]
+
+
+def test_ids_in_any_script_keep_their_own_history(data_file):
+    """算法 and 后端 were both "_.json": one history for two subsets."""
+    st = Studio(data_file)
+    rename(st, "RES-TECH-EN", "算法")
+    rename(st, "RES-TECH-ZH", "后端")
+    st.commit_subset("算法", "from A")
+    st.commit_subset("后端", "from B")
+    assert (notes(st, "算法"), notes(st, "后端")) == (["from A"], ["from B"])
+    assert (st.store.state_dir / "subsets" / "算法.json").is_file()
+    builds = {st._safe(x) for x in ("算法", "后端", "_", "a/b", "a_b", "a b")}
+    assert len(builds) == 6 and all(b.isascii() for b in builds)
+
+
+def test_ids_no_file_can_be_called_still_get_files_of_their_own():
+    from resume.versions import file_name
+    ids = ["a/b", "a_b", "a:b", "CON", "con.x", "x.", "x", " x", "...", "é" * 300, "é" * 299, "算法 v2", "RES-TECH-EN"]
+    names = [file_name(i) for i in ids]
+    assert len({n.casefold() for n in names}) == len(ids)
+    assert file_name("算法 v2") == "算法 v2" and file_name("RES-TECH-EN") == "RES-TECH-EN"
+    assert all(not set(n) & set('<>:"/\\|?*') and len(n) < 100 and n == n.strip(" .") for n in names)
+
+
+def old_shared_file(st: Studio) -> list[dict]:
+    """What the window before 2026-12-24 left: two Chinese ids in one `_.json`."""
+    from resume import versions
+    doc, _ = st.store.load()
+    out = []
+    for n, (sid, note) in enumerate((("算法", "A1"), ("后端", "B1"), ("算法", "A2")), 1):
+        sub = {**to_plain(model.get_item(doc, "subset", "RES-TECH-EN")), "id": sid, "headline": note}
+        c = versions.content(doc, sub)
+        out.append({"n": n, "hash": versions.digest(c), "at": f"2026-12-0{n}T10:00:00", "note": note, "sent": True, "content": c})
+    d = st.store.state_dir / "subsets"
+    d.mkdir(parents=True)
+    (d / "_.json").write_text(json.dumps({"id": "算法", "versions": out}, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def test_an_old_shared_history_goes_to_each_of_its_subsets(data_file):
+    st = Studio(data_file)
+    was = old_shared_file(st)
+    assert st.versions.ids() == {"算法", "后端"}
+    assert notes(st, "后端") == ["B1"] and notes(st, "算法") == ["A1", "A2"]
+    assert [v["n"] for v in st.versions.all("算法")] == [1, 3]            # the numbers applications point at stay
+    d = st.store.state_dir / "subsets"
+    assert {p.name for p in d.glob("*.json")} == {"算法.json", "后端.json"}
+    assert json.loads((d / "shared" / "_.json").read_text(encoding="utf-8"))["versions"] == was   # kept whole besides
+    assert st.versions.get("后端", 1)["note"] == "A1"                     # pinned while the two shared a file
+    assert st.versions.get("后端", 1)["content"]["subset"]["id"] == "后端"
+    again = Studio(data_file)
+    assert notes(again, "算法") == ["A1", "A2"] and notes(again, "_") == []
+
+
+def test_a_split_cut_short_is_finished_and_repeats_nothing(data_file):
+    st = Studio(data_file)
+    was = old_shared_file(st)
+    d = st.store.state_dir / "subsets"
+    (d / "算法.json").write_text(json.dumps({"id": "算法", "versions": [was[0]]}, ensure_ascii=False), encoding="utf-8")
+    assert notes(st, "算法") == ["A1", "A2"] and notes(st, "后端") == ["B1"]
+
+
+def test_a_split_never_writes_over_a_damaged_history(data_file):
+    st = Studio(data_file)
+    old_shared_file(st)
+    d = st.store.state_dir / "subsets"
+    (d / "算法.json").write_text('{"id": "算法", "versions": [{"n": 1, "no', encoding="utf-8")
+    before = (d / "算法.json").read_bytes()
+    st.versions.all("算法")
+    st.versions.all("后端")
+    assert (d / "算法.json").read_bytes() == before and "A2" in (d / "_.json").read_text(encoding="utf-8")
+
+
+def test_an_old_history_of_one_subset_moves_to_its_new_name(data_file):
+    st = Studio(data_file)
+    old_shared_file(st)
+    d = st.store.state_dir / "subsets"
+    data = json.loads((d / "_.json").read_text(encoding="utf-8"))
+    data["versions"] = [v for v in data["versions"] if v["note"] != "B1"]
+    (d / "_.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    assert notes(st, "算法") == ["A1", "A2"] and not (d / "_.json").exists() and not (d / "shared").exists()
+
+
+def test_an_id_whose_versions_are_kept_is_refused(data_file):
+    """Renamed onto a deleted subset's id, a subset replaced what that one had sent."""
+    st = Studio(data_file)
+    st.commit_subset("RES-TECH-EN", "sent for EN", sent=True)
+    st.commit_subset("RES-TECH-ZH", "sent for ZH", sent=True)
+    st.delete_subset("RES-TECH-ZH")
+    for new in ("RES-TECH-ZH", "res-tech-zh"):
+        with pytest.raises(ValueError):
+            rename(st, "RES-TECH-EN", new)
+    assert notes(st, "RES-TECH-ZH") == ["sent for ZH"] and notes(st, "RES-TECH-EN") == ["sent for EN"]
+    with pytest.raises(ValueError):                                    # and the store itself never writes one over
+        st.versions.rename("RES-TECH-EN", "RES-TECH-ZH")
+    rename(st, "RES-TECH-EN", "Res-Tech-En")                           # its own id in other letters is no one else's
+    assert notes(st, "Res-Tech-En") == ["sent for EN"]
+
+
+def test_a_history_that_cannot_be_read_is_never_written_over(data_file):
+    st = Studio(data_file)
+    st.commit_subset("RES-TECH-EN", "first")
+    p = st.store.state_dir / "subsets" / "RES-TECH-EN.json"
+    p.write_text(p.read_text(encoding="utf-8")[:-20], encoding="utf-8")   # damaged
+    st.commit_subset("RES-TECH-EN", "second")
+    kept = list(p.parent.glob("RES-TECH-EN.json.unreadable-*"))
+    assert len(kept) == 1 and "first" in kept[0].read_text(encoding="utf-8")
+
+
+def test_a_renamed_section_takes_its_entries_and_versions_along(data_file):
+    st = Studio(data_file)
+    edit_subset(st, "RES-TECH-EN", lambda v: v.update(sections=["projects", "education"]))
+    edit_subset(st, "RES-TECH-ZH", lambda v: v.update(hide_sections=["projects"]))
+    st.commit_subset("RES-TECH-EN", sent=True)
+    secs = to_plain(st.store.load()[0]["sections"])
+    secs[2]["id"] = "work-I-did"
+    st.update_item("sections", None, secs, None, {"projects": "work-I-did"})
+    doc = to_plain(st.store.load()[0])
+    assert [e["section"] for e in doc["entries"]][1:3] == ["work-I-did"] * 2
+    assert next(v for v in doc["subsets"] if v["id"] == "RES-TECH-EN")["sections"] == ["work-I-did", "education"]
+    assert next(v for v in doc["subsets"] if v["id"] == "RES-TECH-ZH")["hide_sections"] == ["work-I-did"]
+    sec = model.build_view(doc, model.get_item(doc, "subset", "RES-TECH-EN"))["sections"][0]
+    assert [e["id"] for e in sec["entries"]] == ["EXP-002", "EXP-003"] and sec["fit"]   # still held to the length range
+    status = st.state()["subset_versions"]["RES-TECH-EN"]
+    assert not status["changed"] and status["next"] == "1.1"                            # what was sent reads the same
+    st.restore_version("RES-TECH-EN", 1)
+    assert [s["id"] for s in to_plain(st.store.load()[0]["sections"])] == ["education", "experience", "work-I-did", "skills"]
+
+
+def test_two_sections_change_ids_at_once(data_file):
+    """One takes the id the other gives up in the same save."""
+    st = Studio(data_file)
+    st.commit_subset("RES-TECH-EN", sent=True)
+    secs = to_plain(st.store.load()[0]["sections"])
+    secs[0]["id"], secs[2]["id"] = "projects", "own"
+    st.update_item("sections", None, secs, None, {"education": "projects", "projects": "own"})
+    doc = to_plain(st.store.load()[0])
+    assert [e["section"] for e in doc["entries"]][:3] == ["projects", "own", "own"]
+    assert not st.state()["subset_versions"]["RES-TECH-EN"]["changed"]
+
+
+def contacts_on(st: Studio, sid: str) -> list[str]:
+    doc, _ = st.store.load()
+    return [c["value"] for c in model.build_view(doc, model.get_item(doc, "subset", sid))["profile"]["contacts"]]
+
+
+def edit_contacts(st: Studio, fn) -> None:
+    p = to_plain(st.store.load()[0]["profile"])
+    fn(p["contacts"])
+    st.update_item("profile", None, p, None)
+
+
+def test_a_hidden_contact_stays_hidden_under_a_new_label(data_file):
+    st = Studio(data_file)
+    phone = "+61 400 000 000"
+    assert phone not in contacts_on(st, "RES-TECH-ZH")
+    edit_contacts(st, lambda c: c[2].update(label="mobile"))
+    assert phone not in contacts_on(st, "RES-TECH-ZH") and phone in contacts_on(st, "RES-TECH-EN")
+    edit_contacts(st, lambda c: c[2].update(label=""))
+    assert len(contacts_on(st, "RES-TECH-ZH")) == 2
+    edit_contacts(st, lambda c: c[2].update(label="tel", value="+61 411 111 111"))      # both at once
+    assert len(contacts_on(st, "RES-TECH-ZH")) == 2
+    edit_contacts(st, lambda c: c[0].update(label="tel"))                              # a shown one takes the same label
+    assert contacts_on(st, "RES-TECH-ZH") == ["alex@example.com", "github.com/alexchen"]
+    edit_contacts(st, lambda c: c.append({"label": "tel", "value": "new"}))
+    assert contacts_on(st, "RES-TECH-ZH") == ["alex@example.com", "github.com/alexchen", "new"]
+    edit_contacts(st, lambda c: c.pop(0))
+    assert contacts_on(st, "RES-TECH-ZH") == ["github.com/alexchen", "new"]
+
+
+def test_two_contacts_without_a_label_hide_one_by_one(data_file):
+    st = Studio(data_file)
+    edit_contacts(st, lambda c: c.extend([{"label": "", "value": "one"}, {"label": "", "value": "two"}]))
+    st.hide_contact("RES-TECH-EN", 3, "", True)
+    assert contacts_on(st, "RES-TECH-EN")[-2:] == ["+61 400 000 000", "two"]
+    assert contacts_on(st, "RES-TECH-ZH")[-2:] == ["one", "two"]
+    st.hide_contact("RES-TECH-EN", 3, "", False)
+    assert contacts_on(st, "RES-TECH-EN")[-2:] == ["one", "two"]
+    assert "hide_contacts" not in model.get_item(st.store.load()[0], "subset", "RES-TECH-EN")
+
+
+def test_going_back_to_an_older_profile_shows_no_hidden_contact(data_file):
+    st = Studio(data_file)
+    st.commit_subset("RES-TECH-EN")
+    edit_contacts(st, lambda c: c[2].update(label="mobile"))
+    st.restore_version("RES-TECH-EN", 1)                               # the label is "phone" again
+    assert "+61 400 000 000" not in contacts_on(st, "RES-TECH-ZH")
+
+
+def test_a_deleted_subset_and_entry_come_back_as_they_were(data_file):
+    st = Studio(data_file)
+    before = st.state()["doc"]
+    st.commit_subset("RES-TECH-EN", "kept")
+    st.delete_subset("RES-TECH-EN")
+    st.put_back("subset", before["subsets"][1], 1)
+    st.delete_entry("EXP-003")
+    st.put_back("entry", before["entries"][2], 2, {"RES-TECH-EN": 2, "RES-TECH-ZH": 2})
+    after = st.state()["doc"]
+    assert after["entries"] == before["entries"] and after["subsets"] == before["subsets"]
+    assert notes(st, "RES-TECH-EN") == ["kept"]
+    with pytest.raises(ValueError):
+        st.put_back("subset", before["subsets"][1], 1)
+
+
+def test_the_first_entry_of_a_file_without_sections_is_on_a_resume(data_file):
+    st = Studio(data_file)
+    st.update_item("sections", None, [], None)
+    eid, s = st.create_entry("projects")
+    assert next(e for e in s["doc"]["entries"] if e["id"] == eid)["section"] in [x["id"] for x in s["doc"]["sections"]]
+
+
+def test_exports_follow_an_absolute_folder(data_file, tmp_path):
+    st = Studio(data_file)
+    settings = to_plain(st.store.load()[0]["settings"])
+    st.update_item("settings", None, {**settings, "export_dir": str(tmp_path / "far")}, None)
+    assert st.export_dir() == tmp_path / "far"
+
+
+def test_a_subset_deleted_while_its_preview_is_made_is_said_to_be_gone(data_file, monkeypatch):
+    st = Studio(data_file)
+    sub = st.state()["doc"]["subsets"][-1]
+    at = len(st.state()["doc"]["subsets"]) - 1
+    calls = []
+
+    def vanished(*_):   # the build folder went with the subset
+        calls.append(1)
+        if len(calls) == 1:
+            st.delete_subset(sub["id"])
+        raise NotADirectoryError(267, "gone")
+
+    monkeypatch.setattr(st, "_render_view", vanished)
+    with pytest.raises(KeyError):
+        st.render(sub["id"])
+    assert len(calls) == 1
+    # deleted and brought back meanwhile: made again
+    st.put_back("subset", sub, at)
+    calls.clear()
+
+    def once(*_):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("gone")
+        return {"ok": True}
+
+    monkeypatch.setattr(st, "_render_view", once)
+    assert st.render(sub["id"])["ok"]

@@ -19,7 +19,7 @@ from interview import store as iv_store
 
 from . import evidence, model, prompts
 from .evidence import EvidenceTracker
-from .service import Conflict, Studio
+from .service import Conflict, Gone, Studio
 
 
 def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTracker, hub: AgentHub,
@@ -65,11 +65,35 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         if kind not in model.KINDS:
             raise HttpError(400, f"unknown kind {kind}")
         try:
-            return studio.update_item(kind, b.get("id"), b.get("data"), b.get("base"))
+            renames = b.get("renames") if isinstance(b.get("renames"), dict) else None
+            return studio.update_item(kind, b.get("id"), b.get("data"), b.get("base"), renames)
         except Conflict as c:
             raise HttpError(409, t("This item was just changed elsewhere (the AI or another window)"), {"current": c.current})
+        except Gone as e:
+            raise HttpError(410, str(e))
         except (KeyError, ValueError) as e:
+            raise HttpError(400, str(e.args[0]) if e.args else str(e))
+
+    @app.route("POST", "/api/put-back")
+    def put_back(req: Request):
+        """A subset or an entry deleted a moment ago, back as it was ({kind, data, at, refs})."""
+        b = body(req)
+        if b.get("kind") not in ("entry", "subset") or not isinstance(b.get("data"), dict):
+            raise HttpError(400, "kind and data required")
+        try:
+            return studio.put_back(b["kind"], b["data"], int(b.get("at") or 0), b.get("refs") or {})
+        except ValueError as e:
             raise HttpError(400, str(e))
+
+    @app.route("POST", "/api/subsets/{vid}/contact")
+    def hide_contact(req: Request):
+        b = body(req)
+        try:
+            return studio.hide_contact(req.params["vid"], int(b.get("index") or 0), str(b.get("label") or ""), bool(b.get("hide")))
+        except Conflict as c:
+            raise HttpError(409, t("This item was just changed elsewhere (the AI or another window)"), {"current": c.current})
+        except KeyError as e:
+            raise HttpError(404, str(e.args[0]))
 
     @app.route("POST", "/api/entries")
     def new_entry(req: Request):

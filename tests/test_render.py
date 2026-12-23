@@ -167,3 +167,30 @@ def test_empty_string_hides_a_bullet_in_that_language(data_file):
     assert "Not yet translated" in tex                      # missing key = falls back, and is reported
     assert {"id": "EXP-002", "fields": [], "bullets": [2]} in zh["missing"]
     assert set(zh["lines"]["EXP-002"]) == {"0", "2"}          # indexes stay the entry's own
+
+
+@needs_tex
+@pytest.mark.parametrize("template", [t["id"] for t in all_templates()])
+def test_text_past_the_margin_and_characters_without_a_shape_are_reported(data_file, template):
+    """A long address ran off the page and an emoji printed as an empty box, with nothing said (review, 2026-12-24)."""
+    st = Studio(data_file)
+    doc, _ = st.store.load()
+    v = {**to_plain(model.get_item(doc, "subset", "RES-TECH-EN")), "template": template}
+    ok = get_renderer().render(model.build_view(doc, v), data_file.parent / "ok")
+    assert ok.ok and ok.wide == [] and ok.lacking == []
+    doc["entries"][1]["link"] = "https://github.com/alexchen/" + "quizloom-lecture-slides-" * 5
+    doc["entries"][2]["bullets"][0] = "Shipped it 😀"
+    doc["profile"]["contacts"].append({"label": "linkedin", "value": "linkedin.com/in/" + "alexandra-" * 15})
+    r = get_renderer().render(model.build_view(doc, v), data_file.parent / "wide")
+    assert r.ok and [w["where"] for w in r.wide] == ["", "EXP-002"] and all(w["pt"] > 20 for w in r.wide)
+    assert r.lacking == ["😀"]
+    assert get_renderer().render(model.build_view(doc, v), data_file.parent / "wide").to_json()["wide"] == r.wide
+
+
+@needs_tex
+def test_a_font_that_is_not_installed_is_named(data_file):
+    st = Studio(data_file)
+    doc, _ = st.store.load()
+    v = {**to_plain(model.get_item(doc, "subset", "RES-TECH-EN")), "layout": {"font": "No Such Font Name That Is Rather Long Indeed"}}
+    r = get_renderer().render(model.build_view(doc, v), data_file.parent / "font")
+    assert not r.ok and len(r.errors) == 1 and "No Such Font Name That Is Rather Long Indeed" in r.errors[0]
