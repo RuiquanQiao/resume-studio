@@ -5349,3 +5349,48 @@ def test_the_subtitle_and_tech_line_is_measured_only_where_the_range_holds(page,
     row("education").locator(".fit-toggle").click()
     wait_until(lambda: next(s for s in state(server)["doc"]["sections"] if s["id"] == "education").get("fit") is True,
                msg="education held to the range")
+
+
+def test_a_listed_companys_market_value_is_todays(page_all, server):
+    """User, 2026-12-23: a market value changes every day, so it is read from the exchange when it is shown (in the
+    table, on the company's page, in the directory), and how the revenue is going is worked out from its growth."""
+    from jobhunt import quotes
+    answer = {"cap": "19127.50"}
+
+    def fetch(url):
+        f = [""] * 60
+        f[1], f[30], f[45] = "宁德时代", "20261223150000", answer["cap"]
+        return f'v_sz300750="{"~".join(f)}";'.encode("gbk")
+    q = server.inst.hunt.quotes
+    q.off, q.fetch = False, fetch
+    src = "https://example.com/annual"
+    st, d = server.req("POST", "/api/hunt/companies", {"name": "宁德时代", "facts": {"listed": "yes", "ticker": "深交所 300750", "growth": 17.0,
+        "cap": {"value": 1.5e12, "currency": "CNY", "as_of": "2026-12-01", "source": src}, "revenue": {"value": 4.237e11, "currency": "CNY", "as_of": "2025-12", "source": src}}})
+    cid = d["company"]["id"]
+    q.read(["sz300750"])
+    pg = page_all
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=companies]")
+    row = pg.locator(f".dbv-view tr[data-id='{cid}'] .str-lines")
+    row.wait_for()
+    assert "1.913 万亿元" in row.inner_text() and "稳步增长 +17%" in row.inner_text()
+    pg.screenshot(path=str(ART / "quotes-table.png"))
+    pg.click(f".dbv-view tr[data-id='{cid}'] .dbv-title")
+    tile = pg.locator(".str-tile[data-point=cap]")
+    tile.wait_for()
+    assert "截至 2026-12-23" in tile.inner_text() and "自动更新" in tile.inner_text()
+    tile.scroll_into_view_if_needed()
+    pg.screenshot(path=str(ART / "quotes-page.png"))
+    answer["cap"] = "20000"                                                     # the market moved while the page is open
+    q.known["sz300750"]["at"] = 0
+    q.want(["sz300750"])
+    pg.wait_for_selector(".str-tile[data-point=cap] :text('2 万亿元')")
+    # what the user types is what shows from then on, and the file was never given a quote before that
+    assert server.inst.hunt.company(cid)["facts"]["cap"]["value"] == 1.5e12
+    server.req("PUT", f"/api/hunt/companies/{cid}", {"facts": {"cap": {"value": 7e11, "currency": "CNY"}}})
+    pg.wait_for_selector(".str-tile[data-point=cap] :text('7,000 亿元')")
+    pg.click(".hunt-back")
+    pg.click("#hunt-directory")
+    pg.fill("#dir-search", "宁德时代")
+    pg.wait_for_selector("#dir-list .dir-row:has(.dir-n:text-is('宁德时代')) .str-lines :text('2 万亿元')")
+    pg.screenshot(path=str(ART / "quotes-directory.png"))

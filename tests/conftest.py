@@ -253,6 +253,8 @@ os.environ["STUDIO_PROVIDERS"] = "off"
 os.environ["STUDIO_REPLAY"] = "off"
 # and whether GitHub has a newer employer directory (jobhunt/directory.py): tests hand in what it answers
 os.environ["STUDIO_DIRECTORY_UPDATE"] = "off"
+# and what the listed companies are worth today (jobhunt/quotes.py): tests hand in what the exchange answers
+os.environ["STUDIO_QUOTES"] = "off"
 # the user's own Claude Code settings (a model picked there, say) never reach the fake one's answers
 os.environ["CLAUDE_CONFIG_DIR"] = str(ROOT / ".cache" / "claude-config")
 os.environ.pop("ANTHROPIC_MODEL", None)

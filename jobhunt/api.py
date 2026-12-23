@@ -25,7 +25,7 @@ from resume.skills import levels as skill_levels
 from resume.service import Studio
 
 from . import geo as place_list
-from . import directory, ics, logos, natures, reader, strength, visas, writing
+from . import directory, ics, logos, natures, quotes, reader, strength, visas, writing
 from .geo import Geo
 from .history import History, describe
 from .logos import fetch_logo, fetch_logo_in_browser
@@ -149,7 +149,71 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
     # the employer directory, shipped with the app; a newer copy from GitHub at most once a day, off the start
     employers = directory.Directory(studio.store.cache_dir)
     hunt.directory = employers
-    employers.check_later(on_update=lambda: app.bus.publish("hunt", {"directory": True}))
+
+    def renew_facts() -> int:
+        """The figures the user's companies took from the directory follow it to a newer year; once per copy of it."""
+        mark = employers.cache / "renewed.txt" if employers.cache else None
+        now = directory.version(employers.index())
+        if mark is None or not now or (mark.exists() and mark.read_text(encoding="utf-8") == now):
+            return 0
+        cs = hunt.companies()
+        mine, found = directory.Matcher(cs), {}
+        for cc in employers.index()["countries"]:
+            for r in employers.rows(cc["code"]):
+                hit = mine.find(r)
+                if hit:
+                    found.setdefault(hit["id"], []).append((cc["code"], r))
+        n = 0
+        for c in cs:
+            rs = found.get(c["id"]) or []
+            home = natures.country(c.get("nature") or "")
+            rs = [r for cc, r in rs if len(rs) == 1 or cc == home]
+            new = directory.newer_facts(c, rs[0]) if len(rs) == 1 else {}
+            if new:
+                hunt.fill(c["id"], {"facts": new})
+                n += 1
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(now, encoding="utf-8")
+        if n:
+            app.bus.publish("hunt", {})
+        return n
+    hunt.renew_facts = renew_facts   # tests reach it through the tracker
+
+    def renew_quietly() -> None:
+        try:
+            renew_facts()
+        except Exception:  # noqa: BLE001 (a file being written meanwhile: the next start does it)
+            pass
+    if os.environ.get("STUDIO_DIRECTORY_UPDATE", "on") != "off":
+        t_renew = threading.Timer(8, renew_quietly)   # off the start
+        t_renew.daemon = True
+        t_renew.start()
+
+    def directory_came() -> None:
+        renew_quietly()
+        app.bus.publish("hunt", {"directory": True})
+    employers.check_later(on_update=directory_came)
+    # what the listed companies are worth today, read when a window looks and every quarter of an hour while one is open
+    market = quotes.Quotes(studio.store.cache_dir, on_change=lambda: app.bus.publish("hunt", {}))
+    hunt.quotes = market
+
+    def with_quote(c: dict) -> dict:
+        """The company's facts with its market value as last quoted; the file keeps its own."""
+        return market.lay(c.get("facts"), [c.get("name") or "", *(c.get("aliases") or [])], c.get("kept") or [])
+
+    def tickers(cs: list[dict]) -> list[str]:
+        return [q for c in cs if (f := c.get("facts") or {}).get("ticker") and f.get("listed") != "no" for q in quotes.codes(f["ticker"])]
+
+    def watch_market() -> None:
+        while True:
+            time.sleep(quotes.FRESH)
+            try:
+                if app.bus.listeners():
+                    market.want(tickers(hunt.companies()))
+            except Exception:  # noqa: BLE001 (a file being written: the next look reads it)
+                pass
+    if not market.off:
+        threading.Thread(target=watch_market, name="hunt-market", daemon=True).start()
     geo = Geo(hunt.dir, cache_dir=studio.store.cache_dir)
     scanner = Scanner(hunt, posts, tool, browser, lambda: app.bus.publish("hunt", {}))
     hunt.scanner = scanner   # the app (and tests) reach the scanner through the tracker
@@ -519,7 +583,8 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         evs = [e for e in hunt.events() if e["app"] in {a["id"] for a in apps}]
         st = scanner.live_state(c)
         trs = posts.tracks()
-        return {"company": {**c, **employer(c, work()), "logo_url": logo_url(c), "subset_label": subset_label(doc, c.get("subset") or ""),
+        market.want(tickers([c]))
+        return {"company": {**c, "facts": with_quote(c), **employer(c, work()), "logo_url": logo_url(c), "subset_label": subset_label(doc, c.get("subset") or ""),
                             "research": research(c, apps, resume_langs(doc)), "owner_missing": owner_missing(c),
                             "subset_exists": bool(c.get("subset")) and model.get_item(doc, "subset", c["subset"]) is not None},
                 "applications": apps, "events": evs,
@@ -682,7 +747,9 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         apps_of: dict[str, list[dict]] = {}
         for a in tb["applications"]:
             apps_of.setdefault(a["company"], []).append(a)
+        market.want(tickers(tb["companies"]))
         for c in tb["companies"]:
+            c["facts"] = with_quote(c)
             c["logo_url"] = logo_url(c, logos)
             c.update(employer(c, w))
             c["research"] = research(c, apps_of.get(c["id"]) or [], langs)
@@ -968,10 +1035,12 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         written or as a registered name (directory.Matcher)."""
         mine = mine or directory.Matcher(hunt.companies())
         out = []
-        for r in rows:
+        facts = [directory.facts_of(r) for r in rows]
+        market.want(tickers([{"facts": f} for f in facts]), wait=1.5)   # a page of rows: held briefly for today's values
+        for r, f in zip(rows, facts):
             hit = mine.find(r)
             out.append({**directory.public(r), "nature": directory.nature_of(r.get("nature") or "", r.get("parent") or ""),
-                        "industries": directory.industries_of(r), "facts": directory.facts_of(r),
+                        "industries": directory.industries_of(r), "facts": market.lay(f, directory.row_names(r)),
                         "logo_url": f"/api/hunt/directory/logos/{r['logo']}" if r.get("logo") else "",
                         "added": {"id": hit["id"], "name": hit["name"]} if hit else None})
         return out

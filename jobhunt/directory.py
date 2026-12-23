@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from . import natures, strength
+from . import natures, quotes, strength
 from core.atomic import replace as atomic_replace
 
 BUNDLED = Path(__file__).resolve().parent / "data" / "directory"
@@ -127,7 +127,8 @@ def facts_of(rec: dict) -> dict:
         if f.get(k) is not None and f.get("currency"):
             out[k] = {"value": f[k], "currency": f["currency"], "as_of": f.get("period") or "", "source": src}
     if f.get("cap") and f.get("cap_currency"):
-        out["cap"] = {"value": f["cap"], "currency": f["cap_currency"], "as_of": f.get("cap_date") or "", "source": src}
+        out["cap"] = {"value": f["cap"], "currency": f["cap_currency"], "as_of": f.get("cap_date") or "",
+                      "source": quotes.page(quoted[0]) if (quoted := quotes.codes(rec.get("listed") or "")) else src}
     try:
         return strength.merge({}, strength.clean_facts(out))
     except ValueError:   # a newer database's point this version doesn't know: the row still shows
@@ -581,6 +582,31 @@ class Directory:
             if r.get("updated") and on_update:
                 on_update()
         threading.Thread(target=run, daemon=True, name="hunt-directory-update").start()
+
+
+# where the directory's own figures come from: one of these in a company's facts may be renewed by a newer directory
+OURS = ("https://emweb.securities.eastmoney.com/", "https://www.wikidata.org/wiki/", "https://gu.qq.com/", quotes.TENCENT, "https://www.asx.com.au/markets/company/")
+
+
+def newer_facts(company: dict, rec: dict) -> dict:
+    """What a newer directory adds to a company's strength: a figure it lacks, or a later year's in place of one that
+    came from the directory too. One the user typed or the AI read elsewhere stays (user, 2026-12-23)."""
+    have, new = company.get("facts") or {}, facts_of(rec)
+    if bool(have.get("group")) != bool(new.get("group")) and any(have.get(k) for k in strength.FIGURES):
+        return {}   # the group's figures never stand beside the company's own
+    kept, out = set(company.get("kept") or []), {}
+    for k in strength.FIGURES:
+        a, b = have.get(k) or {}, new.get(k) or {}
+        if not b.get("source") or "facts." + k in kept or (k == "cap" and have.get("listed") == "no"):
+            continue
+        if not a or (str(a.get("source") or "").startswith(OURS) and str(b.get("as_of") or "") > str(a.get("as_of") or "")):
+            out[k] = b
+    if "revenue" in out and "facts.growth" not in kept:   # the growth is that year's
+        out["growth"] = new.get("growth")
+    for k in ("listed", "ticker", "founded", "standing", "group"):
+        if new.get(k) and not have.get(k) and "facts." + k not in kept and not (k == "ticker" and have.get("listed") == "no"):
+            out[k] = new[k]
+    return out
 
 
 def public(rec: dict) -> dict:

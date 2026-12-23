@@ -39,6 +39,13 @@ function parseAmount(s) {
   return Math.round(Number(m[1].replace("−", "-")) * (m[2] ? by[m[2].toLowerCase()] || 1 : 1));
 }
 const growthText = (g) => (g > 0 ? "+" : "") + g + "%";
+// how its revenue is going, by rule from the last full year's growth, so it changes with the figures and nobody has to
+// judge or remember it (user, 2026-12-23: "上升期" written once is out of date the next year)
+function trendText(f) {
+  if (f.growth == null) return "";
+  const word = f.growth >= 20 ? t("Growing fast") : f.growth >= 5 ? t("Growing steadily") : f.growth > -5 ? t("About level") : t("Declining");
+  return word + " " + growthText(f.growth) + (f.profit && f.profit.value < 0 ? (strZh() ? "，" : ", ") + t("loss-making") : "");
+}
 const listedText = (f) => (f.listed === "yes" ? t("Listed") : f.listed === "no" ? t("Not listed") : "");
 
 // a point's value in words, "" when it has none
@@ -57,7 +64,9 @@ function strengthLines(f, max = 4) {
   if (f.listed === "yes") add("listed", f.ticker || t("Listed"));
   else if (f.listed === "no") add("listed");
   add("cap"); add("valuation");
-  add("revenue"); add("employees");
+  add("revenue");
+  if (trendText(f)) out.push([t("Revenue trend"), trendText(f)]);
+  add("employees");
   add("funding"); add("standing"); add("profit"); add("founded");
   return out.slice(0, max);
 }
@@ -140,7 +149,7 @@ function strengthCard(c) {
   const src = (k) => f[k] && f[k].source;
   const margin = f.revenue && f.profit && f.revenue.currency === f.profit.currency && f.revenue.as_of === f.profit.as_of && f.revenue.value > 0
     ? Math.round((f.profit.value / f.revenue.value) * 1000) / 10 : null;
-  const extra = { revenue: f.growth != null && t("{x} on the year before", { x: growthText(f.growth) }), profit: margin != null && t("{x}% of revenue", { x: margin }) };
+  const extra = { revenue: f.growth != null && t("{x} on the year before", { x: trendText({ growth: f.growth }) }), profit: margin != null && t("{x}% of revenue", { x: margin }) };
   const tile = (k) => {
     const v = pointText(f, k), mine = (c.kept || []).includes("facts." + k);
     const host = src(k) ? siteName(src(k)) : "";
@@ -149,7 +158,7 @@ function strengthCard(c) {
         h("span", { class: "str-k" }, t(POINT_NAMES[k])), h("span", { class: "str-v" }, v || t("Not filled in")),
         extra[k] && h("span", { class: "str-x" }, extra[k])),
       (f[k] && f[k].as_of || host || mine) && h("div", { class: "str-src" }, f[k] && f[k].as_of && h("span", null, t("as of {date}", { date: f[k].as_of })),
-        host && h("a", { href: src(k), "data-ext": "", title: src(k) }, t("Source")), mine && h("span", null, t("yours: the AI leaves it"))));
+        f[k] && f[k].live && h("span", { class: "str-live" }, t("updates by itself")), host && h("a", { href: src(k), "data-ext": "", title: src(k) }, t("Source")), mine && h("span", null, t("yours: the AI leaves it"))));
   };
   const points = ["listed", ...(f.listed === "yes" || f.ticker ? ["ticker"] : []), ...(f.listed !== "no" || f.cap ? ["cap"] : []),
     ...(f.listed !== "yes" || f.valuation ? ["valuation"] : []), ...(f.listed !== "yes" || f.funding ? ["funding"] : []),
