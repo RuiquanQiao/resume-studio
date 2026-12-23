@@ -71,6 +71,7 @@
 
   const all = [...document.body.querySelectorAll("*")].filter((el) =>
     !["SCRIPT", "STYLE", "svg", "path", "IFRAME", "IMG", "CANVAS", "BR", "OPTION"].includes(el.tagName)
+    && css(el).clipPath !== "inset(50%)"   // a label kept for screen readers only (style.css, icon-only buttons)
     && !(el instanceof SVGElement) && !skipped(el) && shown(el) && inView(el));
 
   // lines a text node is laid out on
