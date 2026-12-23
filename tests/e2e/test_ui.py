@@ -64,7 +64,9 @@ def page_all(browser_ctx, server):
     pg.goto(server.url)
     pg.wait_for_selector(".entry")
     wait_rendered(pg)
+    OPEN[:] = [pg]
     yield pg
+    OPEN.clear()
     pg.close()
     assert not errors, errors
 
@@ -104,6 +106,19 @@ def drag(pg, what: str, onto: str, marked: str, at: dict | None = None) -> None:
     pg.mouse.up()
 
 
+OPEN: list = []   # the page of the test running now
+
+
+def rest(seconds: float) -> None:
+    """A pause that lets the browser go on. In time.sleep nothing reads what Playwright's driver writes; its pipe fills
+    (it writes blocking on Windows), and with a route set the page's own requests go through that driver: a message sent
+    just before never reached the server, for as long as the test waited for it (CI, 2026-12-23)."""
+    try:
+        OPEN[-1].wait_for_timeout(seconds * 1000)
+    except Exception:  # noqa: BLE001 - no page, or one already closed
+        time.sleep(seconds)
+
+
 def wait_until(fn, timeout=8.0, msg="condition"):
     end = time.time() + timeout
     while time.time() < end:
@@ -112,7 +127,7 @@ def wait_until(fn, timeout=8.0, msg="condition"):
                 return
         except Exception:
             pass
-        time.sleep(0.1)
+        rest(0.1)
     raise AssertionError(f"timed out waiting for {msg}")
 
 
@@ -1520,6 +1535,18 @@ def test_a_chat_fetched_before_its_events_never_wipes_what_they_drew(page_all, s
     pg.wait_for_selector(".msg-ai .md:has-text('你选了')")
 
 
+def test_the_page_goes_on_while_a_test_waits(page_all, server):
+    """wait_until lets the browser work: with a route set, requests the page made while a test slept waited for the
+    test, which was waiting for them (test_a_reply_started_before_the_events_connect_still_shows, CI 2026-12-23)."""
+    pg = page_all
+    pg.route("**/api/never", lambda route: route.abort())
+    pg.evaluate("""() => { setTimeout(async () => {
+        for (let i = 0; i < 400; i++) await fetch('/api/plugins?' + 'x'.repeat(1500) + i);
+        await fetch('/api/hunt/companies', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"name": "页面请求"}' });
+      }, 0); }""")
+    wait_until(lambda: any(c["name"] == "页面请求" for c in server.req("GET", "/api/hunt")[1]["companies"]), timeout=30, msg="the page's last request")
+
+
 def test_a_reply_started_before_the_events_connect_still_shows(page_all, server, fake_claude):
     """CI, 2026-12-01: a message sent right after the window opened, before its events had connected, showed
     "工作中…" and nothing else: the reply's steps and its permission card were told before the page listened, and
@@ -2143,7 +2170,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         # the company is being read (blocked on its site): the window's last repaint of the run has come
         end = time.time() + 15
         while "C1" not in hunt.scanner.running and time.time() < end:
-            time.sleep(0.05)
+            rest(0.05)
         quiet(pg)
         pg.mouse.move(0, 0)
         width = "document.querySelector('#hunt-scan-all').getBoundingClientRect().width"
@@ -2172,7 +2199,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         assert hunt.scanner.batch is None and hunt.scanner.running == {}
     finally:
         gate.set()
-    time.sleep(0.5)
+    rest(0.5)
     assert [p for p in hunt.scanner.postings.all("C1")] == []                               # nothing read half-way was kept
     # the company's own Scan button stops that company the same way, also when Stop is pressed before the server
     # has the start: the stop went first, found nothing, and the scan then ran on (CI, 2026-12-02)
@@ -2744,7 +2771,7 @@ def test_a_search_box_takes_chinese_typed_through_an_ime(page_all, server):
     cdp.send("Input.imeSetComposition", {"text": "xing", "selectionStart": 4, "selectionEnd": 4})
     cdp.send("Input.imeSetComposition", {"text": "xinghe", "selectionStart": 6, "selectionEnd": 6})
     server.req("PUT", f"/api/hunt/companies/{made[1]}", {"note": "repaint while composing"})   # the "hunt" event repaints
-    time.sleep(0.6)
+    rest(0.6)
     assert pg.evaluate("() => document.querySelector('#table-search').dataset.mark") == "1"  # not rebuilt mid-word
     cdp.send("Input.insertText", {"text": "星河"})
     pg.wait_for_function("() => document.querySelector('#table-search').value === '星河'")
@@ -3027,7 +3054,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.fill(".float .dbv-textbox", "不要")
     pg.keyboard.press("Escape")
     pg.wait_for_selector(".float", state="detached")
-    time.sleep(0.4)
+    rest(0.4)
     assert app(a1)["referral"] == "NTA8X2"
     # the next step: what and when in one cell, no deadline column (docs/JOB_HUNT.md, 2026-10-21); a role not applied
     # to yet shows its 投递 event, only when the posting gave a date or said 招满即止: nothing known is nothing shown (2026-10-26)
@@ -3056,7 +3083,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     assert pg.locator("#sentpop-send").is_disabled()                          # no subset yet: nothing to send
     pg.locator("#sentpop-subsets .lb-opt").first.click()
     pg.wait_for_selector("#sentpop-versions .lb-opt.on:has-text('当前内容')")
-    time.sleep(0.3)
+    rest(0.3)
     assert not app(a1)["sent"]                                               # a pick saves nothing
     fits = "() => { const p = document.querySelector('.float.sentpop'); return p.scrollWidth <= p.clientWidth && [...p.querySelectorAll('*')].every((x) => x.getBoundingClientRect().right <= p.getBoundingClientRect().right + 1); }"
     assert pg.evaluate(fits)

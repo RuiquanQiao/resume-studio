@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
 import urllib.request
 from pathlib import Path
 
@@ -50,8 +52,11 @@ FAILURES = ROOT / "tests" / "artifacts" / "failures"
 # window has done what it does on its own (quiet) instead of a fixed pause. The events' stream is no fetch.
 COUNT_REQUESTS = """(() => {
   let n = 0; const f = window.fetch;
-  window.__net = { busy: () => n, last: 0 };
-  window.fetch = function (...a) { n++; return f.apply(this, a).finally(() => { n--; window.__net.last = performance.now(); }); };
+  const out = new Map();   // what is on its way and since when, for a failed test's report
+  window.__net = { busy: () => n, last: 0, out: () => [...out.values()].map((x) => `${x.what} ${Math.round(performance.now() - x.at)} ms`) };
+  window.fetch = function (...a) {
+    const id = {}; n++; out.set(id, { what: `${(a[1] || {}).method || "GET"} ${a[0]}`, at: performance.now() });
+    return f.apply(this, a).finally(() => { n--; out.delete(id); window.__net.last = performance.now(); }); };
 })();"""
 
 
@@ -90,6 +95,10 @@ def pytest_runtest_makereport(item, call):
             bus = getattr(getattr(getattr(server, "inst", None), "app", None), "bus", None)
             if bus is not None:
                 (FAILURES / f"{name}-events.txt").write_text(f"listeners: {bus.listeners()}\n", encoding="utf-8")
+        # the server runs in this process: what each of its threads is doing (a request that never answered is in here)
+        names = {th.ident: th.name for th in threading.enumerate()}
+        (FAILURES / f"{name}-threads.txt").write_text("\n".join(
+            f"--- {names.get(k, k)}\n" + "".join(traceback.format_stack(v)) for k, v in sys._current_frames().items()), encoding="utf-8")
         log = os.environ.get("FAKE_CLAUDE_LOG")
         for f in Path(log).parent.glob(Path(log).name + "*") if log else []:
             shutil.copy(f, FAILURES / f"{name}-{f.name}")
@@ -103,7 +112,8 @@ def pytest_runtest_makereport(item, call):
             # the page's own side: the chat it shows, whether its events are connected, how many chat events came
             state = pg.evaluate("""() => typeof ui === 'undefined' ? null : { started: !!ui.started, chat: ui.chat.id,
                 running: ui.chat.running, live: ui.chat.live ? ui.chat.live.blocks.length : null,
-                events: ui.events ? ['connecting', 'open', 'closed'][ui.events.readyState] : 'none', chatEvents: ui.chatEvents || 0 }""")
+                events: ui.events ? ['connecting', 'open', 'closed'][ui.events.readyState] : 'none', chatEvents: ui.chatEvents || 0,
+                requests: window.__net && window.__net.out ? window.__net.out() : null }""")
             (FAILURES / f"{name}-{i}-state.json").write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
         except Exception:  # noqa: BLE001 - a page already closed or stuck: the report still stands
             pass
