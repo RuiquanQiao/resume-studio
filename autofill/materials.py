@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from core.atomic import replace as atomic_replace
+from core.i18n import t
 
 
 def _t(text: str) -> str:
@@ -106,7 +107,7 @@ class Materials:
         """A copy of `src` kept as a document of `kind`. The same file again is the item already there."""
         src = Path(src)
         if not src.is_file():
-            raise ValueError(f"no such file: {src}")
+            raise ValueError(t("The file “{name}” no longer exists", name=src.name))
         if kind not in KINDS:
             raise ValueError(f"kind is one of: {', '.join(KINDS)}")
         date = str(date or "").strip()
@@ -155,7 +156,7 @@ class Materials:
                 if fields.get(k) is not None:
                     v = re.sub(r"\s+", " ", str(fields[k]).strip()) if k == "name" else str(fields[k]).strip()
                     if k == "name" and not v:
-                        raise ValueError("a document needs a name")
+                        raise ValueError(t("A document needs a name"))
                     it[k] = v
             old = self.path_of(it)
             if old.is_file() and (it.get("kind"), it.get("name")) != before:
@@ -178,7 +179,7 @@ class Materials:
             if p.is_file():
                 keep = self.root.parent / "history" / "materials"
                 keep.mkdir(parents=True, exist_ok=True)
-                p.rename(keep / f"{int(time.time())}-{p.name}")
+                p.rename(keep / f"{int(time.time())}-{mid}-{p.name}")   # two of one name, removed together, both stay
             self._write({**raw, "items": [i for i in items if i.get("id") != mid]})
 
     # ---- what the AI is told ----------------------------------------------------------------------

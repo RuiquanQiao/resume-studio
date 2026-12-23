@@ -156,6 +156,11 @@ def test_current_is_checked():
     assert errs   # BOSS has no such section
 
 
+def test_dates_a_site_can_take():
+    assert all(profile.readable_date(s) for s in ("", "2024", "2024-03", "2024年3月", "Mar 2024", "present", "至今"))
+    assert not any(profile.readable_date(s) for s in ("2024-13", "2024-00", "明年", "soon"))
+
+
 def test_signed_out_by_address():
     assert LI.signed_out("https://www.linkedin.com/authwall?trk=x")
     assert LI.signed_out("https://www.linkedin.com/login")
