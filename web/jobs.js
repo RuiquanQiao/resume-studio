@@ -1025,7 +1025,7 @@ function openLauncher(anchor) {
     },
     onkeydown: (e) => { if (e.key === "Enter") { const b = grid.querySelector(".lg-item:not(.hidden)"); if (b) b.click(); } } });
   const panel = h("div", { class: "launcher", role: "dialog", "aria-label": t("All of {name}", { name }) },
-    h("div", { class: "launcher-head" }, search,
+    h("div", { class: "launcher-head" }, clearable(search),
       h("button", { class: "btn sm", disabled: !ui.chat.available, onclick: () => { closeFloat(); toolChat(""); } }, icon("chat"), t("Chat in {name}", { name }))),
     grid,
     h("div", { class: "launcher-foot" }, t("Each one opens a chat on the left where the AI runs that mode of {name}; it asks you for anything it needs.", { name })));

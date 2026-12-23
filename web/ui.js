@@ -244,6 +244,18 @@ function linkOpen(input) {
   return wrap;
 }
 
+// a search box with the app's own way to empty it (the browser's own cross is hidden, style.css)
+function clearable(input) {
+  const x = h("button", { type: "button", class: "search-x", title: t("Clear"), "aria-label": t("Clear"), onmousedown: (e) => e.preventDefault(),
+    onclick: () => {
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const now = input.isConnected ? input : input.id && document.getElementById(input.id);   // drawn anew by its own search
+      if (now) now.focus();
+    } }, icon("x"));
+  return h("span", { class: "search-wrap" }, input, x);
+}
+
 function icon(name) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24");
@@ -408,9 +420,9 @@ function placeFloat(f) {
   p.style.maxHeight = Math.max(120, below ? roomBelow : roomAbove) + "px";
   const ph = p.offsetHeight, pw = p.offsetWidth;
   if (f.place === "over") {   // over the anchor itself (a table cell edited in place)
-    p.style.maxHeight = "";
-    p.style.top = Math.max(ceil, Math.min(r.top, H - ph - pad)) + "px";
-    p.style.left = Math.max(pad, Math.min(r.left, W - pw - pad)) + "px";
+    p.style.maxHeight = H - ceil - pad + "px";   // a text longer than the window scrolls in its box
+    p.style.top = Math.max(ceil, Math.min(r.top, H - p.offsetHeight - pad)) + "px";
+    p.style.left = Math.max(pad, Math.min(r.left, W - p.offsetWidth - pad)) + "px";
     p.dataset.side = "over";
     return;
   }

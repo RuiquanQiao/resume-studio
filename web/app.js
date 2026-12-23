@@ -63,14 +63,13 @@ function modal({ title, message = "", input = null, placeholder = "", ok = t("OK
     const field = input !== null ? h("input", { value: input, placeholder, spellcheck: "false", maxlength: optional ? 300 : null }) : null;
     const close = (val) => { root.replaceChildren(); document.removeEventListener("keydown", onKey, true); resolve(val); };
     const done = () => close(field ? (optional ? field.value.trim() : field.value.trim() || null) : true);
-    // a dialog that destroys something opens on Cancel, and Enter answers with the focused button: a stray Enter
-    // never deletes (the destructive one is pressed on purpose, or tabbed to)
+    // a dialog that destroys something opens on Cancel, and Enter answers with the focused button (Cancel, a button in
+    // the message): a stray Enter never deletes (the destructive one is pressed on purpose, or tabbed to)
     const onKey = (e) => {
       if (e.key === "Escape") { e.stopPropagation(); close(field ? null : false); }
-      if (e.key === "Enter" && !e.isComposing) {
+      if (e.key === "Enter" && !e.isComposing && !(e.target.closest && e.target.closest("button, a, summary"))) {
         e.preventDefault();
-        if (danger && !field) { if (document.activeElement === okBtn) done(); else close(false); return; }
-        done();
+        if (danger && !field) close(false); else done();
       }
     };
     const okBtn = h("button", { class: "btn " + (danger ? "danger-soft" : "primary"), onclick: done }, ok);
@@ -1078,7 +1077,7 @@ function openDatePicker(anchor, label, value, pick, opts = {}) {
   const monday = !/^en-US/.test(lang);   // a week starts on Monday in China, Europe; on Sunday in the US
   const first = monday ? 1 : 0;
   const pad = (n) => String(n).padStart(2, "0");
-  const choose = (v) => { pick(v); closeFloat(); anchor.focus({ preventScroll: true }); };
+  const choose = opts.into ? pick : (v) => { pick(v); closeFloat(); anchor.focus({ preventScroll: true }); };
   const panel = h("div", { class: "month-pop date-pop", role: "dialog", "aria-label": label });
   const keys = (cells, cols) => (ev) => {
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[ev.key];
@@ -1128,6 +1127,7 @@ function openDatePicker(anchor, label, value, pick, opts = {}) {
     if (f) f.focus({ preventScroll: true });
   };
   draw();
+  if (opts.into) { opts.into.replaceChildren(panel); return; }   // in a panel already open: only one floats at a time
   openFloat(anchor, panel, { ...opts, focus: panel.querySelector(".dp-d.on") || panel.querySelector(".dp-d.today") || panel.querySelector(".dp-d") });
 }
 

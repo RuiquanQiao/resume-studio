@@ -23,10 +23,13 @@ const DBV = {
   scrollX: {},         // "table:view" -> how far its table is scrolled sideways, kept over repaints
   pending: false,      // a repaint waits for an editor to close
   drag: null,          // {table, key} while a column heading is dragged
+  at: {},              // "table:view" -> {row, key}: the cell the keyboard is at in it, the table's one tab stop
+  refocus: null,       // a table drawn anew while the keyboard was in it: where to go on in the new one
   saved: 0,            // when this window last saved: the "views" event that follows is its own echo
   month: {},           // table -> "YYYY-MM" the calendar shows (this window's, not saved)
   rowH: {},            // "table:view" -> a row's height on average, as drawn: what a block not drawn yet stands for
 };
+const VIEWS_MOST = 100, VIEW_NAME_MOST = 80;   // what the server keeps (jobhunt/views.py): never more here than is kept there
 const LAYOUT_ICONS = { table: "table", board: "columns", calendar: "calendar", gantt: "gantt", map: "map" };
 const LAYOUT_NAMES = { table: "Table", board: "Board", calendar: "Calendar", gantt: "Gantt", map: "Map" };
 const LAYOUT_AS = { table: "Show as a table", board: "Show as a board", calendar: "Show as a calendar", gantt: "Show as a Gantt chart", map: "Show on a world map" };
@@ -189,24 +192,27 @@ function dbvShow(p, row) {
   if (p.render) return p.render(row);
   const v = p.get(row);
   if (p.type === "select") { const o = (p.options(row) || []).find((x) => x.value === v); return o ? dbvChip(o) : null; }
-  return v == null ? "" : String(v);
+  // a long text shows its first lines; hovering shows more of it, its editor all of it
+  return v == null || v === "" ? "" : p.type === "text" ? h("span", { class: "dbv-long" }, String(v)) : String(v);
 }
 
 function dbvCell(p, row, col, ctx) {
   const td = h("td", { class: "dbv-td t-" + p.type + (col.wrap ? " wrap" : "") + (p.set || p.edit ? " editable" : ""), "data-key": p.key,
-    "data-float-key": ctx.key ? ctx.key(row, p) : null });
+    "data-float-key": ctx.key ? ctx.key(row, p) : null, tabindex: "-1" });
   if (p.type === "title") {
+    td._open = () => ctx.open(row);
     td.append(h("button", { type: "button", class: "dbv-title", onclick: (e) => { e.stopPropagation(); ctx.open(row); } }, dbvShow(p, row) || t("Untitled")));
     return td;
   }
   const inner = h("div", { class: "dbv-in" }, dbvShow(p, row));
   td.append(inner);
+  if (p.edit) td._edit = () => p.edit(td, row);   // a property with its own editor (a role's places)
+  else if (p.set) td._edit = () => dbvEdit(td, p, row);
+  else td._open = () => ctx.open(row);
   td.addEventListener("click", (e) => {
     if (e.target.closest("button, a, input")) return;
     e.stopPropagation();
-    if (p.edit) { p.edit(td, row); return; }   // a property with its own editor (a role's places)
-    if (!p.set) { ctx.open(row); return; }
-    dbvEdit(td, p, row);
+    (td._edit || td._open)();
   });
   return td;
 }
@@ -270,14 +276,16 @@ function dbvEdit(td, p, row) {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); closeFloat(); }
   });
-  input.addEventListener("input", () => autosize(input));
+  const fit = () => { autosize(input); if (Float.cur && Float.cur.panel === panel) placeFloat(Float.cur); };   // grown past the window's foot: moved up, then scrolling
+  input.addEventListener("input", fit);
   DBV.cancel = () => { cancelled = true; };
   openFloat(td, panel, { place: "over", minWidth: Math.max(td.offsetWidth, 220), focus: input,
     onClose: () => { DBV.cancel = null; const v = input.value.trim(); if (!cancelled && v !== before.trim()) done(v); dbvAfterClose(); } });
-  autosize(input);
+  fit();
   input.setSelectionRange(input.value.length, input.value.length);
+  input.scrollTop = input.scrollHeight;   // the caret is at the end: in sight
 }
-function autosize(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; }
+function autosize(ta) { const at = ta.scrollTop; ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; ta.scrollTop = at; }
 // Esc in a text box cancels (the floating panel's own Esc only closes it)
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && DBV.cancel) DBV.cancel(); }, true);
 
@@ -307,14 +315,15 @@ function dbvTabs(o, tb, repaint) {
       onclick: (e) => {
         if (!on) { tb.active = v.id; dbvSave(o.table, repaint); return; }
         dbvViewMenu(e.currentTarget, o, tb, v, repaint);
-      } }, icon(LAYOUT_ICONS[v.layout] || "table"), h("span", null, dbvName(o, v)), on && icon("chev"));
+      } }, icon(LAYOUT_ICONS[v.layout] || "table"), h("span", { class: "dbv-tabname" }, dbvName(o, v)), on && icon("chev"));
   });
-  const add = h("button", { type: "button", class: "btn icon sm ghost dbv-addview", title: t("Add a view"), "aria-label": t("Add a view"),
+  const add = h("button", { type: "button", class: "btn icon sm ghost dbv-addview", title: dbvFull(tb) || t("Add a view"), "aria-label": t("Add a view"), disabled: !!dbvFull(tb),
     onclick: (e) => openMenu(e.currentTarget, dbvLayouts(o).map((l) => ({ label: t(LAYOUT_NAMES[l]), icon: LAYOUT_ICONS[l],
       onClick: () => dbvAddView(o, tb, l, repaint) }))) }, icon("plus"));
   return h("div", { class: "dbv-tabs", role: "tablist", "aria-label": t("Views") }, tabs, add);
 }
 
+const dbvFull = (tb) => (tb.views.length >= VIEWS_MOST ? t("A table holds up to {n} views", { n: VIEWS_MOST }) : "");
 function dbvNewId(tb) { let n = tb.views.length + 1; while (tb.views.some((v) => v.id === "v" + n)) n++; return "v" + n; }
 
 function dbvAddView(o, tb, layout, repaint) {
@@ -328,7 +337,7 @@ function dbvAddView(o, tb, layout, repaint) {
 function dbvViewMenu(anchor, o, tb, v, repaint) {
   openMenu(anchor, [
     { label: t("Rename"), icon: "pen", onClick: async () => {
-      const f = await formModal({ title: t("Rename the view"), ok: t("Save"), fields: [{ key: "name", label: t("Name"), value: dbvName(o, v), required: true }] });
+      const f = await formModal({ title: t("Rename the view"), ok: t("Save"), fields: [{ key: "name", label: t("Name"), value: dbvName(o, v), required: true, max: VIEW_NAME_MOST }] });
       if (f) { v.name = f.name; delete v.src; dbvSave(o.table, repaint); }
     } },
     ...dbvLayouts(o).filter((l) => l !== v.layout).map((l) => ({ label: t(LAYOUT_AS[l]), icon: LAYOUT_ICONS[l], onClick: () => {
@@ -336,9 +345,9 @@ function dbvViewMenu(anchor, o, tb, v, repaint) {
       if (l === "board" && !dbvBoardProp(o.props, v)) v.group = (o.props.find((p) => p.type === "select") || {}).key || "";
       dbvSave(o.table, repaint);
     } })),
-    { label: t("Duplicate"), icon: "copy", onClick: () => {
+    { label: t("Duplicate"), icon: "copy", disabled: !!dbvFull(tb), tip: dbvFull(tb) || null, onClick: () => {
       const c = JSON.parse(JSON.stringify(v));
-      c.id = dbvNewId(tb); c.name = t("{name} copy", { name: dbvName(o, v) }); delete c.src;
+      c.id = dbvNewId(tb); c.name = t("{name} copy", { name: dbvName(o, v) }).slice(0, VIEW_NAME_MOST); delete c.src;
       tb.views.splice(tb.views.indexOf(v) + 1, 0, c);
       tb.active = c.id;
       dbvSave(o.table, repaint);
@@ -364,10 +373,14 @@ function dbvTools(o, tb, view, cols, repaint) {
     icon(ic), label, count ? h("span", { class: "n" }, count) : null);
   const groupP = byKey[view.group];
   const dated = ["calendar", "gantt", "map"].includes(view.layout);   // rows by date or by place: no columns, no groups
+  const board = view.layout === "board" && dbvBoardProp(o.props, view);
+  const empties = board ? dbvGroups(board, dbvRows(view, o.props, o.rows)).filter((g) => g.value !== "" && !g.rows.length).length : 0;
   return h("div", { class: "dbv-tools" },
     btn("filter", "filter", t("Filter"), n("filters"), (e) => dbvFilterAdd(e.currentTarget, o, view, repaint)),
     !["calendar", "map"].includes(view.layout) && btn("sort", "sort", t("Sort"), n("sorts"), (e) => dbvSortPanel(e.currentTarget, o, view, repaint)),
     !dated && btn("group", "layers", groupP ? t("Group: {name}", { name: groupP.label }) : t("Group"), 0, (e) => dbvGroupMenu(e.currentTarget, o, view, repaint)),
+    empties > 0 && btn("empties", "columns", dbvHidesEmpties(o, view) ? t("Show empty columns") : t("Hide empty columns"), 0,
+      () => { view.empties = dbvHidesEmpties(o, view); dbvSave(o.table, repaint); }),
     !dated && btn("props", "eye", t("Properties"), 0, (e) => dbvPropsPanel(e.currentTarget, o, view, repaint)));
 }
 
@@ -386,7 +399,7 @@ function dbvFilterChips(o, view, repaint) {
       } else if (f.value) what += " " + f.value;
     }
     return h("button", { type: "button", class: "dbv-chip", "data-key": f.key, onclick: (e) => dbvFilterPanel(e.currentTarget, o, view, f, repaint) },
-      h("b", null, p.label), " ", what, icon("chev"));
+      h("span", { class: "dbv-chipt" }, h("b", null, p.label), " ", what), icon("chev"));
   }));
 }
 
@@ -410,13 +423,31 @@ function dbvFilterPanel(anchor, o, view, f, repaint) {
     if (p.type === "select") {
       const vals = new Set(Array.isArray(f.value) ? f.value : []);
       for (const x of p.options() || []) {
-        body.append(h("label", { class: "dbv-check" }, h("input", { type: "checkbox", checked: vals.has(x.value), onchange: (e) => {
-          if (e.target.checked) vals.add(x.value); else vals.delete(x.value);
-          f.value = [...vals]; dbvSave(o.table, null); DBV.pending = true;
-        } }), dbvChip(x)));
+        const box = h("span", { class: "check" + (vals.has(x.value) ? " on" : ""), "aria-hidden": "true" });
+        body.append(h("button", { type: "button", class: "dbv-check", role: "checkbox", "aria-checked": String(vals.has(x.value)), "aria-label": x.label, "data-value": x.value,
+          onclick: (e) => {
+            if (!vals.delete(x.value)) vals.add(x.value);
+            box.classList.toggle("on", vals.has(x.value));
+            e.currentTarget.setAttribute("aria-checked", String(vals.has(x.value)));
+            f.value = [...vals]; dbvSave(o.table, null); DBV.pending = true;
+          } }, box, dbvChip(x)));
       }
+    } else if (p.type === "date") {
+      // the app's own calendar, unfolding in the panel (as inlinePick's options do)
+      const cal = h("div", { class: "dbv-inlist dbv-indate", hidden: true });
+      const btn = pickerField("date", { value: f.value || "", label: p.label });
+      btn.onclick = () => {
+        cal.hidden = !cal.hidden;
+        btn.setAttribute("aria-expanded", String(!cal.hidden));
+        if (!cal.hidden) openDatePicker(btn, p.label, btn.value, (v) => {
+          btn.value = f.value = v; cal.hidden = true; btn.setAttribute("aria-expanded", "false"); btn.focus();
+          dbvSave(o.table, null); DBV.pending = true;
+        }, { into: cal });
+      };
+      body.append(btn, cal);
+      requestAnimationFrame(() => btn.focus());
     } else {
-      const input = h("input", { type: p.type === "date" ? "date" : "text", value: f.value || "", class: "dbv-fin", spellcheck: "false",
+      const input = h("input", { type: "text", value: f.value || "", class: "dbv-fin", spellcheck: "false", maxlength: 500,
         placeholder: t("Value"), "aria-label": t("Value"),
         oninput: (e) => { f.value = e.target.value; dbvSave(o.table, null); DBV.pending = true; } });
       body.append(input);
@@ -481,7 +512,7 @@ function dbvPropsPanel(anchor, o, view, repaint) {
           dbvSetColumns(view, [cols[0], ...movable]);
           dbvSave(o.table, null); DBV.pending = true; paint();
         }),
-        icon(TYPE_ICONS[c.prop.type]), h("span", { class: "mi-label" }, c.prop.label), h("span", { class: "spacer" }),
+        icon(TYPE_ICONS[c.prop.type]), h("span", { class: "mi-label" }, c.prop.label),
         h("button", { type: "button", class: "btn icon sm ghost", disabled: title, "aria-pressed": String(!c.hidden),
           title: c.hidden ? t("Show this column") : t("Hide this column"), "aria-label": (c.hidden ? t("Show this column") : t("Hide this column")) + " " + c.prop.label,
           onclick: () => { c.hidden = !c.hidden; dbvSetColumns(view, cols); dbvSave(o.table, null); DBV.pending = true; paint(); } },
@@ -586,7 +617,7 @@ function dbvTableEl(o, view, cols, rows, repaint) {
   let tables = [];
   const ths = shown.map((c) => {
     const th = h("th", { class: "dbv-th t-" + c.prop.type, "data-key": c.key, draggable: c.prop.type !== "title" ? "true" : null, scope: "col" },
-      h("button", { type: "button", class: "dbv-thbtn", onclick: (e) => dbvHeadMenu(e.currentTarget.closest("th"), o, view, c, repaint) },
+      h("button", { type: "button", class: "dbv-thbtn", tabindex: "-1", onclick: (e) => dbvHeadMenu(e.currentTarget.closest("th"), o, view, c, repaint) },
         icon(TYPE_ICONS[c.prop.type]), h("span", { class: "dbv-thlabel" }, c.prop.label),
         (view.sorts || []).some((s) => s.key === c.key) && icon((view.sorts.find((s) => s.key === c.key).dir === "desc") ? "sortDown" : "sortUp")),
       h("span", { class: "dbv-resize", "aria-hidden": "true" }));
@@ -657,7 +688,10 @@ function dbvTableEl(o, view, cols, rows, repaint) {
   });
   const total = shown.reduce((s, c) => s + px(c), 0) + (sized ? 44 : 0);
   // frozen columns: each sticks at the width of those before it (the heading row sticks to the top, see style.css)
-  const nFrz = Math.min(dbvFrozen(view), shown.length);
+  let nFrz = Math.min(dbvFrozen(view), shown.length);
+  // only as many as leave room for the others to pass beside them: wider than the pane, they hid the rest for good
+  const frzWidth = () => shown.slice(0, nFrz).reduce((s, c) => s + px(c), 0);
+  if (pane > 0 && total > pane) while (nFrz > 0 && frzWidth() > pane - FRZ_ROOM) nFrz--;
   const lefts = shown.slice(0, nFrz).map((c, i) => shown.slice(0, i).reduce((s, x) => s + px(x), 0));
   const frz = (cell, i) => {
     if (i < nFrz) { cell.classList.add("frz"); cell.style.left = lefts[i] + "px"; if (i === nFrz - 1) cell.classList.add("frz-last"); }
@@ -668,16 +702,18 @@ function dbvTableEl(o, view, cols, rows, repaint) {
   // a cell is known by its table, row and column, so a press on it is still "the cell that opened this" after the
   // table is drawn anew (ui.js, data-float-key)
   const ctx = { open: o.open, key: (row, p) => `${o.table}:${o.rowId(row)}:${p.key}` };
-  const tr = (row) => h("tr", { tabindex: "0", "data-id": o.rowId(row),
-    onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) o.open(row); } },
-    shown.map((c, i) => frz(dbvCell(c.prop, row, c, ctx), i)), sized && h("td", { class: "dbv-pad" }));
+  const tr = (row) => {
+    const el = h("tr", { "data-id": o.rowId(row) }, shown.map((c, i) => frz(dbvCell(c.prop, row, c, ctx), i)), sized && h("td", { class: "dbv-pad" }));
+    for (const x of el.querySelectorAll("button, a, input")) x.tabIndex = -1;   // reached from their cell (dbvKeys)
+    return el;
+  };
   let bodies;
   const gp = o.props.find((p) => p.key === view.group);
   if (gp) {
     const folded = new Set(view.folded || []);
     bodies = dbvGroups(gp, rows).filter((g) => g.rows.length).map((g) => h("tbody", { class: "dbv-group", "data-group": g.value },
       h("tr", { class: "dbv-grouphead" }, h("td", { colspan: String(shown.length + (sized ? 1 : 0)) },
-        h("button", { type: "button", class: "dbv-fold", "aria-expanded": String(!folded.has(g.value)), onclick: () => {
+        h("button", { type: "button", class: "dbv-fold", tabindex: "-1", "aria-expanded": String(!folded.has(g.value)), onclick: () => {
           if (folded.has(g.value)) folded.delete(g.value); else folded.add(g.value);
           view.folded = [...folded]; dbvSave(o.table, repaint);
         } }, icon(folded.has(g.value) ? "chevRight" : "chev"), gp.type === "select" ? dbvChip(g) : h("b", null, g.label), h("span", { class: "n" }, g.rows.length)))),
@@ -689,21 +725,26 @@ function dbvTableEl(o, view, cols, rows, repaint) {
     });
   } else bodies = dbvBlocks(o.table + ":" + view.id, rows, tr, shown.length + (sized ? 1 : 0));
   const pad = (tag) => sized && h(tag, { class: "dbv-pad" });
-  const table = (...kids) => h("table", { class: "htable dbv" + (sized ? " sized" : ""), style: `width:${total}px` }, colgroup(), ...kids);
+  const table = (...kids) => h("table", { class: "htable dbv" + (sized ? " sized" : ""), role: "grid", style: `width:${total}px` }, colgroup(), ...kids);
   tables = [table(h("thead", null, h("tr", null, ths, pad("th")))), table(...bodies)];
   const wide = scrolls ? "" : null;
-  const head = h("div", { class: "dbv-head", "data-scrolls": wide }, tables[0]);
-  const body = h("div", { class: "dbv-body", "data-scrolls": wide }, tables[1]);
+  // (tabindex: a box that scrolls is a tab stop of its own to the browser unless told otherwise)
+  const head = h("div", { class: "dbv-head", "data-scrolls": wide, tabindex: "-1" }, tables[0]);
+  const body = h("div", { class: "dbv-body", "data-scrolls": wide, tabindex: "-1" }, tables[1]);
   // the sideways scrollbar: kept at the foot of the window while the table runs past it, so it is always in reach
   const spacer = h("div", { class: "dbv-hspace", style: `width:${total}px` });
-  const bar = h("div", { class: "dbv-hbar", "aria-hidden": "true", "data-scrolls": wide }, spacer);
+  const bar = h("div", { class: "dbv-hbar", "aria-hidden": "true", "data-scrolls": wide, tabindex: "-1" }, spacer);
   const boxes = [head, body, bar], key = o.table + ":" + view.id;
   for (const b of boxes) b.addEventListener("scroll", () => {
     const x = b.scrollLeft;
     DBV.scrollX[key] = x;
     for (const o2 of boxes) if (o2 !== b && o2.scrollLeft !== x) o2.scrollLeft = x;
   }, { passive: true });
-  const wrap = h("div", { class: "htable-wrap dbv-wrap", "data-scrolls": wide, "data-x": key }, head, body, bar);
+  const was = dbvSpot(document.activeElement);
+  if (was && was.at.x === key) DBV.refocus = was.at;
+  const wrap = h("div", { class: "htable-wrap dbv-wrap", "data-scrolls": wide, "data-x": key, style: `--dbv-frz:${frzWidth()}px`, onkeydown: dbvKeys,
+    onfocusin: (e) => { const s = dbvSpot(e.target); if (s) { DBV.at[key] = s.at; dbvTabStop(wrap); } } }, head, body, bar);
+  dbvTabStop(wrap);
   if (rows.length > DBV_WHOLE) requestAnimationFrame(() => { if (wrap.isConnected) dbvLazy(wrap.parentElement); });   // in case its painter doesn't
   return wrap;
 }
@@ -713,6 +754,92 @@ function dbvKeepX(root) {
     const x = DBV.scrollX[w.dataset.x] || 0;
     for (const b of w.querySelectorAll(":scope > .dbv-head, :scope > .dbv-body, :scope > .dbv-hbar")) b.scrollLeft = x;
   }
+  const at = DBV.refocus;
+  DBV.refocus = null;
+  if (at) dbvGo(at);
+}
+const FRZ_ROOM = 160;   // px left beside the frozen columns, at least
+
+// ---------------------------------------------------------------- a table by the keyboard, as in a spreadsheet
+// The table is one tab stop: arrows go from cell to cell (its headings and its groups' heads too), Home and End to a
+// row's ends. Enter opens the cell's editor; in a cell that is not edited, what is in it (one button is pressed, among
+// several the arrows go), else its row. Ctrl+Enter goes to the links and buttons of a cell that is edited. Esc comes back
+// to the cell.
+function dbvSpot(el) {
+  const wrap = el && el.closest && el.closest(".dbv-wrap"), cell = wrap && el.closest("th, td"), tr = cell && cell.parentElement;
+  if (!cell || cell.closest(".dbv-ghost")) return null;
+  const head = tr.parentElement.tagName === "THEAD", group = tr.classList.contains("dbv-grouphead");
+  return { wrap, tr, cell, at: { x: wrap.dataset.x, row: head ? "#head" : group ? "#g:" + tr.parentElement.dataset.group : tr.dataset.id, key: cell.dataset.key || "" } };
+}
+// what is focused for a cell: a heading's and a group's own button, else the cell itself
+const dbvStop = (cell) => cell.querySelector(":scope > .dbv-thbtn, :scope > .dbv-fold") || cell;
+function dbvStopAt(wrap, at) {
+  const tr = at.row === "#head" ? wrap.querySelector("thead tr")
+    : at.row.startsWith("#g:") ? wrap.querySelector(`tbody[data-group="${CSS.escape(at.row.slice(3))}"] > .dbv-grouphead`)
+    : wrap.querySelector(`.dbv-body tr[data-id="${CSS.escape(at.row)}"]`);
+  const cell = tr && ((at.key && tr.querySelector(`:scope > [data-key="${CSS.escape(at.key)}"]`)) || tr.children[0]);
+  return cell ? dbvStop(cell) : null;
+}
+function dbvTabStop(wrap) {
+  const at = DBV.at[wrap.dataset.x];
+  const first = wrap.querySelector(".dbv-body tr:not(.dbv-ghost) > td");
+  const stop = (at && dbvStopAt(wrap, at)) || (first ? dbvStop(first) : wrap.querySelector(".dbv-thbtn"));
+  for (const x of wrap.querySelectorAll('table [tabindex="0"]')) if (x !== stop) x.tabIndex = -1;
+  if (stop) stop.tabIndex = 0;
+}
+// the keyboard goes on at a cell, after its editor closed or the table was drawn anew; never taken from another place
+function dbvGo(at) {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const wrap = [...document.querySelectorAll(".dbv-wrap")].find((w) => w.dataset.x === at.x);
+  const stop = wrap && dbvStopAt(wrap, at);
+  if (stop) stop.focus({ preventScroll: true });
+}
+// the row before or after one, over the blocks (drawn when they are reached) and from the headings to the rows
+function dbvNextRow(tr, by) {
+  const side = by > 0 ? "nextElementSibling" : "previousElementSibling";
+  if (tr[side]) return tr[side];
+  const body = tr.closest(".dbv-wrap").querySelector(".dbv-body table"), head = tr.closest(".dbv-head");
+  if (head && by < 0) return null;
+  let part = head ? body.querySelector("tbody") : tr.parentElement[side];
+  for (; part && part.tagName === "TBODY"; part = part[side]) {
+    if (part._drawn === false) dbvDraw(part);
+    if (part.rows.length) return part.rows[by > 0 ? 0 : part.rows.length - 1];
+  }
+  return by < 0 ? tr.closest(".dbv-wrap").querySelector("thead tr") : null;
+}
+function dbvKeys(e) {
+  const s = dbvSpot(e.target);
+  if (!s || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return;
+  const stop = dbvStop(s.cell), inner = [...s.cell.querySelectorAll("button, a, input")].filter((x) => x !== stop);
+  const move = (el) => { e.preventDefault(); e.stopPropagation(); if (!el) return; el.focus({ preventScroll: true }); el.scrollIntoView({ block: "nearest", inline: "nearest" }); };
+  if (e.target !== stop) {   // on a link or button in the cell
+    const i = inner.indexOf(e.target), by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (e.key === "Escape") move(stop);
+    else if (by && i >= 0) move(inner[Math.max(0, Math.min(inner.length - 1, i + by))]);
+    return;
+  }
+  const cells = [...s.tr.children].filter((x) => !x.matches(".dbv-pad")), i = cells.indexOf(s.cell);
+  if (s.at.key) DBV.atKey = s.at.key;   // a group's head has one cell: past it, the column goes on
+  const side = { ArrowLeft: cells[i - 1], ArrowRight: cells[i + 1], Home: cells[0], End: cells[cells.length - 1] };
+  if (e.key in side && !e.ctrlKey) { move(side[e.key] && dbvStop(side[e.key])); return; }
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !e.ctrlKey) {
+    const tr = dbvNextRow(s.tr, e.key === "ArrowDown" ? 1 : -1);
+    move(tr && dbvStop(tr.querySelector(`:scope > [data-key="${CSS.escape(DBV.atKey || "")}"]`) || tr.children[0]));
+    return;
+  }
+  if (e.key !== "Enter") return;
+  e.preventDefault(); e.stopPropagation();
+  if (s.cell._edit && e.ctrlKey) { move(inner[0]); return; }
+  if (stop !== s.cell) stop.click();
+  else if (s.cell._edit) s.cell._edit();
+  else if (inner.length > 1) { move(inner[0]); return; }
+  else if (inner.length) inner[0].click();
+  else s.cell._open();
+  const f = Float.cur;
+  if (!f) return;
+  if (!f.panel.contains(document.activeElement)) { const first = f.panel.querySelector("[role=menuitem]:not(:disabled)"); if (first) first.focus({ preventScroll: true }); }
+  const closed = f.onClose;
+  f.onClose = () => { if (closed) closed(); dbvGo(s.at); };
 }
 
 // ---------------------------------------------------------------- rows drawn near the screen only
@@ -775,6 +902,7 @@ function dbvLazyNow(sc) {
     if (!b._drawn && br.bottom >= near[0] && br.top <= near[1]) { dbvDraw(b); drawn.push(b); }
     else if (b._drawn && (br.bottom < far[0] || br.top > far[1]) && !keep(b)) dbvGhost(b, br.height);
   });
+  for (const w of new Set(drawn.map((b) => b.closest(".dbv-wrap")))) if (w) dbvTabStop(w);   // the first rows are there now
   // what a row came out as, for the blocks not drawn yet: read in one go, after the drawing
   for (const b of drawn) {
     const hgt = b.offsetHeight;
@@ -818,10 +946,7 @@ function dbvBoardEl(o, view, cols, rows, repaint) {
     el.addEventListener("dragend", () => { DBV.card = null; el.classList.remove("dragging"); });
     return el;
   };
-  const columns = dbvGroups(gp, rows).filter((g) => g.value !== "" || g.rows.length).map((g) => {
-    const col = h("div", { class: "dbv-col", "data-group": g.value },
-      h("div", { class: "dbv-colhead" }, dbvChip(g), h("span", { class: "n" }, g.rows.length)),
-      h("div", { class: "dbv-cards" }, g.rows.map(card)));
+  const takesCards = (g, col) => {
     col.addEventListener("dragover", (e) => { if (DBV.card && DBV.card.table === o.table && g.value !== "") { e.preventDefault(); col.classList.add("drop"); } });
     col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); });
     col.addEventListener("drop", async (e) => {
@@ -834,8 +959,25 @@ function dbvBoardEl(o, view, cols, rows, repaint) {
       try { await gp.set(row, g.value); } catch (err) { toast(err.message); }
     });
     return col;
-  });
+  };
+  const groups = dbvGroups(gp, rows).filter((g) => g.value !== "" || g.rows.length);
+  const hides = dbvHidesEmpties(o, view), empty = hides ? groups.filter((g) => !g.rows.length) : [];
+  const columns = groups.filter((g) => !empty.includes(g)).map((g) => takesCards(g, h("div", { class: "dbv-col", "data-group": g.value },
+    h("div", { class: "dbv-colhead" }, dbvChip(g), h("span", { class: "n" }, g.rows.length)),
+    h("div", { class: "dbv-cards" }, g.rows.map(card)))));
+  // the empty ones by name in one last column: a card dropped on a name goes there, as on its column
+  if (empty.length) columns.push(h("div", { class: "dbv-col dbv-emptycol" },
+    h("div", { class: "dbv-colhead" }, h("b", null, t("Empty columns")), h("span", { class: "n" }, empty.length)),
+    h("div", { class: "dbv-emptylist" }, empty.map((g) => takesCards(g, h("div", { class: "dbv-emptygroup", "data-group": g.value }, dbvChip(g)))))));
   return h("div", { class: "dbv-board", "data-scrolls": "" }, columns);   // a column per option: it runs sideways, as in Notion
+}
+// a board of many options (22 natures of company) opened on empty columns, its cards several screens to the right; one of
+// few (an application's statuses) shows them all. Either way until the user says otherwise (view.empties: true, shown)
+const BOARD_MANY = 12;
+function dbvHidesEmpties(o, view) {
+  if (typeof view.empties === "boolean") return !view.empties;
+  const p = dbvBoardProp(o.props, view);
+  return !!p && (p.options() || []).length > BOARD_MANY;
 }
 
 // ---------------------------------------------------------------- dates: the calendar and the Gantt chart
@@ -892,6 +1034,7 @@ function dbvCalendarEl(o, rows, repaint) {
     h("div", { class: "dbv-calweeks" }, weeks));
 }
 
+const GANTT_AHEAD = 90;   // days drawn past each edge of the heading's part in sight
 function dbvGanttEl(o, rows) {
   const now = new Date();
   const title = o.props.find((p) => p.type === "title");
@@ -903,14 +1046,25 @@ function dbvGanttEl(o, rows) {
   const from = dbvAddDays(dbvDay(dates[0]), -3), to = dbvAddDays(dbvDay(dates[dates.length - 1]), 14);
   const n = dbvDays(from, to) + 1, W = 30;
   const x = (s) => dbvDays(from, dbvDay(s)) * W;
-  const months = [], days = [];
-  for (let i = 0; i < n; i++) {
-    const d = dbvAddDays(from, i);
-    if (i === 0 || d.getDate() === 1) months.push(h("span", { class: "dbv-gmonth", style: `left:${i * W}px` }, new Intl.DateTimeFormat(dbvLocale(), { year: "numeric", month: "short" }).format(d)));
-    days.push(h("span", { class: "dbv-gday" + ([0, 6].includes(d.getDay()) ? " weekend" : "") + (dbvYmd(d) === dbvYmd(now) ? " today" : ""), style: `left:${i * W}px;width:${W}px` }, d.getDate()));
-  }
+  // the days of the heading are drawn where it is looked at: a date typed 180 years ahead made 67,000 of them
+  const months = h("div", { class: "dbv-gmonths" }), days = h("div", { class: "dbv-gdays" });
+  const monthOf = new Intl.DateTimeFormat(dbvLocale(), { year: "numeric", month: "short" }), nowS = dbvYmd(now);
+  let drawn = [0, -1];
+  const drawDays = (left, w) => {
+    const a = Math.max(0, Math.floor(left / W)), b = Math.min(n - 1, Math.ceil((left + w) / W));
+    if (a >= drawn[0] && b <= drawn[1]) return;
+    drawn = [Math.max(0, a - GANTT_AHEAD), Math.min(n - 1, b + GANTT_AHEAD)];
+    const ms = [], ds = [];
+    for (let i = drawn[0]; i <= drawn[1]; i++) {
+      const d = dbvAddDays(from, i);
+      if (i === drawn[0] || d.getDate() === 1) ms.push(h("span", { class: "dbv-gmonth", style: `left:${i * W}px` }, monthOf.format(d)));
+      ds.push(h("span", { class: "dbv-gday" + ([0, 6].includes(d.getDay()) ? " weekend" : "") + (dbvYmd(d) === nowS ? " today" : ""), style: `left:${i * W}px;width:${W}px` }, d.getDate()));
+    }
+    months.replaceChildren(...ms); days.replaceChildren(...ds);
+  };
   const width = n * W;
-  const todayX = x(dbvYmd(now)) + W / 2;
+  const todayX = x(nowS) + W / 2;
+  drawDays(todayX - innerWidth, 2 * innerWidth);
   const track = (ln) => h("div", { class: "dbv-gtrack", style: `width:${width}px` },
     h("span", { class: "dbv-gnow", style: `left:${todayX}px`, "aria-hidden": "true" }),
     ln.start && h("button", { type: "button", class: "dbv-gbar " + (ln.cls || ""), title: `${ln.start} → ${ln.end || ln.start}`, "aria-label": `${ln.start} → ${ln.end || ln.start}`,
@@ -923,10 +1077,11 @@ function dbvGanttEl(o, rows) {
     }));
   const el = h("div", { class: "dbv-gantt", "data-scrolls": "" },
     h("div", { class: "dbv-grow dbv-ghead" }, h("div", { class: "dbv-gname" }),
-      h("div", { class: "dbv-gtrack", style: `width:${width}px` }, h("div", { class: "dbv-gmonths" }, months), h("div", { class: "dbv-gdays" }, days))),
+      h("div", { class: "dbv-gtrack", style: `width:${width}px` }, months, days)),
     lines.map((ln) => h("div", { class: "dbv-grow", "data-id": o.rowId(ln.row) },
       h("div", { class: "dbv-gname" }, h("button", { type: "button", class: "dbv-title", onclick: () => o.open(ln.row) }, dbvShow(title, ln.row) || t("Untitled"))),
       track(ln))));
+  el.addEventListener("scroll", () => drawDays(el.scrollLeft, el.clientWidth), { passive: true });
   // opens with today in sight
   requestAnimationFrame(() => { el.scrollLeft = Math.max(0, todayX - (el.clientWidth - 220) / 2); });
   return el;
@@ -1140,7 +1295,7 @@ function dbvSpotMenu(o, anchor, s, repaint, pinKey) {
       if (kind === "hybrid") b.append(h("span", { class: "chip" }, t("Hybrid")));
       return b;
     })));
-  openFloat(anchor, panel, { minWidth: 240, focus: panel.querySelector(".dbv-maprow") });
+  openFloat(anchor, panel, { minWidth: 240, focus: panel.querySelector(".dbv-maprow"), onClose: dbvAfterClose });
 }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && DBV.pinning && !Float.cur) { DBV.pinning = null; if (DBV.pinRepaint) DBV.pinRepaint(); }
