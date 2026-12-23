@@ -60,3 +60,16 @@ def test_the_window_saves_views_through_the_api(live):
     assert [v["layout"] for v in live.req("PUT", "/api/hunt/views/apps", {"views": lay})[1]["views"]] == ["table", "board", "calendar", "gantt", "map"]
     assert live.req("PUT", "/api/hunt/views/apps", {"views": []})[0] == 400
     assert live.req("PUT", "/api/hunt/views/nope", {"views": [{"id": "v1"}]})[0] == 404
+
+
+def test_a_default_views_name_its_grouping_and_long_lists_are_kept():
+    """Dropped, a default view kept the language it was saved in, "No grouping" came undone at every start, and views
+    past the 20th and names past 40 characters were cut without a word (review, 2026-12-24)."""
+    v = clean_view({"id": "v1", "name": "全部", "src": "All", "by_type": True, "empties": False}, 1)
+    assert (v["src"], v["by_type"], v["empties"]) == ("All", True, False)
+    assert clean_view({"name": "看板"}, 1)["src"] == "Board"                    # saved before `src` was kept
+    assert "src" not in clean_view({"name": "我的视图"}, 1) and "empties" not in clean_view({}, 1)
+    tb = clean_table({"views": [{"id": f"v{i}", "name": "长" * 80} for i in range(100)]})
+    assert len(tb["views"]) == 100 and tb["views"][99]["name"] == "长" * 80
+    f = clean_view({"filters": [{"key": "nature", "op": "is", "value": [f"n{i}" for i in range(60)]}]}, 1)["filters"][0]
+    assert len(f["value"]) == 60

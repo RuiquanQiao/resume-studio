@@ -36,6 +36,7 @@ FIELDS = ["name", "full_name", "aliases", "nature", "industry", "sub", "parent",
           "website", "campus_site", "system", "hires", "roles", "notes", "logo", "industries", "business", "intro", "facts"]
 CHECK_EVERY = 24 * 3600   # seconds between two looks at GitHub
 PAGE = 50                 # rows per page in the window
+MOST = 5000               # rows at most in one answer: the window asks again for as many as it shows
 
 
 def valid_index(v: Any) -> bool:
@@ -477,7 +478,7 @@ class Directory:
                 n = nat(r)
                 nats[n] = nats.get(n, 0) + 1
         offset = max(0, int(offset or 0))
-        return {"total": len(hits), "offset": offset, "rows": hits[offset:offset + max(1, min(int(limit or PAGE), 200))],
+        return {"total": len(hits), "offset": offset, "rows": hits[offset:offset + max(1, min(int(limit or PAGE), MOST))],
                 "industries": sorted(inds.items(), key=lambda x: (-x[1], x[0])), "natures": nats, "added": added}
 
     def matches(self, q: str, limit: int = 10) -> list[dict]:
