@@ -8,6 +8,7 @@ import os
 import re
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -404,8 +405,31 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         threading.Thread(target=run_check, args=(site,), daemon=True, name=f"autofill-check-{site.id}").start()
         return {"started": True}
 
+    starting: set[str] = set()   # sites whose read or push is being started
+    start_lock = threading.Lock()
+
+    @contextmanager
+    def start_once(site: Site, busy: str):
+        """The browser takes seconds to start: a second press in that time (a double click, another window) started a
+        second chat with the same work, two agents in one live profile."""
+        with start_lock:
+            if site.id in starting:
+                raise HttpError(409, busy)
+            starting.add(site.id)
+        try:
+            yield
+        finally:
+            starting.discard(site.id)
+
     def learn_chat(site: Site, b: dict, repair: str = "") -> dict:
-        st = fill.load(site.id)
+        busy = t("Resume Studio is already checking {site}", site=site.name)
+        with start_once(site, busy):
+            st = fill.load(site.id)
+            if st.get("read_chat") and chats.busy(st["read_chat"]):
+                raise HttpError(409, busy)
+            return start_learning(site, b, repair, st)
+
+    def start_learning(site: Site, b: dict, repair: str, st: dict) -> dict:
         bro(browser.ensure)
 
         def done(ok: bool) -> None:
@@ -470,10 +494,11 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         name = str(b.get("name") or "").strip()
         if not name:
             raise HttpError(400, t("A field needs a name"))
-        if facts.find(name) is not None or facts.derived(name) or facts.is_relatives(name):
-            raise HttpError(409, t("“{name}” is already a field", name=name))
-        f = facts_call(lambda: facts.add(name, kind=str(b.get("kind") or ""), options=b.get("options") or None,
-                                         sensitive=bool(b.get("sensitive")), group=str(b.get("group") or "")))
+        with facts.lock:   # two adds at once: the second is told in the window's language, like any other
+            if facts.find(name) is not None or facts.derived(name) or facts.is_relatives(name):
+                raise HttpError(409, t("“{name}” is already a field", name=name))
+            f = facts_call(lambda: facts.add(name, kind=str(b.get("kind") or ""), options=b.get("options") or None,
+                                             sensitive=bool(b.get("sensitive")), group=str(b.get("group") or "")))
         facts_changed()
         return {**facts_view(), "id": (f or {}).get("id")}
 
@@ -553,8 +578,15 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         paths = [str(p) for p in b.get("paths") or [] if str(p).strip()]
         if not paths:
             raise HttpError(400, "paths is a list of files")
-        added = [materials_call(lambda p=p: materials.add(p, kind=str(b.get("kind") or "other"))) for p in paths]
-        return {**materials_view(), "added": [m["id"] for m in added]}
+        added, failed = [], []
+        for p in paths:   # one that can't be read doesn't keep the others out, and is said
+            try:
+                added.append(materials_call(lambda p=p: materials.add(p, kind=str(b.get("kind") or "other")))["id"])
+            except (HttpError, OSError) as e:
+                if len(paths) == 1:
+                    raise
+                failed.append({"name": Path(p).name, "error": str(e.args[-1] if e.args else e)})
+        return {**materials_view(), "added": added, "failed": failed}
 
     @app.route("PUT", "/api/materials/{mid}")
     def materials_set(req: Request):
@@ -799,6 +831,10 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         no AI; the rest go to the AI, which records a recipe for each kind as it makes it. `only`: just these changes
         (ticked or not); `ai`: by the AI, recording their recipes anew (a recipe that broke)."""
         site, b = site_of(req), body(req)
+        with start_once(site, t("Resume Studio is already making changes on {site}", site=site.name)):
+            return start_push(site, b)
+
+    def start_push(site: Site, b: dict) -> dict:
         view = fill.view(site)
         if not view["synced"]:
             raise HttpError(409, t("Check {site} for updates first", site=site.name))
@@ -810,6 +846,12 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
         items = [i for i in view["pending"] if (i["id"] in only if isinstance(only, list) else i["checked"])]
         if not items:
             raise HttpError(409, t("Nothing is ticked"))
+        bad = [i for i in items if any(f.get("bad_date") for f in i["fields"])]
+        if bad:
+            raise HttpError(409, t("The dates of these entries cannot be read. Pick a month for each first: {items}",
+                                   items=", ".join(i["label"] for i in bad)))
+        if any(i.get("empty") for i in items):
+            raise HttpError(409, t("A new entry has nothing filled in yet. Complete it or untick it first."))
         bro(browser.leave_browse)   # the user asked for it: a window opened only to look around closes first
         over = [i for i in items if any(f.get("over") for f in i["fields"])]
         if over:

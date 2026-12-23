@@ -117,16 +117,38 @@ function putDrafts(root, drafts) {
     if (box && !box.value) box.value = value;
   }
 }
+// a button the keyboard was on (a choice picked, a tick, a row's ✕) has it again in the new page, so the next Tab goes
+// on from there: the page took the focus with the old button. Tables keep their own place (dbview.js dbvGo).
+function focusAgain(el, root) {
+  if (!el.matches("button, summary, a[href]") || el.closest("table")) return null;
+  const label = el.getAttribute("aria-label"), key = fieldKey(el, root), text = el.textContent;
+  const same = () => [...root.querySelectorAll(el.id ? "#" + CSS.escape(el.id) : el.tagName)]
+    .filter((x) => x.getAttribute("aria-label") === label && fieldKey(x, root) === key);
+  const were = same(), nth = were.indexOf(el);
+  return () => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const now = same();
+    const spot = now.length === were.length ? now[nth] : now.find((x) => x.textContent === text);   // rows came or went: only the very same one
+    if (spot) spot.focus({ preventScroll: true });
+  };
+}
+let repainting = false;   // the page is being drawn anew: a field taken off it was not left by the user
 function repaintKeeping(root, draw) {
   const paint = () => {
-    const drafts = root ? takeDrafts(root) : [];
-    draw();
+    const drafts = root ? takeDrafts(root) : [], was = repainting;
+    repainting = true;
+    try { draw(); } finally { repainting = was; }
     if (drafts.length) putDrafts(root, drafts);
   };
   const a = document.activeElement;
   const typing = root && a && a !== root && root.contains(a) && a.matches("input, textarea, select") ? a : null;
   if (typing && imeComposing) { imeLater = () => repaintKeeping(root, draw); return; }
-  if (!typing) { paint(); return; }
+  if (!typing) {
+    const back = root && a && a !== root && root.contains(a) ? focusAgain(a, root) : null;
+    paint();
+    if (back) back();
+    return;
+  }
   const key = fieldKey(typing, root);
   const same = (r) => [...r.querySelectorAll(typing.tagName)].filter((x) => fieldKey(x, root) === key);
   const nth = Math.max(0, same(root).indexOf(typing));
@@ -145,6 +167,28 @@ function repaintKeeping(root, draw) {
   spot.focus({ preventScroll: true });
   if (sel && sel[0] != null) try { spot.setSelectionRange(...sel); } catch (e) { /* no caret */ }
   if (typed) spot.dispatchEvent(new Event("retyped"));   // what hung on the typing (a list of suggestions) is worked out again
+}
+
+// Leaving a field by pressing a button: the page drawn anew between the press and its release would take the button
+// away, and the press would do nothing. Such a redraw waits for the release (and the click that comes with it).
+let pressing = false;
+const afterPress = [];
+const released = () => { pressing = false; setTimeout(() => { for (const fn of afterPress.splice(0)) fn(); }, 0); };
+document.addEventListener("pointerdown", () => { pressing = true; }, true);
+document.addEventListener("pointerup", released, true);
+document.addEventListener("pointercancel", released, true);
+window.addEventListener("blur", released);   // let go of outside the window
+function whenReleased(fn) { if (pressing) afterPress.push(fn); else fn(); }
+
+// a press beside a dialog closes it, except the second one of the double click that opened it
+function besideDialog(close) {
+  return (e) => { if (e.target === e.currentTarget && e.detail < 2) close(); };
+}
+
+// what a page shows when its data could not be loaded: why, and a way to try again (it said "Loading…" for good)
+function loadFailed(why, again) {
+  return h("div", { class: "dir-none load-failed", role: "alert" }, h("div", { class: "t" }, t("This page could not be loaded")),
+    h("p", null, why), h("button", { class: "btn", onclick: (e) => { e.currentTarget.disabled = true; again(); } }, icon("refresh"), t("Try again")));
 }
 
 const ICONS = {

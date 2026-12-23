@@ -232,6 +232,11 @@ def norm_date(s: str) -> str:
     return m.group(1) if m else s
 
 
+def readable_date(s: str) -> bool:
+    """A date a site's own picker can take: a year, a month of a year, or the present (an empty one too)."""
+    return not (s or "").strip() or bool(re.fullmatch(r"\d{4}(-(0[1-9]|1[0-2]))?|present", norm_date(s)))
+
+
 def norm_text(s: str) -> str:
     lines = [re.sub(r"^\s*(?:[•·\-*–]|\d+[.、)])\s*", "", x) for x in (s or "").splitlines()]
     return re.sub(r"\s+", " ", " ".join(lines)).strip().lower()

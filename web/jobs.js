@@ -82,9 +82,11 @@ async function loadJobs({ quiet = false } = {}) {
       do {
         J.again = false;
         J.data = await api("GET", "/api/jobs");
+        J.error = "";
       } while (J.again);
     } catch (e) {
-      if (!quiet) toast(e.message);
+      J.error = e.message;
+      if (!quiet && J.data) toast(e.message);   // nothing loaded yet: the page itself says so
     } finally {
       J.loading = null;
     }
@@ -203,7 +205,7 @@ function jobsAfterResumeChange() {
 
 // a posting to evaluate: its link or its text, pasted into a box under the button
 function openEvaluate(anchor) {
-  const ta = h("textarea", { id: "posting-input", rows: 3, placeholder: t("Paste a job posting: its link, or the whole text"), spellcheck: "false",
+  const ta = h("textarea", { id: "posting-input", rows: 3, placeholder: t("Paste a job posting: its link, or the whole text"), spellcheck: "false", "aria-label": t("Paste a job posting: its link, or the whole text"),
     oninput: (e) => { J.draft = e.target.value; autosize(e.target); go.disabled = !J.draft.trim(); },
     onkeydown: (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); evaluatePosting(); } } }, J.draft);
   const go = h("button", { class: "btn primary sm", title: ui.chat.available ? null : missingAgentText(), disabled: !J.draft.trim() || !ui.chat.available, onclick: evaluatePosting }, icon("sparkle"), t("Evaluate"));
@@ -874,7 +876,7 @@ function paintJobspace() {
 }
 
 function jobspaceCard() {
-  if (!J.data) return h("div", { class: "muted" }, t("Loading…"));
+  if (!J.data) return J.error ? loadFailed(J.error, () => loadJobs()) : h("div", { class: "muted" }, t("Loading…"));
   const st = J.data.status;
   const name = st.tool.name;
   if (!st.installed || (J.progress.install && J.progress.install.state === "running")) return h("div", { class: "js-card" }, connectCard(st));
@@ -1018,17 +1020,19 @@ function openLauncher(anchor) {
     h("span", { class: "lg-l" }, label(m)), m.purpose && h("span", { class: "lg-d" }, m.purpose), h("span", { class: "lg-id" }, m.file));
   const grid = h("div", { class: "launcher-grid" }, groups.filter(([, ms]) => ms.length).map(([title, ms]) =>
     h("div", { class: "lg-group" }, h("div", { class: "lg-title" }, title), ms.map(item))));
-  const search = h("input", { type: "search", placeholder: t("Search {n} modes", { n: modes.length }), spellcheck: "false",
+  const none = h("div", { class: "sel-search-none hidden", role: "status" }, t("Nothing matches"));
+  const search = h("input", { type: "search", placeholder: t("Search {n} modes", { n: modes.length }), "aria-label": t("Search {n} modes", { n: modes.length }), spellcheck: "false",
     oninput: () => {
       const q = search.value.trim().toLowerCase();
       for (const b of grid.querySelectorAll(".lg-item")) b.classList.toggle("hidden", !!q && !b.dataset.q.includes(q));
       for (const g of grid.querySelectorAll(".lg-group")) g.classList.toggle("hidden", ![...g.querySelectorAll(".lg-item")].some((b) => !b.classList.contains("hidden")));
+      none.classList.toggle("hidden", !!grid.querySelector(".lg-item:not(.hidden)"));
     },
     onkeydown: (e) => { if (e.key === "Enter") { const b = grid.querySelector(".lg-item:not(.hidden)"); if (b) b.click(); } } });
   const panel = h("div", { class: "launcher", role: "dialog", "aria-label": t("All of {name}", { name }) },
     h("div", { class: "launcher-head" }, clearable(search),
       h("button", { class: "btn sm", disabled: !ui.chat.available, onclick: () => { closeFloat(); toolChat(""); } }, icon("chat"), t("Chat in {name}", { name }))),
-    grid,
+    grid, none,
     h("div", { class: "launcher-foot" }, t("Each one opens a chat on the left where the AI runs that mode of {name}; it asks you for anything it needs.", { name })));
   openFloat(anchor, panel, { minWidth: 560, focus: search, onClose: () => setTimeout(renderWsTools, 0) });
 }

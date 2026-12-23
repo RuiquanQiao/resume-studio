@@ -146,9 +146,11 @@ class Autofill:
         with self.lock:
             recs = self._records()
             taken = {str(r.get("id")) for r in recs} | {"chat", "sites"}   # those are routes of their own
+            on_list = [s for s in (sites.build(r) for r in recs if r.get("kind") != "company") if s]
             if preset:
                 if preset not in sites.PRESETS:
                     raise ValueError(f"unknown preset {preset!r}")
+                there = next((s for s in on_list if s.preset == preset), None)
                 base = preset
             else:
                 home = home.strip()
@@ -156,7 +158,10 @@ class Autofill:
                     home = "https://" + home
                 if not sites.valid_home(home):
                     raise ValueError("home")
+                there = next((s for s in on_list if _same_home(s.home, home)), None)
                 base = sites.slug(name, home)
+            if there is not None:
+                return there   # a second press, or the same address again: the site that is there
             sid, n = base, 2
             # a site removed earlier keeps its read and ticks under its id: adding it again brings them back
             while sid in taken:
@@ -332,10 +337,22 @@ class Autofill:
         for it in out:
             it["checked"] = bool(ticks.get(it["id"], it.pop("tick", True)))
             self._limits(site, it)
+            self._unfit(it)
             if it["id"] in applied:
                 it["applied"] = applied[it["id"]]
             it["via"] = recipe.via(site, st, it)   # by a recorded recipe (no AI), or by the AI
         return out
+
+    @staticmethod
+    def _unfit(it: dict) -> None:
+        """What a site can't take: a date nobody can read (2024-13), a new entry with neither a title nor a place."""
+        if it["op"] == "remove":
+            return
+        if it["op"] == "add" and it["section"] in ("experience", "education", "projects", "awards"):
+            it["empty"] = it.get("label") == "—"
+        for f in it["fields"]:
+            if f["name"] in ("start", "end", "date") and it["section"] != "form" and not profile.readable_date(str(f.get("to") or "")):
+                f["bad_date"] = True
 
     # ---- the personal-information part: what the user's applicant details say it should hold ----------------
     def _company_name(self, site: Site) -> str:
@@ -780,6 +797,12 @@ class Autofill:
         if ticks is not None:
             fields["ticks"] = {str(k): bool(v) for k, v in ticks.items()}
         return self.save(site.id, **fields)
+
+
+def _same_home(a: str, b: str) -> bool:
+    plain = lambda u: re.sub(r"^https?://(www\.)?", "", u.strip(), flags=re.I).rstrip("/")   # noqa: E731
+    (ah, _, ap), (bh, _, bp) = plain(a).partition("/"), plain(b).partition("/")
+    return ah.lower() == bh.lower() and ap == bp
 
 
 def _dates(fields: dict) -> dict:

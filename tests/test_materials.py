@@ -94,6 +94,21 @@ def test_an_empty_or_broken_index_is_an_empty_list(mats):
     assert m["kind"] == "other" and m["missing"]
 
 
+def test_two_of_one_name_removed_together_are_both_kept(mats, tmp_path):
+    """Within one second the second one's place in the history was taken: 500, and it stayed on the list."""
+    ids = [mats.add(scan(tmp_path, "a.pdf", data), kind=kind)["id"] for data, kind in ((b"1", "award"), (b"2", "photo"))]
+    for mid in ids:
+        mats.remove(mid)
+    assert mats.items() == [] and len(list((mats.root.parent / "history" / "materials").iterdir())) == 2
+
+
+def test_a_file_that_is_gone_keeps_no_other_out(server, tmp_path):
+    good, gone = scan(tmp_path, "good.pdf"), str(tmp_path / "gone.pdf")
+    st, r = server.req("POST", "/api/materials", {"paths": [gone, good], "kind": "award"})
+    assert st == 200 and len(r["added"]) == 1 and [x["name"] for x in r["failed"]] == ["gone.pdf"]
+    assert server.req("POST", "/api/materials", {"paths": [gone], "kind": "award"})[0] == 400
+
+
 def test_the_window_adds_lists_and_opens_them(server, tmp_path):
     src = scan(tmp_path, "toefl.pdf")
     st, r = server.req("POST", "/api/materials", {"paths": [src], "kind": "language"})

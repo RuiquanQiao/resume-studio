@@ -5908,3 +5908,500 @@ def test_controls_are_the_apps_own_and_long_text_ends_in_an_ellipsis(page_all, s
         a, b, c, quieter = pg.evaluate(ratio)
         assert min(a, b, c) >= 4.5 and quieter > 1, (scheme, a, b, c, quieter)
     pg.emulate_media(color_scheme="light")
+
+
+# ---- filling in applications: the review of 2026-12-24 (the copy, pushing, applicant information, documents) ----
+@pytest.fixture
+def no_app_browser(server):
+    """The app's own browser never starts: nothing here opens an installed Edge or a real address. `opened` is every
+    start asked for; `slow` how long one takes."""
+    b = server.inst.browser
+    b.opened, b.slow = [], 0.0
+
+    def ensure(*a, **k):
+        b.opened.append((a, k))
+        time.sleep(b.slow)
+        return False
+    b.ensure = ensure
+    for name in ("open", "sign_in", "front", "read_pages"):
+        setattr(b, name, lambda *a, **k: (_ for _ in ()).throw(AssertionError("the app's browser is not for this test")))
+    return b
+
+
+COPY_NOW = {**FILL_NOW, "items": FILL_NOW["items"] + [{"section": "experience", "key": None, "fields": {
+    "title": "Intern", "org": "CSIRO", "start": "2024-02", "description": "Flood maps."}}]}
+HEADLINE = "[data-edit='basics|headline']"
+ABOUT = "[data-edit='basics|about']"
+
+
+def open_copy(pg, server, now=COPY_NOW) -> None:
+    assert server.req("POST", "/api/autofill/linkedin/current", now)[0] == 200
+    pg.evaluate("() => { setWorkspace('fill'); return openHunt('platform', 'linkedin'); }")
+    pg.wait_for_selector("#fill-tabs .fv-tab.on")
+    quiet(pg)
+
+
+def open_facts_page(pg) -> None:
+    pg.evaluate("() => openPersonalInfo()")
+    pg.wait_for_selector("[data-fact=political]")
+    quiet(pg)
+
+
+def open_documents(pg) -> None:
+    pg.evaluate("() => { setWorkspace('resume'); return select('materials'); }")
+    pg.wait_for_selector("#mt-add")
+    quiet(pg)
+
+
+def a_fact(server, fid: str) -> dict:
+    return next(f for f in server.req("GET", "/api/facts")[1]["fields"] if f["id"] == fid)
+
+
+def own_fact(server, name: str) -> str:
+    return server.req("POST", "/api/facts", {"name": name, "group": "intent", "kind": "text"})[1]["id"]
+
+
+def a_document(server, tmp_path, name="成绩单.pdf", kind="transcript", data=b"%PDF a") -> str:
+    f = tmp_path / name
+    f.write_bytes(data)
+    return server.req("POST", "/api/materials", {"paths": [str(f)], "kind": kind})[1]["added"][0]
+
+
+def test_a_double_click_reads_and_pushes_once(page_all, server, fake_claude, no_app_browser):
+    """The browser takes a second to start: a second press meanwhile started a second chat with the same changes, so
+    two agents would have edited one live profile."""
+    pg = page_all
+    no_app_browser.slow = 0.8
+    pg.evaluate("() => { setWorkspace('fill'); return openHunt('platform', 'linkedin'); }")
+    pg.wait_for_selector("#fill-check")
+    quiet(pg)
+    pg.dblclick("#fill-check")
+    assert pg.get_attribute("#fill-check", "aria-busy") == "true"
+    wait_until(lambda: server.req("GET", "/api/chats")[1]["chats"], msg="the read's chat")
+    quiet(pg)
+    # straight to the server, both at once (two windows)
+    server.wait_idle(server.req("GET", "/api/chats")[1]["chats"][0]["id"])
+    said: list = []
+    both = [threading.Thread(target=lambda: said.append(server.req("POST", "/api/autofill/linkedin/learn", {})[0])) for _ in range(2)]
+    [x.start() for x in both]
+    [x.join() for x in both]
+    assert sorted(said) == [200, 409]
+    read = [c["title"] for c in server.req("GET", "/api/chats")[1]["chats"]]
+    assert len(read) == 2, read
+    wait_until(lambda: not server.inst.chats.running(), msg="the reads over")
+    open_copy(pg, server)
+    pg.fill(HEADLINE, "A new headline")
+    pg.click("#fill-review")
+    pg.wait_for_selector("#fill-apply:enabled")
+    quiet(pg)
+    pg.dblclick("#fill-apply")
+    assert pg.get_attribute("#fill-apply", "aria-busy") == "true"
+    wait_until(lambda: any("## The approved changes" in c["stdin"] for c in calls(fake_claude)), timeout=30, msg="sent")
+    quiet(pg)
+    assert sum("## The approved changes" in c["stdin"] for c in calls(fake_claude)) == 1
+    assert len(server.req("GET", "/api/chats")[1]["chats"]) == 3
+
+
+def test_a_relative_typed_before_the_company_is_kept(page_all, server):
+    pg = page_all
+    server.inst.hunt.add_company({"name": "某某集团"})
+    open_facts_page(pg)
+    pg.click("#fx-add-relative")
+    boxes = pg.locator(".fx-rel input")
+    boxes.nth(0).click()
+    for word in ("父亲", "张三", "经理"):
+        pg.keyboard.type(word)
+        pg.keyboard.press("Tab")
+    quiet(pg)
+    pg.evaluate("() => repaintFacts()")
+    assert [b.input_value() for b in boxes.all()] == ["父亲", "张三", "经理"]
+    assert all(b.get_attribute("aria-label") for b in boxes.all())
+    choose(pg, "#rel-co-0", server.req("GET", "/api/facts")[1]["companies"][0]["id"])
+    wait_until(lambda: [(e["company_name"], e["relation"], e["name"], e["position"]) for e in
+                        server.req("GET", "/api/facts")[1]["relatives"]["entries"]] == [("某某集团", "父亲", "张三", "经理")], msg="the whole row")
+    # taken off the list: one click brings it back
+    pg.click(".fx-rel .fx-remove")
+    wait_until(lambda: not server.req("GET", "/api/facts")[1]["relatives"]["entries"], msg="removed")
+    pg.click("#toast button")
+    wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["entries"][0]["name"] == "张三", msg="back")
+
+
+def test_a_field_of_ones_own_takes_options_and_asks_before_its_answer_goes(page_all, server):
+    pg = page_all
+    fid = own_fact(server, "补充说明")
+    server.req("PUT", f"/api/facts/{fid}", {"value": "随时到岗"})
+    server.req("PUT", f"/api/facts/{fid}", {"kind": "choice"})
+    open_facts_page(pg)
+    box = f"#fact-{fid}"
+    choose(pg, box, "")
+    wait_until(lambda: a_fact(server, fid)["value"] == "", msg="cleared")
+    choose(pg, box, "随时到岗")   # the answer from before is still on its list
+    wait_until(lambda: a_fact(server, fid)["value"] == "随时到岗", msg="picked again")
+    pg.click(box)
+    pg.keyboard.type("一周内")
+    pg.click(".float .sel-create")
+    wait_until(lambda: a_fact(server, fid)["value"] == "一周内", msg="an option typed in")
+    assert a_fact(server, fid)["options"] == ["随时到岗", "一周内"]
+    quiet(pg)
+    remove = lambda: (pg.click(f"[data-fact={fid}] .fx-more"), pg.click(".float .menu-item.danger"))   # noqa: E731
+    remove()
+    pg.wait_for_selector(".modal .btn.danger-soft")
+    pg.keyboard.press("Escape")
+    assert a_fact(server, fid)["value"] == "一周内"
+    remove()
+    pg.click(".modal .btn.danger-soft")
+    wait_until(lambda: all(f["id"] != fid for f in server.req("GET", "/api/facts")[1]["fields"]), msg="removed")
+
+
+def test_an_answer_that_was_not_saved_stays_and_is_saved_again(page_all, server):
+    pg = page_all
+    server.inst.hunt.add_company({"name": "某某集团"})
+    server.req("PUT", "/api/facts-relatives", {"entries": [{"company": "C1", "company_name": "某某集团", "relation": "父亲"}]})
+    open_facts_page(pg)
+    refuse(pg, "**/api/facts/salary", "PUT")
+    refuse(pg, "**/api/facts-relatives", "PUT")
+    pg.fill("#fact-salary", "15k-20k 面议")
+    pg.press("#fact-salary", "Tab")
+    pg.wait_for_selector("#fact-salary.unsaved")
+    assert pg.input_value("#fact-salary") == "15k-20k 面议" and "未保存" in pg.inner_text("[data-fact=salary] label")
+    name = ".fx-rel input >> nth=1"
+    pg.fill(name, "张三")
+    pg.press(name, "Tab")
+    pg.wait_for_selector(".fx-rel input.unsaved")
+    assert pg.input_value(name) == "张三"
+    pg.unroute_all()
+    for box in ("#fact-salary", name):
+        pg.focus(box)
+        pg.keyboard.press("Tab")
+    wait_until(lambda: a_fact(server, "salary")["value"] == "15k-20k 面议", msg="the answer saved")
+    wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["entries"][0]["name"] == "张三", msg="the relative saved")
+    pg.wait_for_selector("#editor .unsaved", state="detached")
+
+
+def test_copy_text_that_was_not_saved_stays_and_is_never_pushed_without(page_all, server, no_app_browser):
+    pg = page_all
+    open_copy(pg, server)
+    pg.fill(HEADLINE, "Saved headline")
+    wait_until(lambda: fill_view(server)["local"]["basics"]["headline"] == "Saved headline", msg="saved")
+    refuse(pg, "**/api/autofill/linkedin/local", "PUT")
+    pg.fill(ABOUT, "Not to be lost")
+    pg.wait_for_selector(ABOUT + ".unsaved")
+    pg.click("#fill-tab-push")
+    pg.click("#fill-apply")
+    pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('未保存')")
+    assert not no_app_browser.opened and not fill_view(server)["applying"]
+    pg.click(".fv-tab >> nth=0")
+    pg.wait_for_selector(ABOUT + ".unsaved")
+    assert pg.input_value(ABOUT) == "Not to be lost" and "未保存" in pg.inner_text(f".ff:has({ABOUT}) .ff-name")
+    pg.unroute_all()
+    pg.focus(ABOUT)
+    pg.keyboard.press("Tab")
+    wait_until(lambda: fill_view(server)["local"]["basics"]["about"] == "Not to be lost", msg="saved on leaving it again")
+    pg.wait_for_selector(ABOUT + ":not(.unsaved)")
+
+
+def test_the_copy_says_what_changed_once_a_field_is_left(page_all, server):
+    pg = page_all
+    open_copy(pg, server)
+    pg.click(HEADLINE)
+    pg.keyboard.press("Control+a")
+    pg.keyboard.type("New headline")
+    pg.keyboard.press("Tab")
+    pg.wait_for_selector(f".ff.changed:has({HEADLINE}) .ff-from")
+    assert pg.evaluate("() => document.activeElement.tagName") != "BODY"
+    pg.click(".fi.copy .fi-label:has-text('Intern')")
+    title = "[data-edit$='|title']"
+    pg.fill(title, "Senior Intern")
+    # left by pressing a button: that press still counts, though the save is answered before the button is let go
+    pg.evaluate("() => [...document.querySelectorAll('.fi.copy .fi-label')].find((x) => x.innerText.includes('Harbour')).scrollIntoView({ block: 'center' })")
+    at = pg.locator(".fi.copy .fi-label:has-text('Harbour')").bounding_box()
+    pg.mouse.move(at["x"] + 20, at["y"] + 8)
+    pg.mouse.down()
+    wait_until(lambda: any(i["fields"].get("title") == "Senior Intern" for i in fill_view(server)["local"]["items"]), msg="saved")
+    quiet(pg)
+    pg.mouse.up()
+    pg.wait_for_selector(".fi.copy.open:has-text('Harbour')")
+    pg.wait_for_selector(".fi.copy:has(.op-update) .fi-name:has-text('Senior Intern')")
+    pg.fill(ABOUT, "字" * 2700)   # LinkedIn takes 2,600: said at the field while it is typed in
+    assert pg.is_visible(f".ff:has({ABOUT}) .ff-warn")
+
+
+def test_the_last_words_typed_before_a_reload_are_kept(page_all, server):
+    pg = page_all
+    open_copy(pg, server)
+    pg.click(ABOUT)
+    pg.keyboard.type("Last words")
+    pg.reload()
+    pg.wait_for_selector("#fill-tabs")
+    wait_until(lambda: fill_view(server)["local"]["basics"]["about"] == "Last words", msg="kept")
+
+
+def test_two_quick_ticks_both_stay(page_all, server):
+    pg = page_all
+    open_copy(pg, server)
+    pg.fill(HEADLINE, "New headline")
+    pg.fill(ABOUT, "About me")
+    pg.click("#fill-review")
+    pg.wait_for_selector(".fill-plan .check >> nth=1")
+    quiet(pg)
+    held = []
+    pg.route("**/api/autofill/linkedin", lambda r: held.append(r) if r.request.method == "PUT" else r.fallback())
+    ticks = lambda: pg.locator(".fill-plan .check").evaluate_all("(x) => x.map((e) => e.getAttribute('aria-checked'))")   # noqa: E731
+    pg.click(".fill-plan .check >> nth=0")
+    pg.click(".fill-plan .check >> nth=1")
+    assert ticks() == ["false", "false"]   # shown at once
+    wait_until(lambda: held, msg="the first on its way")
+    held.pop().continue_()
+    wait_until(lambda: held, msg="the second on its way")
+    assert ticks() == ["false", "false"]
+    held.pop().continue_()
+    quiet(pg)
+    assert ticks() == ["false", "false"] and [p["checked"] for p in fill_view(server)["pending"]] == [False, False]
+    pg.unroute_all()
+    refuse(pg, "**/api/autofill/linkedin", "PUT")
+    pg.click(".fill-plan .check >> nth=0")
+    pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+    pg.wait_for_function("() => [...document.querySelectorAll('.fill-plan .check')].every((e) => e.getAttribute('aria-checked') === 'false')")
+
+
+def test_copy_dates_are_picked_and_what_cannot_be_read_never_goes_up(page_all, server, no_app_browser):
+    pg = page_all
+    open_copy(pg, server, {**COPY_NOW, "items": [{"section": "experience", "key": None, "fields": {
+        "title": "Intern", "org": "CSIRO", "start": "2024", "end": "明年"}}]})
+    pg.click(".fi.copy .fi-label:has-text('Intern')")
+    start, end = ".ff:has([data-date$='|start'])", ".ff:has([data-date$='|end'])"
+    assert "明年" in pg.inner_text(end + " .month-pick")   # what the site has stays until the user changes it
+    assert not pg.locator(".fi.copy.open .ff-warn:visible").count()   # and is no trouble: it doesn't go up
+    pg.click(start + " .month-pick")
+    assert pg.inner_text(".month-pop .mp-year") == "2024"
+    pg.click(".month-pop .mp-m[data-m='2']")
+    end_of = lambda: fill_view(server)["local"]["items"][0]["fields"]   # noqa: E731
+    wait_until(lambda: end_of()["start"] == "2024-03", msg="a month")
+    pg.click(end + " .check-row")
+    wait_until(lambda: end_of()["end"] == "present", msg="present")
+    pg.wait_for_selector(end + " .check.on")
+    assert "至今" in pg.inner_text(".fi.copy.open .fi-row")
+    pg.click(start + " .month-pick")
+    pg.click(".month-pop .mp-only")   # a year alone, as some sites have it
+    wait_until(lambda: end_of()["start"] == "2024", msg="the year alone")
+    quiet(pg)
+    # an unreadable date from elsewhere (the AI, an older copy), and an entry with nothing in it
+    iid = fill_view(server)["local"]["items"][0]["id"]
+    server.req("PUT", "/api/autofill/linkedin/local", {"op": "set", "item": iid, "field": "start", "value": "2024-13"})
+    pg.evaluate("() => loadFillSite()")
+    pg.click("#fill-review")
+    pg.wait_for_selector(f".fill-plan [data-id='item.{iid}'] .ff-warn")
+    assert pg.is_disabled("#fill-apply") and "Intern · CSIRO" in pg.inner_text("#fill-foot")
+    st, d = server.req("POST", "/api/autofill/linkedin/apply", {})
+    assert st == 409 and "Intern · CSIRO" in d["error"] and not no_app_browser.opened
+    server.req("PUT", "/api/autofill/linkedin/local", {"op": "set", "item": iid, "field": "start", "value": "2024-01"})
+    server.req("PUT", "/api/autofill/linkedin/local", {"op": "add", "section": "experience", "fields": {}})
+    pg.evaluate("() => loadFillSite()")
+    pg.wait_for_selector(".fill-plan .fi.op-add .fi-note")
+    assert pg.is_disabled("#fill-apply")
+    assert server.req("POST", "/api/autofill/linkedin/apply", {})[0] == 409 and not no_app_browser.opened
+
+
+def test_lists_shown_beside_the_resume_and_the_companies_follow_them(page_all, server, tmp_path):
+    pg = page_all
+    a_document(server, tmp_path)
+    open_documents(pg)
+    n = pg.evaluate("() => MT.data.entries.length")
+    pg.evaluate("() => select('profile')")
+    st, d = server.req("POST", "/api/entries", {"section": "projects"})
+    assert st == 200, d
+    open_documents(pg)
+    pg.wait_for_function("(n) => MT.data.entries.length === n + 1", arg=n)
+    open_facts_page(pg)
+    server.req("POST", "/api/hunt/companies", {"name": "新加公司"})
+    pg.wait_for_function("() => FX.data.companies.some((c) => c.name === '新加公司')")
+
+
+def test_a_failed_load_says_so_with_a_way_to_try_again(page_all, server):
+    pg = page_all
+    pages = (("**/api/facts", "() => openPersonalInfo()", "[data-fact=political]"),
+             ("**/api/materials", "() => { setWorkspace('resume'); return select('materials'); }", "#mt-add"),
+             ("**/api/autofill", "() => { setWorkspace('fill'); return setHuntTab('platforms'); }", ".dbv-view[data-table=platforms]"),
+             ("**/api/autofill/linkedin", "() => { setWorkspace('fill'); return openHunt('platform', 'linkedin'); }", "#fill-check"),
+             ("**/api/jobs", "() => setWorkspace('jobs')", "#jobspace .connect"))
+    for url, go, there in pages:
+        refuse(pg, url, "GET")
+        pg.evaluate("() => setWorkspace('resume')")
+        pg.reload()
+        pg.wait_for_selector(".entry")
+        quiet(pg)
+        pg.evaluate(go)
+        pg.wait_for_selector(".load-failed:visible")
+        assert "测试错误" in pg.inner_text(".load-failed:visible"), url
+        pg.unroute_all()
+        pg.click(".load-failed:visible .btn")
+        pg.wait_for_selector(there)
+        assert not pg.locator(".load-failed:visible").count(), url
+        pg.evaluate("() => { H.page = null; storeHunt(); }")
+
+
+def test_a_site_is_added_once_and_enter_adds_it(page_all, server):
+    pg = page_all
+    ids = lambda: [s["id"] for s in server.req("GET", "/api/autofill")[1]["sites"]]   # noqa: E731
+    pg.evaluate("() => { setWorkspace('fill'); return openHunt('platform', 'linkedin'); }")
+    pg.wait_for_selector("#fill-sites")
+    quiet(pg)
+    pg.evaluate("() => siteDialog(null)")
+    pg.fill("#site-home", "jobs.example.com/me")
+    pg.evaluate("() => { const b = document.querySelector('.site-dialog .btn.primary'); b.click(); b.click(); }")
+    pg.wait_for_selector(".site-dialog", state="detached")
+    quiet(pg)
+    assert ids() == ["linkedin", "boss", "jobs"]
+    pg.evaluate("() => openHunt('platform', 'linkedin')")
+    pg.evaluate("() => siteDialog(null)")
+    pg.fill("#site-home", "https://www.jobs.example.com/me/")   # the same address: the site that is there opens
+    pg.press("#site-home", "Enter")
+    pg.wait_for_selector("#fill-sites[data-site='jobs']")
+    assert ids() == ["linkedin", "boss", "jobs"]
+    for sid in ids():
+        pg.evaluate("(sid) => { F.gone = F.site; return api('DELETE', '/api/autofill/' + sid); }", sid)
+    pg.wait_for_selector(".fill-start .btn:has-text('LinkedIn')")
+    quiet(pg)
+    pg.evaluate("() => { F.gone = null; }")
+    pg.evaluate("() => { const b = [...document.querySelectorAll('.fill-start .btn')].find((x) => x.innerText.includes('LinkedIn')); b.click(); b.click(); }")
+    pg.wait_for_selector("#fill-sites[data-site='linkedin']")
+    quiet(pg)
+    assert ids() == ["linkedin"]
+
+
+def test_the_second_press_of_a_double_click_undoes_nothing(page_all, server, tmp_path, monkeypatch):
+    pg = page_all
+    a_document(server, tmp_path)
+    open_documents(pg)
+    pg.dblclick(".mt-main")
+    assert pg.locator(".mt-dialog").count() == 1
+    pg.keyboard.press("Escape")
+    for show in ("modal({ title: '?' })", "siteDialog(null)", "newCompany()"):
+        pg.evaluate("(show) => { const b = document.createElement('button'); b.id = 'twice'; b.style.cssText = 'position:fixed;left:4px;top:200px;z-index:1';"
+                    " b.onclick = () => { b.remove(); eval(show); }; document.body.append(b); }", show)
+        pg.dblclick("#twice")
+        assert pg.locator(".modal").count() == 1, show
+        pg.mouse.click(5, 300)   # a press of its own beside the dialog closes it, as before
+        pg.wait_for_selector(".modal", state="detached")
+    # a scan: the second press doesn't stop what the first began
+    server.inst.hunt.add_company({"name": "某某集团", "site": "https://jobs.example.com"})
+    asked, held = [], []
+    pg.route("**/api/hunt/scan", lambda r: r.fulfill(status=200, content_type="application/json", body="{}") if (r.request.post_data_json or {}).get("auto")
+             else (asked.append("scan"), held.append(r)))
+    pg.route("**/api/hunt/scan/stop", lambda r: (asked.append("stop"), r.fulfill(status=200, content_type="application/json", body="{}")))
+    hunt_open(pg, "companies")
+    pg.dblclick("#hunt-scan-all")
+    wait_until(lambda: held, msg="the scan asked for")
+    held.pop().fulfill(status=200, content_type="application/json", body="{}")
+    quiet(pg)
+    assert asked == ["scan"]
+    pg.unroute_all()
+
+
+def test_the_keyboard_stays_where_it_was_when_the_page_is_drawn_anew(page_all, server):
+    pg = page_all
+    open_facts_page(pg)
+    pg.focus("#fact-political")
+    pg.keyboard.press("Enter")
+    pg.wait_for_selector(".float")
+    pg.keyboard.press("ArrowDown")
+    pg.keyboard.press("Enter")
+    wait_until(lambda: a_fact(server, "political")["value"], msg="picked")
+    quiet(pg)
+    assert pg.evaluate("() => document.activeElement.id") == "fact-political"
+    pg.focus(".fx-complete")
+    pg.keyboard.press("Space")
+    wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["checked"], msg="ticked")
+    quiet(pg)
+    assert pg.evaluate("() => document.activeElement.className").startswith("check-row fx-complete")
+    pg.click(".fx-add[data-group=intent]")   # a row that opens to be typed in still takes the cursor
+    pg.wait_for_function("() => document.activeElement.id === 'fx-new'")
+    open_copy(pg, server)
+    pg.focus(".fi.copy:has-text('Old hackathon') button[aria-label='从副本中删除']")
+    pg.keyboard.press("Enter")
+    pg.wait_for_selector(".fi.removed")
+    quiet(pg)
+    assert pg.evaluate("() => !!document.activeElement.closest('.fi.removed')")
+
+
+def test_an_entry_added_to_the_copy_and_removed_comes_back(page_all, server):
+    pg = page_all
+    open_copy(pg, server)
+    server.req("PUT", "/api/autofill/linkedin/local", {"op": "add", "section": "experience", "fields": {"title": "Tutor", "description": "Typed by hand"}})
+    pg.evaluate("() => loadFillSite()")
+    pg.click(".fi.copy:has-text('Tutor') button[aria-label='从副本中删除']")
+    wait_until(lambda: all(i["fields"].get("title") != "Tutor" for i in fill_view(server)["local"]["items"]), msg="removed")
+    pg.click("#toast button")
+    wait_until(lambda: any(i["fields"].get("description") == "Typed by hand" for i in fill_view(server)["local"]["items"]), msg="back")
+
+
+def test_a_document_is_kept_open_until_it_is_saved_and_a_bare_year_is_cleared(page_all, server, tmp_path, monkeypatch):
+    pg = page_all
+    mid = a_document(server, tmp_path)
+    server.req("PUT", f"/api/materials/{mid}", {"date": "2021"})
+    open_documents(pg)
+    pg.click(".mt-main")
+    pg.fill("#mt-edit-name", "辛苦输入的名称")
+    pg.click("#mt-edit-date")
+    assert pg.inner_text(".month-pop .mp-year") == "2021"
+    pg.click(".month-pop .btn:has-text('清除')")
+    refuse(pg, "**/api/materials/*", "PUT")
+    pg.click(".mt-dialog .btn.primary")
+    pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+    assert pg.input_value("#mt-edit-name") == "辛苦输入的名称"
+    pg.unroute_all()
+    pg.click(".mt-dialog .btn.primary")
+    pg.wait_for_selector(".mt-dialog", state="detached")
+    m = server.req("GET", "/api/materials")[1]["items"][0]
+    assert m["name"] == "辛苦输入的名称" and m["date"] == ""
+    # one good file and one that is gone: both are said
+    good = tmp_path / "证书.pdf"
+    good.write_bytes(b"%PDF b")
+    pg.route("**/api/pick", lambda r: r.fulfill(status=200, content_type="application/json",
+                                                body=json.dumps({"paths": [str(good), str(tmp_path / "已移走.pdf")]})))
+    pg.evaluate("() => addMaterials('award')")
+    pg.wait_for_function("() => /1.*已移走\\.pdf/s.test(document.querySelector('#toast').innerText)")
+    assert len(server.req("GET", "/api/materials")[1]["items"]) == 2
+
+
+def test_a_field_added_twice_by_a_double_click_is_added_once_without_an_error(page_all, server):
+    pg = page_all
+    open_facts_page(pg)
+    pg.click(".fx-add[data-group=intent]")
+    pg.fill("#fx-new", "双击字段")
+    pg.evaluate("() => { const b = document.querySelector('.fx-new-row .btn.primary'); b.click(); b.click(); }")
+    pg.wait_for_selector(".fx-new-row", state="detached")
+    quiet(pg)
+    assert "show" not in pg.get_attribute("#toast", "class")
+    pg.click(".fx-add[data-group=intent]")
+    pg.fill("#fx-new", "双击字段")
+    pg.press("#fx-new", "Enter")
+    pg.wait_for_function("() => document.querySelector('#toast').classList.contains('show')")
+    assert "already" not in pg.inner_text("#toast") and pg.input_value("#fx-new") == "双击字段"
+
+
+def test_the_mode_search_is_named_and_says_when_nothing_matches(connected, page_all, server):
+    pg = page_all
+    open_job_search(pg)
+    pg.evaluate("() => openLauncher(document.querySelector('#jobspace'))")
+    assert pg.get_attribute(".launcher input", "aria-label")
+    pg.fill(".launcher input", "zzzz")
+    assert pg.inner_text(".launcher .sel-search-none") == "无匹配项"
+    pg.fill(".launcher input", "")
+    assert not pg.is_visible(".launcher .sel-search-none")
+    pg.keyboard.press("Escape")
+    pg.evaluate("() => openEvaluate(document.querySelector('#jobspace'))")
+    assert pg.get_attribute("#posting-input", "aria-label")
+
+
+def test_small_buttons_of_the_copy_are_easy_to_hit(page_all, server):
+    """A press 3 px beside a tick or 2 px above a text button still counts: they look 17 and 20 px high."""
+    pg = page_all
+    open_copy(pg, server)
+    off = """([sel, dx, dy]) => { const e = [...document.querySelectorAll(sel)].find((x) => x.offsetParent && x.getBoundingClientRect().top > 150);
+      const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + dx, r.top + dy); return at === e || e.contains(at); }"""
+    assert pg.evaluate(off, [".ff-ref .linkish", 8, -2])
+    pg.fill(HEADLINE, "New headline")
+    pg.click("#fill-review")
+    pg.wait_for_selector(".fill-plan .check")
+    assert pg.evaluate(off, [".fill-plan .check", -3, 8])

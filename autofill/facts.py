@@ -298,6 +298,8 @@ class Facts:
                     f["kind"] = kind
                 if options is not None:
                     f["options"] = [str(o).strip() for o in options if str(o).strip()]
+                elif kind == "choice" and f["value"] and f["value"] not in f["options"]:
+                    f["options"].append(f["value"])   # the answer it has is one of the choices from now on
                 if sensitive is not None:
                     f["sensitive"] = bool(sensitive)
             self._save_field(f)
