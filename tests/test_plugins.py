@@ -125,7 +125,7 @@ def test_records_are_checked_against_their_properties(tmp_path):
     assert r["id"] == "R1" and r["title"] == "One thing" and r["kind"] == "big" and r["due"] == "2026-12-01" and r["n"] == 1200
     for bad, says in ([{"title": "x", "kind": "huge"}, "one of big"], [{"title": "x", "due": "next week"}, "YYYY-MM-DD"],
                       [{"title": "x", "site": "a.example"}, "http"], [{"title": "x", "colour": "red"}, "no property “colour”"],
-                      [{"kind": "big"}, "Give it a title"]):
+                      [{"kind": "big"}, "Give it a Name"]):
         with pytest.raises(ValueError, match=says):
             recs.add("things", bad)
     recs.edit("things", "R1", {"kind": "", "n": 3})
