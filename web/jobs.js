@@ -574,7 +574,8 @@ function jobsSettingsSection() {
   return wrap;
 }
 
-function paintJobsSettings(el = $("#jobs-settings")) {
+function paintJobsSettings(el = $("#jobs-settings")) { keepFocus(el, () => paintJobsSettingsNow(el)); }
+function paintJobsSettingsNow(el) {
   if (!el || !J.data) return;
   // its own section only while it is on (and not switched off in this same dialog): Settings → Plugins turns it on
   const shown = jobsOn() && jobsPending.on !== false;
@@ -638,8 +639,8 @@ function paintJobsSettings(el = $("#jobs-settings")) {
 async function applyJobsSettings() {
   if (!Object.keys(jobsPending).length) return;
   const body = { ...jobsPending };
-  for (const k of Object.keys(jobsPending)) delete jobsPending[k];
   const r = await api("PUT", "/api/jobs/settings", body);
+  for (const k of Object.keys(body)) if (jobsPending[k] === body[k]) delete jobsPending[k];
   if (J.data) J.data.status = r.status;
   if ("on" in body) {   // turned on or off: everything that shows it follows (its tab, the tracker choice, the chat)
     W.autoStarted = false;

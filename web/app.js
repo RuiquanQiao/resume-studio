@@ -20,12 +20,16 @@ function early(url) {
   return r ? r.catch(() => null) : null;
 }
 
+let leaving = false;   // the page is going (reload, close): what is saved now must outlive it
 async function api(method, url, body) {
-  const r = (method === "GET" && await early(url)) || await fetch(url, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const text = body ? JSON.stringify(body) : undefined;
+  let r = method === "GET" && await early(url);
+  if (!r) {
+    const send = (keepalive) => fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: text, keepalive });
+    // the browser takes 64 KB of such saves at most; over it, sent the usual way, which mostly arrives too
+    try { r = await (leaving && (!text || text.length < 20000) ? send(true).catch(() => send(false)) : send(false)); }
+    catch (_) { throw new Error(t("Resume Studio is not responding. Check that the window's program is still running, then try again.")); }
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(data.error || r.statusText);
@@ -60,7 +64,7 @@ function store(key, val) {
 function modal({ title, message = "", input = null, placeholder = "", ok = t("OK"), danger = false, optional = false }) {
   return new Promise((resolve) => {
     const root = $("#modal-root");
-    const field = input !== null ? h("input", { value: input, placeholder, spellcheck: "false", maxlength: optional ? 300 : null }) : null;
+    const field = input !== null ? h("input", { value: input, "aria-label": title, placeholder, spellcheck: "false", maxlength: optional ? 300 : null }) : null;
     const close = (val) => { root.replaceChildren(); document.removeEventListener("keydown", onKey, true); resolve(val); };
     const done = () => close(field ? (optional ? field.value.trim() : field.value.trim() || null) : true);
     // a dialog that destroys something opens on Cancel, and Enter answers with the focused button (Cancel, a button in
@@ -76,7 +80,7 @@ function modal({ title, message = "", input = null, placeholder = "", ok = t("OK
     const cancelBtn = h("button", { class: "btn", onclick: () => close(field ? null : false) }, t("Cancel"));
     document.addEventListener("keydown", onKey, true);
     root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(field ? null : false); } },
-      h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": title },
         h("h3", null, title), message && (message instanceof Node ? message : h("p", null, message)), field,
         h("div", { class: "acts" }, cancelBtn, okBtn))));
     setTimeout(() => (field || (danger ? cancelBtn : okBtn)).focus(), 0);
@@ -1201,7 +1205,7 @@ function pickerField(kind, { value = "", label, placeholder, cls = "", id } = {}
 function tfield(label, obj, key, { i18n = false, multiline = false, placeholder = "", rows = 2, hint = "", link = false, extra = null } = {}) {
   const val = i18n ? getT(obj[key], ui.editLang) : (obj[key] ?? "");
   const onInput = (ev) => { obj[key] = i18n ? setT(obj[key], ui.editLang, ev.target.value) : ev.target.value; touch(); };
-  const attrs = { placeholder, oninput: onInput, "data-key": key, spellcheck: "false" };
+  const attrs = { placeholder, oninput: onInput, "data-key": key, spellcheck: "false", "aria-label": label };
   const input = multiline ? h("textarea", { ...attrs, rows }, val) : h("input", { ...attrs, value: val });
   const neutral = i18n && langs().length > 1 && isNeutral(obj[key]) && obj[key];
   const tag = i18n && langs().length > 1
@@ -1360,7 +1364,7 @@ function bulletsEditor(e) {
     const st = bulletState(b, L);
     const otherText = b && typeof b === "object" ? b[O] || "" : "";
     const ph = st === "missing" ? `${langShort(O)}: ${otherText}` : st === "hidden" ? t("Not shown on the {lang} resume ({other}: {text})", { lang: langName(L), other: langShort(O), text: otherText }) : "";
-    const ta = h("textarea", { rows: 1, spellcheck: "false", "data-bullet": i, placeholder: ph, class: st !== "ok" ? "is-" + st : null,
+    const ta = h("textarea", { rows: 1, spellcheck: "false", "data-bullet": i, placeholder: ph, "aria-label": t("Bullet {n}", { n: i + 1 }), class: st !== "ok" ? "is-" + st : null,
       oninput: (ev) => { e.bullets[i] = setT(e.bullets[i], L, ev.target.value); touch(); } }, getT(b, L));
     const bilingual = langs().length > 1 && b && typeof b === "object";
     box.append(h("div", { class: "bullet" + (st !== "ok" ? " " + st : "") }, h("span", { class: "dot" }), ta, lineChip(i, m, st),
@@ -1623,7 +1627,7 @@ function profileForm(p = ui.draft) {
           x.hide_contacts = [...set];
           if (!x.hide_contacts.length) delete x.hide_contacts;
         }).then(buildEditorKeepDraft) }),
-      h("input", { class: "c-label", value: c.label ?? "", placeholder: "email", spellcheck: "false", oninput: (ev) => { c.label = ev.target.value; touch(); } }),
+      h("input", { class: "c-label", value: c.label ?? "", placeholder: "email", "aria-label": t("Name"), spellcheck: "false", oninput: (ev) => { c.label = ev.target.value; touch(); } }),
       h("input", { class: "c-value", value: getT(c.value, ui.editLang), placeholder: t("Text shown"), spellcheck: "false", oninput: (ev) => { c.value = editT(c.value, ev.target.value); touch(); } }),
       linkOpen(h("input", { class: "c-url", value: getT(c.url, ui.editLang), placeholder: t("Link (optional) mailto: / https://"), spellcheck: "false", oninput: (ev) => { c.url = editT(c.url, ev.target.value); touch(); } })),
       h("button", { class: "btn icon sm ghost danger c-del", title: t("Delete"), onclick: () => { p.contacts.splice(i, 1); touch(); buildEditorKeepDraft(); } }, icon("x"))));
@@ -1817,8 +1821,8 @@ let pendingUiLang, uiLangSaved = false;
 async function applyUiLang() {
   if (pendingUiLang !== undefined) {
     const code = pendingUiLang;
-    pendingUiLang = undefined;
     if (code !== (I18N.chosen || null)) { await api("PUT", "/api/prefs", { ui_lang: code }); uiLangSaved = true; }
+    pendingUiLang = undefined;
   }
   return uiLangSaved;   // saved but not shown yet: the page still has to reload
 }
@@ -1828,7 +1832,7 @@ function openSettings(section = null) {
   pendingUiLang = undefined;
   const done = async () => {
     try { await applyAgentSetting(); await applyAiNewChat(); await applyJobsSettings(); await applyTracker(); await applyPlugins(); } catch (e) { toast(t("Save failed: {error}", { error: e.message })); return; }
-    try { if (await applyUiLang()) { await saveDraft(); location.reload(); return; } }
+    try { if (await applyUiLang()) { await saveDraft(); await ivFlushAll(); location.reload(); return; } }
     catch (e) { toast(t("Save failed: {error}", { error: e.message })); return; }
     close();
   };
@@ -1838,7 +1842,8 @@ function openSettings(section = null) {
     pendingUiLang = undefined; pendingAgentSetting = undefined; pendingAiNewChat = undefined; closeSettings = () => {}; root.replaceChildren(); document.removeEventListener("keydown", onKey); $("#settings-btn").focus(); };
   closeSettings = close;
   // bubble phase: an open dropdown takes Escape first (it stops the event in the capture phase)
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  // a plugin's own page goes back to the list first, as its Back button does
+  const onKey = (e) => { if (e.key !== "Escape") return; const sub = $(".settings-sub", root); if (sub && sub.back) sub.back(); else close(); };
   document.addEventListener("keydown", onKey);
   root.replaceChildren(h("div", { class: "modal-back", onmousedown: (e) => { if (e.target === e.currentTarget) close(); } },
     h("div", { class: "modal settings", role: "dialog", "aria-modal": "true", "aria-label": t("Settings") },
@@ -1876,11 +1881,15 @@ async function changeDataFile(mode) {
     closeSettings();
     if (!(await modal({ title: t("Switch data file?"), message: t("The AI is still working in the chat. Switching files stops it."), ok: t("Switch"), danger: true }))) return;
   }
-  await saveDraft();
+  if (S) await saveDraft();
+  await ivFlushAll();
+  if (ivUnsaved()) { toast(IV.why); return; }   // still refused: moving on now would lose what is typed
   let r;
   try { r = await api("POST", "/api/data-file", { mode }); }
-  catch (e) { toast(e.message); return; }
+  catch (e) { toast(e.message, { ms: 6000 }); return; }
   if (!r.path || r.same) return;
+  // what this window keeps for the file by its path goes along when the file moves
+  if (r.moved) for (const k of ["plan-draft:", "iv-mock:"]) store(k + r.path, store(k + S.data_path));
   store("dataSwitched", r.moved ? (r.left.length ? "moved-left" : "moved") : r.created ? "new" : "open");
   location.reload();
 }
@@ -1928,7 +1937,7 @@ function sectionsForm() {
           v.hide_sections = [...set];
           if (!v.hide_sections.length) delete v.hide_sections;
         }).then(buildEditorKeepDraft) }),
-      h("input", { value: s.id, title: t("Section ID (the section field of entries)"), spellcheck: "false", oninput: (ev) => { s.id = ev.target.value; touch(); } }),
+      h("input", { value: s.id, title: t("Section ID (the section field of entries)"), "aria-label": t("Section ID (the section field of entries)"), spellcheck: "false", oninput: (ev) => { s.id = ev.target.value; touch(); } }),
       h("input", { value: getT(s.title, ui.editLang), placeholder: t("Title shown"), oninput: (ev) => { s.title = setT(s.title, ui.editLang, ev.target.value); touch(); } }),
       h("div", { class: "sec-kind" },
         uiSeg([{ value: "timeline", label: t("Timeline"), tip: t("Title + dates + bullets") }, { value: "list", label: t("List"), tip: t("“Category: items”, one per line, good for skills") }],
@@ -3074,6 +3083,7 @@ function connect() {
 function wire() {
   initTips();
   initContextMenu();
+  initDialogs();
 
   ui.w.subset = uiSelect({ id: "subset-select", cls: "subset", label: t("ALL or a subset"), menuWidth: 300,
     title: t("ALL = every entry; the others are subsets of it"), onChange: (v) => switchSubset(v) });
@@ -3098,6 +3108,8 @@ function wire() {
 
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveDraft(); }
+    // a dialog is in front: nothing behind it opens, closes or changes
+    if (topDialog()) { if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[1-9j,]$/i.test(e.key)) e.preventDefault(); return; }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "j") { e.preventDefault(); setChatPane(!chatShown()); }
     if ((e.ctrlKey || e.metaKey) && e.key === ",") { e.preventDefault(); openSettings(); }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && ["1", "2", "3", "4", "5"].includes(e.key) && (e.key !== "2" || jobsOn())) { e.preventDefault(); setWorkspace({ 1: "resume", 2: "jobs", 3: "fill", 4: "plan", 5: "interview" }[e.key]); }
@@ -3105,7 +3117,15 @@ function wire() {
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[6-9]$/.test(e.key) && pluginsInBar()[e.key - 6]) { e.preventDefault(); setWorkspace("p." + pluginsInBar()[e.key - 6].id); }
     if (e.key === "Escape" && !Float.cur && ui.layoutOpen) { ui.layoutOpen = false; renderPreviewToolbar(); }
   });
-  window.addEventListener("beforeunload", () => { saveDraft(); if (ui.headPending) ui.headPending(); });
+  window.addEventListener("beforeunload", () => {
+    leaving = true;
+    setTimeout(() => { leaving = false; }, 0);   // only while the page goes
+    const field = document.activeElement;
+    if (field && field.matches && field.matches("input, textarea")) field.blur();   // a field saved when it is left
+    saveDraft();
+    if (ui.headPending) ui.headPending();
+    ivFlushAll();
+  });
   $("#editor").addEventListener("scroll", spyNow, { passive: true });
   document.body.dataset.outline = outlinePinned() ? "rail" : "strip";
   document.body.dataset.preview = previewShown() ? "on" : "off";
@@ -3132,12 +3152,27 @@ function onScreen() {
   });
 }
 
+// The data file can't be read (another program's, broken by hand): the window says so and offers another one, rather
+// than staying blank. The file itself is never touched.
+function cannotOpen(why) {
+  $("#modal-root").replaceChildren(h("div", { class: "modal-back" },
+    h("div", { class: "modal", role: "alertdialog", "aria-modal": "true", "aria-label": t("The data file could not be opened"), id: "cannot-open" },
+      h("h3", null, t("The data file could not be opened")), h("p", null, why),
+      h("div", { class: "acts" },
+        h("button", { class: "btn", onclick: () => location.reload() }, icon("refresh"), t("Try again")),
+        h("button", { class: "btn", onclick: () => changeDataFile("new") }, t("New…")),
+        h("button", { class: "btn primary", onclick: () => changeDataFile("open") }, t("Open another…"))))));
+  api("POST", "/api/drawn").catch(() => {});
+}
+
 (async function main() {
   ui.zoom = store("zoom") && store("zoom") !== "fit" ? parseFloat(store("zoom")) : "fit";
   ui.layoutOpen = store("layoutOpen") === "1";
   wire();
   initGutters();
-  applyState(await api("GET", "/api/state"));
+  let first;
+  try { first = await api("GET", "/api/state"); } catch (e) { cannotOpen(e.message); return; }
+  applyState(first);
   await loadPlugins();   // their tabs are part of the first screen (web/plugins.js)
   const switched = store("dataSwitched");
   if (switched) {

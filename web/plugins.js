@@ -42,7 +42,8 @@ const pluginChip = (prop, v) => ({ value: v, label: optionLabel(prop, v), cls: P
 
 // ================================================================ the workspace
 // W.ws is "p.<plugin id>"; body[data-ws] is "plugin" for all of them (style.css)
-const PW = { col: {}, pages: {}, q: "" };   // per plugin: the collection open, the record open ({cid, rid})
+// per plugin: the collection open, the record open ({cid, rid}); the search belongs to the table it was typed in
+const PW = { col: {}, pages: {}, q: "", qOf: "" };
 function restorePw() {   // at start (initWorkspaces): store() is app.js's, loaded after this file
   try { const s = JSON.parse(store("plugin-ws") || "{}"); PW.col = s.col || {}; PW.pages = s.pages || {}; } catch (e) { /* none */ }
 }
@@ -289,7 +290,7 @@ function relPicker(anchor, p, prop, row, save) {
         } }, h("span", { class: "lb-check" }, icon("plus")), t("New {item} “{name}”", { item: L(tc.item), name: q }))] : []),
       ...(cur.length && !q ? [h("button", { type: "button", role: "option", class: "lb-opt dbv-clearopt", onclick: () => put([]).then(closeFloat) },
         h("span", { class: "lb-check" }, icon("x")), t("Clear"))] : []),
-      ...(!rows.length && !q ? [h("div", { class: "muted lb-empty" }, t("No {items} yet: type a name to add one.", { items: L(tc.name) }))] : []));
+      ...(!rows.length && !q ? [h("div", { class: "muted lb-empty" }, t("Nothing in “{items}” yet: type a name to add one.", { items: L(tc.name) }))] : []));
   };
   input.addEventListener("input", fill);
   input.addEventListener("keydown", (e) => {
@@ -344,10 +345,11 @@ function pluginTable(tab) {
   const m = p.manifest;
   const rows = pluginRows(p.id, c.id);
   const err = (PL.records[p.id] || {}).error;
+  if (PW.qOf !== tab.id) Object.assign(PW, { q: "", qOf: tab.id });
   const q = PW.q.trim().toLowerCase();
   const texts = (r) => c.properties.map((x) => x.type === "select" ? optionLabel(x, r[x.key]) : x.type === "relation" ? relText(p, x, r[x.key]) : r[x.key]);
   const shown = q ? rows.filter((r) => texts(r).some((x) => String(x || "").toLowerCase().includes(q))) : rows;
-  const search = clearable(h("input", { class: "hunt-search", type: "search", id: "plugin-search", value: PW.q, placeholder: t("Search"), spellcheck: "false",
+  const search = clearable(h("input", { class: "hunt-search", type: "search", id: "plugin-search", "data-key": tab.id, value: PW.q, placeholder: t("Search"), spellcheck: "false",
     "aria-label": t("Search"), oninput: (e) => { PW.q = e.target.value; paintPluginspace(); } }));
   return [
     h("div", { class: "hunt-head" }, h("h1", null, L(c.name)), h("p", null, L(m.description))),
@@ -366,8 +368,8 @@ function pluginTable(tab) {
         paintPluginspace();
       } }],
       defaults: (c.views || [{ id: "v1", name: { en: "All" } }]).map((v) => ({ id: v.id, name: L(v.name), layout: v.layout || "table", group: v.group || "" })),
-      empty: h("div", { class: "plugin-empty" },
-        h("p", null, t("No {items} yet. Add one here, or ask the AI on the left to find them for you.", { items: L(c.name) }))) }),
+      empty: rows.length ? t("Nothing matches") : h("div", { class: "plugin-empty" },
+        h("p", null, t("Nothing in “{items}” yet. Add one here, or ask the AI on the left to find them for you.", { items: L(c.name) }))) }),
   ];
 }
 
@@ -408,8 +410,8 @@ function pluginField(tab, prop) {
     const tc = relTarget(p, prop);
     const chips = relIds(row[prop.key]).map((id) => relChip(p, prop, id)).filter(Boolean);
     const pick = h("button", { type: "button", class: "btn sm ghost plugin-relbtn", "data-key": prop.key, "aria-haspopup": "listbox",
-      onclick: (e) => relPicker(e.currentTarget, p, prop, row, (v) => savePluginField(p.id, c.id, row, prop.key, v)) },
-    icon(chips.length ? "pen" : "plus"), chips.length ? t("Change") : t("Link a {item}", { item: L(tc.item) }));
+      onclick: (e) => relPicker(e.currentTarget, p, prop, row, (v) => savePluginField(p.id, c.id, row, prop.key, v)),
+    "aria-label": `${L(prop.label)}: ${chips.length ? t("Change") : t("Link a {item}", { item: L(tc.item) })}` }, icon(chips.length ? "pen" : "plus"), chips.length ? t("Change") : t("Link a {item}", { item: L(tc.item) }));
     return h("div", { class: "field" }, h("label", null, L(prop.label), hint && h("span", { class: "hint" }, hint)),
       h("div", { class: "plugin-rels plugin-relfield" }, ...chips, pick));
   }
@@ -520,7 +522,8 @@ function pluginWelcome() {
 function pluginsSettingsField() {
   pendingPlugins = {};
   const box = h("div", { class: "field", id: "plugins-settings" });
-  const paint = () => {
+  const paint = () => keepFocus(box, paintNow);
+  const paintNow = () => {
     // each plugin: its switch, and a gear that opens its own page of settings (openPluginPage); career-ops first
     const gear = (id, name) => h("button", { type: "button", class: "btn icon ghost plugin-gear", "data-open": id,
       title: t("{name} settings", { name }), "aria-label": t("{name} settings", { name }), onclick: () => openPluginPage(id) }, icon("settings"));
@@ -589,7 +592,7 @@ function openPluginPage(id) {
   const head = () => h("button", { type: "button", class: "btn sm ghost settings-back", onclick: back }, icon("chevLeft"), t("Settings"));
   sub.back = back;
   // replaceChildren writes false and null as text: they are dropped first
-  const draw = () => { sub.replaceChildren(head(), ...pluginPage(id, draw).filter(Boolean)); };
+  const draw = () => keepFocus(sub, () => sub.replaceChildren(head(), ...pluginPage(id, draw).filter(Boolean)));
   draw();
   main.classList.add("hidden");
   body.append(sub);
@@ -631,8 +634,8 @@ function pluginPage(id, repaint) {
 
 async function applyPlugins() {
   const changes = Object.entries(pendingPlugins).filter(([id, on]) => (PL.list.find((p) => p.id === id) || {}).on !== on);
-  pendingPlugins = {};
   for (const [id, on] of changes) await api("PUT", `/api/plugins/${id}`, { on });
+  pendingPlugins = {};   // once all are saved: refused halfway, Done sends them again
   if (changes.length) { await loadPlugins(); pluginsChanged(); }
 }
 

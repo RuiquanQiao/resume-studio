@@ -2558,7 +2558,7 @@ function hfield(label, value, save, { placeholder = "", hint = "", multiline = f
     mark();
   };
   const now = HF_UNSAVED.get(key) ?? (value || "");
-  const attrs = { value: now, placeholder, spellcheck: "false", id,
+  const attrs = { value: now, placeholder, spellcheck: "false", id, "aria-label": label,
     onchange: (e) => { const v = e.target.value.trim(); if (v !== (value || "")) keepText(v); else { HF_UNSAVED.delete(key); mark(); } },
     onblur: (e) => { if (!busy && HF_UNSAVED.has(key)) keepText(e.target.value.trim()); } };
   // rows 1: one value that wraps when long; Enter keeps it, like an input, rather than starting a second line
@@ -3361,7 +3361,7 @@ let pendingTracker, pendingDaily;
 function trackerField() {
   const name = jobsTool().name;
   const box = h("div", { class: "field", id: "tracker-settings" });
-  const paint = () => {
+  const paint = () => keepFocus(box, () => {
     const d = H.data || {};
     const v = pendingTracker || d.tracker || "studio";
     // with career-ops off (Settings → Plugins) there is one tracker, so no choice to show
@@ -3378,7 +3378,7 @@ function trackerField() {
         return h("button", { type: "button", class: "check-row", id: "daily-scan", role: "checkbox", "aria-checked": String(on),
           onclick: () => { pendingDaily = !on; paint(); } }, h("span", { class: "check" + (on ? " on" : "") }),
         h("span", null, t("Scan the companies' sites once a day, when the window opens"), h("span", { class: "hint" }, t("by their providers and recorded routes; never AI, so a site with no scan route is left out")))); })()].filter(Boolean));
-  };
+  });
   paint();
   box.repaint = paint;   // Settings → Plugins turning career-ops on or off changes what it offers
   if (!H.data) loadHunt({ quiet: true }).then(paint);
@@ -3388,16 +3388,17 @@ function trackerField() {
 async function applyTracker() {
   if (pendingDaily !== undefined) {
     const v = pendingDaily;
-    pendingDaily = undefined;
     await api("PUT", "/api/hunt/scan-settings", { daily: v });
+    pendingDaily = undefined;
     if (H.data && H.data.scan) H.data.scan.daily = v;
   }
   if (pendingTracker === undefined) return;
   const v = pendingTracker;
+  if (!H.data || v !== H.data.tracker) {
+    const r = await api("PUT", "/api/hunt/settings", { tracker: v });
+    if (H.data) H.data.tracker = r.tracker;
+  }
   pendingTracker = undefined;
-  if (H.data && v === H.data.tracker) return;
-  const r = await api("PUT", "/api/hunt/settings", { tracker: v });
-  if (H.data) H.data.tracker = r.tracker;
 }
 
 
@@ -3410,7 +3411,12 @@ const FX = { data: null, adding: null, newRel: false };
 
 async function loadFacts() {
   try { FX.data = await api("GET", "/api/facts"); }
-  catch (e) { return; }
+  catch (e) {
+    FX.error = e.message;
+    if (!FX.data && W.ws === "resume" && ui.sel.kind === "details") repaintFacts();
+    return;
+  }
+  FX.error = "";
   repaintFacts();
 }
 
@@ -3559,6 +3565,7 @@ function relativesCard() {
 
 // the resume workspace's page (its outline's "Applicant information")
 function detailsForm() {
+  if (!FX.data && FX.error) return loadFailed(t("The applicant information could not be loaded"), FX.error, () => { FX.error = ""; repaintFacts(); });
   if (!FX.data) { loadFacts(); return h("div", { class: "muted" }, t("Loading…")); }
   const cards = FX.data.groups.map((g) => {
     const list = FX.data.fields.filter((f) => f.group === g.id);

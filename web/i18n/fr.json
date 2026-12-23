@@ -321,7 +321,10 @@
  "Delete this company": "Supprimer cette entreprise",
  "Delete this entry": "Supprimer cette entrée",
  "Delete this question": "Supprimer cette question",
- "Delete this question and its {n} follow-ups?": "Supprimer cette question et ses {n} relances ?",
+ "Delete this question and its {n} follow-up?": [
+  "Supprimer cette question et sa {n} relance ?",
+  "Supprimer cette question et ses {n} relances ?"
+ ],
  "Delete this subset": "Supprimer ce sous-ensemble",
  "Delete this view": "Supprimer cette vue",
  "Delete “{company}”?": "Supprimer « {company} » ?",
@@ -2239,7 +2242,7 @@
  "Its records stay in your data folder: installing it again brings them back.": "Ses enregistrements restent dans votre dossier de données : en le réinstallant, vous les retrouvez.",
  "Made one? Publish it with a pull request to the market's list: see docs/PLUGINS.md.": "Vous en avez créé un ? Publiez-le par une pull request sur la liste du marché : voir docs/PLUGINS.md.",
  "New {item}": "Nouveau : {item}",
- "No {items} yet. Add one here, or ask the AI on the left to find them for you.": "Aucun élément dans « {items} » pour l'instant. Ajoutez-en un ici, ou demandez à l'IA à gauche de les trouver pour vous.",
+ "Nothing in “{items}” yet. Add one here, or ask the AI on the left to find them for you.": "Aucun élément dans « {items} » pour l'instant. Ajoutez-en un ici, ou demandez à l'IA à gauche de les trouver pour vous.",
  "Not set": "Non défini",
  "Plugin market": "Marché des plugins",
  "Plugins": "Plugins",
@@ -2273,7 +2276,7 @@
  "Find or add a {item}": "Chercher ou ajouter : {item}",
  "Link a {item}": "Lier : {item}",
  "New {item} “{name}”": "Nouveau : {item} « {name} »",
- "No {items} yet: type a name to add one.": "Aucun élément dans « {items} » : saisissez un nom pour en ajouter un.",
+ "Nothing in “{items}” yet: type a name to add one.": "Aucun élément dans « {items} » : saisissez un nom pour en ajouter un.",
  "None linked yet.": "Rien de lié pour l'instant.",
  "{field}: a record's id or title": "{field} : l'identifiant ou le titre d'un enregistrement",
  "{field}: one record, not a list": "{field} : un seul enregistrement, pas une liste",
@@ -2920,7 +2923,7 @@
  "I am reviewing {round} of {about} (record {sid} of interview {id}).": "Je fais le bilan de {round} pour {about} (compte rendu {sid} de l'entretien {id}).",
  "Interview preparation: {n} of {all} prepared": "Préparation : {n} sur {all} prêtes",
  "It predicts the questions with answers built from your resume, answers or follows up on any one, runs mock interviews with you here and reviews your real rounds.": "Elle prédit les questions avec des réponses tirées de votre CV, répond à chacune ou relance, mène ici des entretiens blancs avec vous et fait le bilan de vos vrais tours.",
- "Its {n} questions and {k} records go with it. The questions on your resume's entries stay.": "Ses {n} questions et {k} comptes rendus seront supprimés. Les questions liées aux expériences de votre CV sont conservées.",
+ "Deleted with it: {questions}, {records}. The questions on your resume's entries are kept.": "Seront également supprimés : {questions}, {records}. Les questions liées aux expériences de votre CV sont conservées.",
  "Keep my own words in the record as they are.": "Conservez tels quels mes propres mots dans le compte rendu.",
  "Leave it unscored": "Terminer sans noter",
  "Mock interview, {when}": "Entretien blanc, {when}",
@@ -2996,7 +2999,7 @@
  "{interview}: mock interview": "{interview} : entretien blanc",
  "{interview}: review a round": "{interview} : bilan d'un tour",
  "{round}, {when}": "{round}, {when}",
- "{where}, at the record {id} ({what})": "{where}, au compte rendu {id} ({what})",
+ "{where}, at the record of {when} ({what})": "{where}, au compte rendu du {when} ({what})",
  "Not yet in your companies only": "Non ajoutés uniquement",
  "{n} employer not yet in your companies": [
   "{n} employeur pas encore ajouté",
@@ -3233,5 +3236,19 @@
  "Show empty columns": "Afficher les colonnes vides",
  "The employer directory could not be loaded": "Impossible de charger l’annuaire des entreprises",
  "This figure cannot be negative.": "Ce chiffre ne peut pas être négatif.",
- "Zhaopin": "Zhaopin"
+ "Zhaopin": "Zhaopin",
+ "{n} interview record": [
+  "{n} compte rendu d'entretien",
+  "{n} comptes rendus d'entretien"
+ ],
+ "Message to the AI": "Message à l'IA",
+ "Resume Studio is not responding. Check that the window's program is still running, then try again.": "Resume Studio ne répond pas. Vérifiez que le programme est toujours en cours d'exécution, puis réessayez.",
+ "The data file could not be opened": "Impossible d'ouvrir le fichier de données",
+ "The interviews could not be loaded": "Impossible de charger la préparation aux entretiens",
+ "The plan could not be loaded": "Impossible de charger le plan",
+ "Your unsaved changes to the plan have been restored": "Vos modifications non enregistrées du plan ont été restaurées",
+ "it has no profile, entries or subsets": "il ne contient ni profil, ni expériences, ni sous-ensembles",
+ "“{key}” is not in the form a resume uses": "« {key} » n'a pas le format utilisé par un CV",
+ "The applicant information could not be loaded": "Impossible de charger les informations du candidat",
+ "Bullet {n}": "Point {n}"
 }
