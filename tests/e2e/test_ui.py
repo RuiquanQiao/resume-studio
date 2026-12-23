@@ -1303,6 +1303,23 @@ def test_writing_the_other_language(page, server, data_file):
     wait_until(lambda: page.locator(".entry[data-id='EXP-002'] .e-gap").count() == 0, msg="nothing missing any more")
 
 
+@needs_tex
+def test_the_language_switched_to_during_a_render_is_measured(page, server):
+    """CI, 2026-12-23: a render measures the language being edited when it begins. Switched to Chinese while one was
+    under way, no line of the Chinese form was ever measured: the switch left it to that render."""
+    open_entry(page, "EXP-002")
+    held = []
+    page.route("**/api/subsets/RES-TECH-EN/render", lambda route: held.append(route))
+    page.evaluate("() => scheduleRender(0)")
+    wait_until(lambda: held, msg="a render under way")
+    page.click(".doc-top .seg button:text('中文')")
+    page.wait_for_selector("#bullets textarea")
+    for r in held:
+        r.continue_()
+    page.unroute("**/api/subsets/RES-TECH-EN/render")
+    page.wait_for_function("() => document.querySelectorAll('#bullets .line-chip.short').length === 2", timeout=20000)
+
+
 def test_translate_button_sends_a_native_rewrite_request(page, server, fake_claude):
     add_long_bullet(server, page)
     open_entry(page, "EXP-002")
