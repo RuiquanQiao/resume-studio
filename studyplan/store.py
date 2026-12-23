@@ -26,7 +26,7 @@ MAX_TEXT = 200_000
 BY = ("you", "claude")   # and "outside": a version of what another editor left in the file
 TASK = re.compile(r"^(\s*(?:[-*•]|\d+[.)])\s+\[)([ xX])(\])(?=\s|$)")   # as web/app.js md() reads them
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-FENCE = re.compile(r"^```")
+FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})\s*(.*?)\s*$")   # as MD_FENCE there
 # the section a line of progress goes under when Claude names none (the plan's own words for it)
 PROGRESS_WORDS = ("进展", "进度", "记录", "日志", "打卡", "追踪", "progress", "log", "journal", "tracking",
                   "進捗", "記録", "진행", "기록", "fortschritt", "progreso", "progrès")
@@ -49,12 +49,15 @@ def _clean(text: Any) -> str:
 
 def _lines_outside_code(lines: list[str]) -> list[int]:
     """Indexes of the lines that are not inside a fenced code block."""
-    out, inside = [], False
+    out, fence = [], ""   # the open block's own mark: only the same one, as long or longer and alone, closes it
     for i, line in enumerate(lines):
-        if FENCE.match(line):
-            inside = not inside
-            continue
-        if not inside:
+        m = FENCE.match(line)
+        if fence:
+            if m and m[1][0] == fence[0] and len(m[1]) >= len(fence) and not m[2]:
+                fence = ""
+        elif m:
+            fence = m[1]
+        else:
             out.append(i)
     return out
 
