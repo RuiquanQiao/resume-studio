@@ -976,7 +976,9 @@ function langSwitch() {
       if (l === ui.editLang) return;
       ui.editLang = l;
       paintEditor({ keepScroll: true });   // every card shows the language being edited
-      if (ui.linesFor[l] !== ui.subsetId && !ui.render.busy) measureEditLang(ui.subsetId);
+      // always: a render under way measures the language that was being edited when it began, so waiting for it left
+      // this one unmeasured (CI, 2026-12-23); one measured before an edit is out of date. Unchanged, it comes back at once
+      measureEditLang(ui.subsetId);
     } }, langShort(l))));
 }
 

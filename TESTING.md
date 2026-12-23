@@ -28,7 +28,7 @@ each one is an error on the run and listed on its summary page.
 seconds. The full run is GitHub Actions' job (`.github/workflows/tests.yml`): every push to main runs
 `scripts/check.py` on a Windows runner, and every run keeps its logs and screenshots as the `test-logs`
 artifact (`gh run list`, `gh run download <id> -n test-logs`); a failed or intermittent test leaves its pages'
-screenshots, text and state, and the server's chats, in `tests/artifacts/failures/`. A red run is fixed first, in a new commit. Never run the
+screenshots, text and state, and the server's chats and threads, in `tests/artifacts/failures/`. A red run is fixed first, in a new commit. Never run the
 full suite in the folder being edited: the tests read the working files, so its result matches no version; when a
 local full run is needed, run it on a commit checked out in a separate `git worktree` under `.cache/`.
 
@@ -66,6 +66,8 @@ Notes
   `.cache/pw-profiles/`, removed when it closes, so two runs in one checkout never share one.
 - The suite pins the interface to Chinese (`RESUME_STUDIO_LANG=zh-CN` in `conftest.py`) so it runs the
   same on every computer; `test_i18n.py` covers the other languages.
+- An e2e test waits with `wait_until` or `rest`, never `time.sleep`: nothing reads Playwright's driver during a sleep,
+  its pipe fills, and with a `page.route` set the page's own requests stop until the test goes on (CI, 2026-12-23).
 - After adding or changing interface text, run `python scripts/i18n_keys.py`: it lists keys that a
   catalog lacks, stale ones, and translations whose `{placeholders}` don't match.
 - Everything temporary stays in the repo: `.cache/` (pytest temp, Edge profile, TMP) and

@@ -314,8 +314,8 @@ function keepOpenForms(old, sc) {
   const mark = (f) => f.className + "|" + (f.dataset.id || (f.closest("li[data-n]") || { dataset: {} }).dataset.n || "");
   const now = [...sc.querySelectorAll(".tl-edit, .bk-edit, .bk-new")];
   for (const f of old.querySelectorAll(".tl-edit, .bk-edit, .bk-new")) {
-    // the row to book a round is always there: only once a date is picked in it, and not after it was added
-    if (f.matches(".bk-new") && (H.booked || ![...f.querySelectorAll(".pick-field")].some((x) => x.value))) continue;
+    // the row to book a round is always there: only once something is filled in it, and not after it was added
+    if (f.matches(".bk-new") && (H.booked || !(f.dataset.typed || [...f.querySelectorAll(".pick-field")].some((x) => x.value)))) continue;
     const spot = now.find((x) => mark(x) === mark(f));
     if (!spot) continue;
     if (f.contains(document.activeElement)) focus = document.activeElement;
@@ -544,10 +544,12 @@ async function pinPlace(area, lat, lon) {
 // every table and follows the window's language. What the list doesn't have is added as written (the last option)
 // and looked up on OpenStreetMap by the server a moment later: found, it becomes a place like the others.
 // `single`: one city, picked to replace the one there (a company's headquarters).
-function placesEditor(list, change, { single = false } = {}) {
+// `draft`: names the editor of a page, so a repaint keeps what is typed in it and the kind picked for it.
+function placesEditor(list, change, { single = false, draft = null } = {}) {
   let cur = [...(list || [])];
-  let kind = "onsite";
-  const wrap = h("div", { class: "pl-ed" + (single ? " single" : "") });
+  const was = draft && [...document.querySelectorAll(".pl-ed")].find((x) => x.dataset.of === draft);   // the one being replaced
+  let kind = (was && was.dataset.kind) || "onsite";
+  const wrap = h("div", { class: "pl-ed" + (single ? " single" : ""), "data-of": draft });
   const set = (next) => {
     const seen = new Set();
     cur = next.filter((p) => !seen.has(placeKey(p)) && seen.add(placeKey(p)));
@@ -557,7 +559,8 @@ function placesEditor(list, change, { single = false } = {}) {
     wrap.querySelector(".pl-input").focus();
   };
   const paint = () => {
-    const input = h("input", { type: "text", class: "pl-input", spellcheck: "false", autocomplete: "off", role: "combobox", "aria-expanded": "false",
+    wrap.dataset.kind = kind;
+    const input = h("input", { type: "text", class: "pl-input", "data-draft": draft, spellcheck: "false", autocomplete: "off", role: "combobox", "aria-expanded": "false",
       "aria-autocomplete": "list", "aria-label": kind === "remote" ? t("Region") : t("City"),
       placeholder: kind === "remote" ? t("Open to which region? 中国大陆, APAC, 不限…") : t("City: 南京, 上海…") });
     const sugg = h("div", { class: "pl-sugg", role: "listbox", hidden: true });
@@ -599,6 +602,7 @@ function placesEditor(list, change, { single = false } = {}) {
       show();
     };
     input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(ask, 120); });
+    input.addEventListener("retyped", () => { clearTimeout(timer); timer = setTimeout(ask, 0); });
     input.addEventListener("keydown", (e) => {
       const n = sugg.hidden ? 0 : sugg.children.length;
       if (e.key === "ArrowDown" && n) { e.preventDefault(); active = (active + 1) % n; show(); }
@@ -761,7 +765,8 @@ function bookedCard(a) {
         bookedCall("POST", base, f);
       };
       title.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) add(); });
-      return h("div", { class: "bk-new" }, chips(title),
+      const named = (ev) => { if (ev.type === "input" || ev.target.closest(".bk-chip")) ev.currentTarget.dataset.typed = "1"; };
+      return h("div", { class: "bk-new", oninput: named, onclick: named }, chips(title),
         h("div", { class: "row bk-row" }, title, day, time, h("span", { class: "spacer" }),
           h("button", { class: "btn sm primary", id: "bk-add", onclick: add }, icon("plus"), t("Add"))));
     }
@@ -2482,8 +2487,9 @@ async function newApplication(companyId = null) {
 // ================================================================ a company's page
 async function editCompany(id, fields, { repaint = true } = {}) {
   try {
-    H.view = await api("PUT", `/api/hunt/companies/${encodeURIComponent(id)}`, fields);
-    if (H.data) H.data.companies = H.data.companies.map((c) => (c.id === id ? { ...c, ...H.view.company } : c));
+    const v = await api("PUT", `/api/hunt/companies/${encodeURIComponent(id)}`, fields);
+    if (H.page && H.page.id === id) H.view = v;   // the user may be on another page by now
+    if (H.data) H.data.companies = H.data.companies.map((c) => (c.id === id ? { ...c, ...v.company } : c));
     if (repaint) paintHunt();
     return true;
   } catch (e) { toast(e.message); if (repaint) paintHunt(); return false; }
@@ -2543,18 +2549,21 @@ function companyPage(v) {
   const st = c.subset ? versionStatus(c.subset) : null;
   const siteApps = apps.filter((a) => a.channel === "site");
   const unsent = siteApps.filter((a) => !(a.sent || []).length);
-  const add = h("input", { class: "su-add-input", id: "company-add-role", placeholder: t("Add a role and press Enter (several at once: separate them with commas)"), spellcheck: "false",
-    onkeydown: async (e) => {
+  const add = h("input", { class: "su-add-input", id: "company-add-role", "data-draft": "role:" + c.id, placeholder: t("Add a role and press Enter (several at once: separate them with commas)"), spellcheck: "false",
+    onkeydown: (e) => {
       if (e.key !== "Enter" || e.isComposing) return;
       const names = e.target.value.split(/[\n,，;；]/).map((x) => x.trim()).filter(Boolean);
       if (!names.length) return;
-      e.target.disabled = true;
-      for (const role of names) {
-        try { await api("POST", `/api/hunt/companies/${encodeURIComponent(c.id)}/roles`, { role }); }
-        catch (err) { toast(err.message); }
-      }
-      await loadHunt({ quiet: true });
-      const again = $("#company-add-role"); if (again) again.focus();
+      e.target.value = "";   // taken: the next ones can be typed at once, and are added after these
+      ROLES_ADDING = ROLES_ADDING.then(async () => {
+        const refused = [];
+        for (const role of names) {
+          try { await api("POST", `/api/hunt/companies/${encodeURIComponent(c.id)}/roles`, { role }); }
+          catch (err) { toast(err.message); refused.push(role); }
+        }
+        await loadHunt({ quiet: true });
+        giveBack("role:" + c.id, refused);
+      });
     } });
   const roles = apps.map((a, i) => h("div", { class: "su-role", "data-id": a.id },
     h("span", { class: "su-n" }, a.channel === "site" ? a.order : "·"),
@@ -2626,9 +2635,9 @@ function companyPage(v) {
         c.short_of && h("p", { class: "co-short", id: "company-short-of" }, icon("alert"), h("span", null, shortOfText(c),
           " ", h("button", { class: "linkish", onclick: () => openProfileWork() }, t("Your status is in your profile"))))),
       h("div", { class: "field", id: "company-hq" }, h("label", null, t("Headquarters"), keptHint(c, "hq") && h("span", { class: "hint" }, keptHint(c, "hq"))),
-        placesEditor(c.hq ? [c.hq] : [], (v) => { c.hq = v[0] || null; save("hq")(v[0] || ""); }, { single: true })),
+        placesEditor(c.hq ? [c.hq] : [], (v) => { c.hq = v[0] || null; save("hq")(v[0] || ""); }, { single: true, draft: "hq:" + c.id })),
       h("div", { class: "field", id: "company-places" }, h("label", null, t("Hires in"), h("span", { class: "hint" }, keptHint(c, "places") || t("the cities it hires in: they put it on the map"))),
-        placesEditor(c.places, (v) => { c.places = v; save("places")(v); })),
+        placesEditor(c.places, (v) => { c.places = v; save("places")(v); }, { draft: "places:" + c.id })),
       hfield(t("Notes"), c.note, save("note"), { multiline: true, placeholder: t("e.g. which batch (提前批 / 正式批), what you heard") }),
     ], { fold: "company-details" }),
     card(t("What happened"), v.events.length ? t("{n} event", { n: v.events.length }, "{n} events") : "", [timeline(v.events, apps)], { fold: "company-history" }),
@@ -2698,6 +2707,14 @@ function siteScanChip(how, list, tried = "") {
   return h("span", { class: "site-scan " + cls, title: why }, icon(cls === "ok" ? "check" : cls === "warn" ? "alert" : how === "none" ? "minus" : "history"), say);
 }
 
+// one Enter's roles after another's: their order is the order of preference
+let ROLES_ADDING = Promise.resolve();
+// what the server refused goes back into the box it was typed in, before what was typed there since
+function giveBack(draft, refused) {
+  const box = refused.length && [...document.querySelectorAll("[data-draft]")].find((x) => x.dataset.draft === draft);
+  if (box) box.value = [...refused, box.value].filter(Boolean).join(", ");
+}
+
 const SITE_KINDS = { campus: "Campus", intern: "Internships", social: "Experienced", other: "Other" };
 
 // under a site's row: who runs it when it is under another domain than the company's (a name that differs reads as
@@ -2742,14 +2759,15 @@ function sitesEditor(c, scans = {}, tried = {}, missed = {}) {
     h("button", { class: "btn icon sm ghost", title: t("Remove this site"), "aria-label": t("Remove this site"), onclick: () => { sites.splice(i, 1); save(); } }, icon("x"))),
     // taken back through the same command the AI records it with: the site is at once one to learn again
     siteNotes(c, x, () => api("POST", "/api/hunt/do", { cmd: "no-list", args: { ref: c.id, url: x.url, evidence: "" } }).catch((e) => toast(e.message)))]);
-  const add = h("input", { class: "su-add-input", id: "company-add-site", spellcheck: "false", placeholder: t("Add a careers site: paste its address and press Enter"),
+  const add = h("input", { class: "su-add-input", id: "company-add-site", "data-draft": "site:" + c.id, spellcheck: "false", placeholder: t("Add a careers site: paste its address and press Enter"),
     onkeydown: (e) => {
       if (e.key !== "Enter" || e.isComposing) return;
       const url = e.target.value.trim();
       if (!url) return;
       // no kind until someone has looked at the site: the user, or the AI when it learns the site
       sites.push({ url, kind: "", system: "" });
-      save().then(() => { const again = $("#company-add-site"); if (again) again.focus(); });
+      e.target.value = "";
+      save().then((ok) => { if (!ok) giveBack("site:" + c.id, [url]); });
     } });
   return h("div", { class: "co-sites" }, rows, add);
 }
@@ -2934,7 +2952,8 @@ async function deleteCompany(c, n) {
 // ================================================================ an application's page
 async function editApp(id, fields, { repaint = true } = {}) {
   try {
-    H.view = await api("PUT", `/api/hunt/apps/${encodeURIComponent(id)}`, fields);
+    const v = await api("PUT", `/api/hunt/apps/${encodeURIComponent(id)}`, fields);
+    if (H.page && H.page.id === id) H.view = v;   // the user may be on another page by now
     if (repaint) paintHunt();
     loadHunt({ quiet: true });
     return true;
@@ -2986,7 +3005,7 @@ function appPage(v) {
     card(t("The role"), "", [
       h("div", { class: "grid2" }, hfield(t("Role"), a.role, save("role")), hfield(t("Link"), a.url, save("url"), { placeholder: "https://…", link: true })),
       huntTracks().length > 0 && h("div", { class: "field" }, h("label", null, t("Track")), appTrackPick(a).el),
-      h("div", { class: "field", id: "app-places" }, h("label", null, t("Location")), placesEditor(a.places, (v) => { a.places = v; save("places")(v); })),
+      h("div", { class: "field", id: "app-places" }, h("label", null, t("Location")), placesEditor(a.places, (v) => { a.places = v; save("places")(v); }, { draft: "places:" + a.id })),
       hfield(t("Referral code"), a.referral, save("referral"), { placeholder: t("none: no referral") }),
       h("div", { class: "field" }, h("label", null, t("How it goes in")), h("div", { class: "row wrap" }, channel, plat && plat.el,
         a.channel === "site" && h("span", { class: "muted" }, t("choice {n} on {company}'s site", { n: a.order, company: c.name })))),
@@ -3088,34 +3107,48 @@ function appTrackPick(a) {
 // the skills its description asks for, worked out by rules when it was read; a wrong one is taken off, a missing
 // one typed in, and the role keeps what the user left until a new description comes in
 // the skills of the role now on the page, put in place of the ones shown: the rest of the page, and what is being
-// typed in it, stays as it is
+// typed in it, stays as it is; so does a skill half typed (one typed while a removal was being saved was lost: CI,
+// 2026-12-23)
 function swapSkills() {
   const old = $("#app-skills");
-  const a = H.view && H.view.application;
-  if (!old || !a) return;
-  old.replaceWith(a.jd ? skillsField(a) : h("div", { id: "app-skills", hidden: true }));
+  if (!old) return;
+  const here = old.contains(document.activeElement);
+  repaintKeeping(old.parentElement, () => {
+    const now = $("#app-skills"), a = H.view && H.view.application;
+    if (now && a) now.replaceWith(a.jd ? skillsField(a) : h("div", { id: "app-skills", hidden: true }));
+  });
+  const box = $("#app-skill-add");
+  if (here && box && document.activeElement === document.body) box.focus();   // the ✕ pressed went with its skill
+}
+
+// each change shows at once and is saved after the one before it. Until they are saved the list is the one here: a
+// skill added before a removal had come back was worked out from the old list, and brought the removed one back
+const SKILL_EDITS = { now: {}, saving: Promise.resolve() };
+function editSkills(a, change) {
+  const xs = SKILL_EDITS.now[a.id] = change(SKILL_EDITS.now[a.id] || a.skills || []);
+  swapSkills();
+  SKILL_EDITS.saving = SKILL_EDITS.saving.then(() => editApp(a.id, { skills: xs }, { repaint: false })).then(() => {
+    if (SKILL_EDITS.now[a.id] !== xs) return;   // another change is on its way
+    delete SKILL_EDITS.now[a.id];
+    swapSkills();
+  });
 }
 
 function skillsField(a) {
-  const set = (xs) => editApp(a.id, { skills: xs }, { repaint: false }).then((ok) => {
-    if (!ok) return;
-    swapSkills();
-    const el = $("#app-skill-add");
-    if (el) el.focus();
-  });
-  const add = h("input", { type: "text", class: "sk-add", id: "app-skill-add", placeholder: t("Add a skill"), "aria-label": t("Add a skill"),
+  const skills = SKILL_EDITS.now[a.id] || a.skills || [];
+  const add = h("input", { type: "text", class: "sk-add", id: "app-skill-add", "data-draft": "skill:" + a.id, placeholder: t("Add a skill"), "aria-label": t("Add a skill"),
     onkeydown: (e) => {
       if (e.key !== "Enter" || e.isComposing) return;
       const x = e.target.value.trim();
-      if (x && !(a.skills || []).some((s) => s.toLowerCase() === x.toLowerCase())) set([...(a.skills || []), x]);
       e.target.value = "";
+      if (x && !skills.some((s) => s.toLowerCase() === x.toLowerCase())) editSkills(a, (now) => [...now, x]);
     } });
   return h("div", { class: "field", id: "app-skills" },
     h("label", { for: "app-skill-add" }, t("Skills it asks for"), h("span", { class: "hint" }, t("from its description, no AI"))),
     h("div", { class: "sk-list" },
-      (a.skills || []).map((x) => h("span", { class: "sk-chip" }, h("span", { class: "sk-name" }, x),
+      skills.map((x) => h("span", { class: "sk-chip" }, h("span", { class: "sk-name" }, x),
         h("button", { type: "button", class: "sk-x", title: t("Not a skill it asks for"), "aria-label": t("Remove {name}", { name: x }),
-          onclick: () => set((a.skills || []).filter((s) => s !== x)) }, icon("x")))),
+          onclick: () => editSkills(a, (now) => now.filter((s) => s !== x)) }, icon("x")))),
       add));
 }
 
@@ -3311,7 +3344,7 @@ async function loadFacts() {
 
 // the page, or the company page that shows a company's own answers, drawn again where it is shown
 function repaintFacts() {
-  if (W.ws === "resume" && ui.sel.kind === "details") paintEditor({ keepScroll: true });
+  if (W.ws === "resume" && ui.sel.kind === "details") repaintKeeping($("#editor"), () => paintEditor({ keepScroll: true }));
   else if (W.ws === "fill" && H.page && H.page.kind === "company") paintHunt();
   else if (W.ws === "fill" && H.page && H.page.kind === "platform" && fillView()) paintFill();
   if (W.ws === "resume") renderLibrary();
@@ -3399,7 +3432,7 @@ function factField(f) {
 }
 
 function addFactRow(group) {
-  const input = h("input", { id: "fx-new", type: "text", placeholder: t("Field name, e.g. English level"), autocomplete: "off",
+  const input = h("input", { id: "fx-new", "data-draft": "fact:" + group, type: "text", placeholder: t("Field name, e.g. English level"), autocomplete: "off",
     onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } else if (e.key === "Escape") { FX.adding = null; repaintFacts(); } } });
   async function add() {
     const name = input.value.trim();
@@ -3407,7 +3440,8 @@ function addFactRow(group) {
     if (await factsCall("POST", "/api/facts", { name, group }, { repaint: false })) FX.adding = null;
     repaintFacts();
   }
-  requestAnimationFrame(() => { if (document.activeElement !== input) input.focus(); });
+  // the row opened: ready to type in; drawn anew while the user types elsewhere, it leaves the cursor there
+  requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) input.focus(); });
   return h("div", { class: "fx-new-row" }, input,
     h("button", { type: "button", class: "btn sm primary", onclick: add }, t("Add")),
     h("button", { type: "button", class: "btn sm ghost", onclick: () => { FX.adding = null; repaintFacts(); } }, t("Cancel")));

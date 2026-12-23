@@ -64,7 +64,9 @@ def page_all(browser_ctx, server):
     pg.goto(server.url)
     pg.wait_for_selector(".entry")
     wait_rendered(pg)
+    OPEN[:] = [pg]
     yield pg
+    OPEN.clear()
     pg.close()
     assert not errors, errors
 
@@ -104,6 +106,19 @@ def drag(pg, what: str, onto: str, marked: str, at: dict | None = None) -> None:
     pg.mouse.up()
 
 
+OPEN: list = []   # the page of the test running now
+
+
+def rest(seconds: float) -> None:
+    """A pause that lets the browser go on. In time.sleep nothing reads what Playwright's driver writes; its pipe fills
+    (it writes blocking on Windows), and with a route set the page's own requests go through that driver: a message sent
+    just before never reached the server, for as long as the test waited for it (CI, 2026-12-23)."""
+    try:
+        OPEN[-1].wait_for_timeout(seconds * 1000)
+    except Exception:  # noqa: BLE001 - no page, or one already closed
+        time.sleep(seconds)
+
+
 def wait_until(fn, timeout=8.0, msg="condition"):
     end = time.time() + timeout
     while time.time() < end:
@@ -112,7 +127,7 @@ def wait_until(fn, timeout=8.0, msg="condition"):
                 return
         except Exception:
             pass
-        time.sleep(0.1)
+        rest(0.1)
     raise AssertionError(f"timed out waiting for {msg}")
 
 
@@ -1288,6 +1303,23 @@ def test_writing_the_other_language(page, server, data_file):
     wait_until(lambda: page.locator(".entry[data-id='EXP-002'] .e-gap").count() == 0, msg="nothing missing any more")
 
 
+@needs_tex
+def test_the_language_switched_to_during_a_render_is_measured(page, server):
+    """CI, 2026-12-23: a render measures the language being edited when it begins. Switched to Chinese while one was
+    under way, no line of the Chinese form was ever measured: the switch left it to that render."""
+    open_entry(page, "EXP-002")
+    held = []
+    page.route("**/api/subsets/RES-TECH-EN/render", lambda route: held.append(route))
+    page.evaluate("() => scheduleRender(0)")
+    wait_until(lambda: held, msg="a render under way")
+    page.click(".doc-top .seg button:text('中文')")
+    page.wait_for_selector("#bullets textarea")
+    for r in held:
+        r.continue_()
+    page.unroute("**/api/subsets/RES-TECH-EN/render")
+    page.wait_for_function("() => document.querySelectorAll('#bullets .line-chip.short').length === 2", timeout=20000)
+
+
 def test_translate_button_sends_a_native_rewrite_request(page, server, fake_claude):
     add_long_bullet(server, page)
     open_entry(page, "EXP-002")
@@ -1518,6 +1550,18 @@ def test_a_chat_fetched_before_its_events_never_wipes_what_they_drew(page_all, s
     card.locator(".q-opt:has-text('Red')").click()
     card.locator("button:has-text('提交回答')").click()
     pg.wait_for_selector(".msg-ai .md:has-text('你选了')")
+
+
+def test_the_page_goes_on_while_a_test_waits(page_all, server):
+    """wait_until lets the browser work: with a route set, requests the page made while a test slept waited for the
+    test, which was waiting for them (test_a_reply_started_before_the_events_connect_still_shows, CI 2026-12-23)."""
+    pg = page_all
+    pg.route("**/api/never", lambda route: route.abort())
+    pg.evaluate("""() => { setTimeout(async () => {
+        for (let i = 0; i < 400; i++) await fetch('/api/plugins?' + 'x'.repeat(1500) + i);
+        await fetch('/api/hunt/companies', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"name": "页面请求"}' });
+      }, 0); }""")
+    wait_until(lambda: any(c["name"] == "页面请求" for c in server.req("GET", "/api/hunt")[1]["companies"]), timeout=30, msg="the page's last request")
 
 
 def test_a_reply_started_before_the_events_connect_still_shows(page_all, server, fake_claude):
@@ -2143,7 +2187,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         # the company is being read (blocked on its site): the window's last repaint of the run has come
         end = time.time() + 15
         while "C1" not in hunt.scanner.running and time.time() < end:
-            time.sleep(0.05)
+            rest(0.05)
         quiet(pg)
         pg.mouse.move(0, 0)
         width = "document.querySelector('#hunt-scan-all').getBoundingClientRect().width"
@@ -2172,7 +2216,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         assert hunt.scanner.batch is None and hunt.scanner.running == {}
     finally:
         gate.set()
-    time.sleep(0.5)
+    rest(0.5)
     assert [p for p in hunt.scanner.postings.all("C1")] == []                               # nothing read half-way was kept
     # the company's own Scan button stops that company the same way, also when Stop is pressed before the server
     # has the start: the stop went first, found nothing, and the scan then ran on (CI, 2026-12-02)
@@ -2744,7 +2788,7 @@ def test_a_search_box_takes_chinese_typed_through_an_ime(page_all, server):
     cdp.send("Input.imeSetComposition", {"text": "xing", "selectionStart": 4, "selectionEnd": 4})
     cdp.send("Input.imeSetComposition", {"text": "xinghe", "selectionStart": 6, "selectionEnd": 6})
     server.req("PUT", f"/api/hunt/companies/{made[1]}", {"note": "repaint while composing"})   # the "hunt" event repaints
-    time.sleep(0.6)
+    rest(0.6)
     assert pg.evaluate("() => document.querySelector('#table-search').dataset.mark") == "1"  # not rebuilt mid-word
     cdp.send("Input.insertText", {"text": "星河"})
     pg.wait_for_function("() => document.querySelector('#table-search').value === '星河'")
@@ -2993,6 +3037,126 @@ def test_a_roles_description_gives_its_skills_and_says_when_it_reads_like_anothe
     assert "RAG" not in pg.locator("#app-skills .sk-name").all_inner_texts()
 
 
+def hold_first(pg, pattern: str, method: str = "PUT") -> list:
+    """The first such request reaches the server at once; its answer waits until the test fulfils it."""
+    held = []
+
+    def on(route):
+        if route.request.method != method or held:
+            return route.continue_()
+        held.append((route, route.fetch()))
+    pg.route(pattern, on)
+    return held
+
+
+def test_a_skill_typed_while_another_is_being_removed_stays(page_all, server):
+    """CI, 2026-12-23: the answer to a removal drew the skills anew and emptied the box: the skill typed meanwhile was
+    gone before Enter. One added before that answer was worked out from the old list, and the removed one came back."""
+    pg = page_all
+    cid = server.req("POST", "/api/hunt/companies", {"name": "星河科技"})[1]["company"]["id"]
+    aid = server.req("POST", f"/api/hunt/companies/{cid}/roles", {"role": "后端工程师"})[1]["application"]["id"]
+    server.req("PUT", f"/api/hunt/apps/{aid}", {"jd": "任职要求：熟练掌握 Python；熟悉 LangChain、LangGraph；有 RAG 经验。"})
+    skills = lambda: server.req("GET", f"/api/hunt/apps/{aid}")[1]["application"]["skills"]  # noqa: E731
+    assert {"RAG", "LangGraph"} <= set(skills())
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('app', '{aid}')")
+    pg.wait_for_selector("#app-skills .sk-chip:has-text('RAG')")
+    quiet(pg)
+    url = f"**/api/hunt/apps/{aid}"
+    held = hold_first(pg, url)
+    pg.click("#app-skills .sk-chip:has-text('RAG') .sk-x")
+    wait_until(lambda: held and "RAG" not in skills(), msg="removed on the server")
+    pg.click("#app-skill-add")
+    pg.keyboard.type("Dock")
+    held[0][0].fulfill(response=held[0][1])
+    pg.unroute(url)
+    quiet(pg)
+    assert pg.input_value("#app-skill-add") == "Dock"
+    pg.keyboard.type("er")                                                      # the cursor stayed in the box
+    pg.keyboard.press("Enter")
+    wait_until(lambda: "Docker" in skills() and "RAG" not in skills(), msg="added")
+    quiet(pg)
+    held = hold_first(pg, url)
+    pg.click("#app-skills .sk-chip:has-text('LangGraph') .sk-x")
+    wait_until(lambda: held and "LangGraph" not in skills(), msg="removed on the server")
+    pg.fill("#app-skill-add", "Kafka")
+    pg.press("#app-skill-add", "Enter")
+    pg.wait_for_selector("#app-skills .sk-chip:has-text('Kafka')")            # shown at once, not when it is saved
+    held[0][0].fulfill(response=held[0][1])
+    pg.unroute(url)
+    wait_until(lambda: "Kafka" in skills(), msg="added")
+    quiet(pg)
+    assert "LangGraph" not in skills() and "Docker" in skills()
+    shown = pg.locator("#app-skills .sk-name").all_inner_texts()
+    assert "Kafka" in shown and "LangGraph" not in shown
+
+
+def test_text_not_saved_yet_stays_when_the_page_is_drawn_anew(page_all, server):
+    """2026-12-23, found with the skill box above: a page drawn anew under the user kept only the box with the cursor.
+    A box that is saved on Enter lost its text once the cursor was elsewhere, and a round being booked lost its name
+    until a date was picked."""
+    pg = page_all
+    cid = server.req("POST", "/api/hunt/companies", {"name": "星河科技"})[1]["company"]["id"]
+    aid = server.req("POST", f"/api/hunt/companies/{cid}/roles", {"role": "后端工程师"})[1]["application"]["id"]
+    company = lambda: server.req("GET", f"/api/hunt/companies/{cid}")[1]  # noqa: E731
+    n = [0]
+
+    def redraw():
+        quiet(pg)
+        pg.evaluate("() => { document.querySelector('#fillspace .hunt-scroll').dataset.mark = '1'; }")
+        n[0] += 1
+        server.req("PUT", f"/api/hunt/companies/{cid}", {"note": f"changed elsewhere {n[0]}"})
+        pg.wait_for_function("() => !document.querySelector('#fillspace .hunt-scroll').dataset.mark")
+        quiet(pg)
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('company', '{cid}')")
+    pg.wait_for_selector("#company-add-role")
+    account = ".field:has(> label:has-text('账号')) input"
+    pg.fill("#company-add-site", "https://jobs.xinghe.example")
+    pg.fill("#company-add-role", "算法工程师")
+    pg.click(account)
+    pg.keyboard.type("138")
+    redraw()
+    assert pg.input_value("#company-add-site") == "https://jobs.xinghe.example"
+    assert pg.input_value("#company-add-role") == "算法工程师"
+    assert pg.input_value(account) == "138"
+    pg.click("#company-add-role")                                               # the field left without another key
+    wait_until(lambda: company()["company"]["account"] == "138", msg="what was typed before the redraw is saved")
+    pg.press("#company-add-role", "Enter")                                      # added: the box is empty for the next one
+    wait_until(lambda: any(a["role"] == "算法工程师" for a in company()["applications"]), msg="role added")
+    quiet(pg)
+    assert pg.input_value("#company-add-role") == ""
+    assert pg.evaluate("() => document.activeElement.id") == "company-add-role"
+    pg.press("#company-add-site", "Enter")
+    wait_until(lambda: [s["url"] for s in company()["company"]["sites"]] == ["https://jobs.xinghe.example"], msg="site added")
+    quiet(pg)
+    assert pg.input_value("#company-add-site") == ""
+
+    pg.evaluate(f"() => openHunt('app', '{aid}')")
+    pg.wait_for_selector(".bk-new .bk-title")
+    quiet(pg)
+    pg.fill(".bk-new .bk-title", "主管面")
+    pg.click("#app-places .pl-add button:has-text('远程')")
+    pg.fill("#app-places .pl-input", "亚太")
+    pg.click("#app-note-new")
+    redraw()
+    assert pg.input_value(".bk-new .bk-title") == "主管面"
+    assert pg.input_value("#app-places .pl-input") == "亚太"
+    assert pg.locator("#app-places .pl-add button[aria-pressed=true], #app-places .pl-add button.on").inner_text().strip() == "远程"
+
+    pg.evaluate("() => openPersonalInfo()")
+    pg.click(".fx-add[data-group=intent]")
+    pg.fill("#fx-new", "意向岗位")
+    pg.click("#fact-salary")
+    pg.keyboard.type("15k")
+    pg.evaluate("() => { document.querySelector('#fx-new').dataset.mark = '1'; }")
+    server.req("PUT", "/api/facts/political", {"value": "共青团员"})
+    pg.wait_for_function("() => document.querySelector('#fx-new') && !document.querySelector('#fx-new').dataset.mark")
+    quiet(pg)
+    assert pg.input_value("#fx-new") == "意向岗位" and pg.input_value("#fact-salary") == "15k"
+    assert pg.evaluate("() => document.activeElement.id") == "fact-salary"
+
+
 def test_the_tables_work_like_a_notion_database(page_all, server):
     """docs/JOB_HUNT.md, 2026-10-19: edit cells in place, move / resize / hide columns, filter, sort, group,
     several views as tabs and a board by status; the views are saved with the data."""
@@ -3027,7 +3191,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.fill(".float .dbv-textbox", "不要")
     pg.keyboard.press("Escape")
     pg.wait_for_selector(".float", state="detached")
-    time.sleep(0.4)
+    rest(0.4)
     assert app(a1)["referral"] == "NTA8X2"
     # the next step: what and when in one cell, no deadline column (docs/JOB_HUNT.md, 2026-10-21); a role not applied
     # to yet shows its 投递 event, only when the posting gave a date or said 招满即止: nothing known is nothing shown (2026-10-26)
@@ -3056,7 +3220,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     assert pg.locator("#sentpop-send").is_disabled()                          # no subset yet: nothing to send
     pg.locator("#sentpop-subsets .lb-opt").first.click()
     pg.wait_for_selector("#sentpop-versions .lb-opt.on:has-text('当前内容')")
-    time.sleep(0.3)
+    rest(0.3)
     assert not app(a1)["sent"]                                               # a pick saves nothing
     fits = "() => { const p = document.querySelector('.float.sentpop'); return p.scrollWidth <= p.clientWidth && [...p.querySelectorAll('*')].every((x) => x.getBoundingClientRect().right <= p.getBoundingClientRect().right + 1); }"
     assert pg.evaluate(fits)
