@@ -701,7 +701,8 @@ def _browser_step(command: str) -> list[dict] | None:
 def _result_preview(content: Any) -> str:
     if isinstance(content, list):
         content = "\n".join(str(c.get("text", "")) for c in content if isinstance(c, dict))
-    text = str(content or "").strip()
+    # blank lines around it go; the first line's own indent stays (a read file's line numbers are right-aligned)
+    text = re.sub(r"\A(?:[ \t]*\r?\n)+", "", str(content or "").rstrip())
     if len(text) <= CAP:
         return text
     # the start and the end: a command's last lines (its summary, its error) matter most

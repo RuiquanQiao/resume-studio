@@ -971,12 +971,12 @@ function conflictBanner(ed) {
   return h("div", { class: "banner warn" }, icon("alert"),
     h("span", { class: "nb-text" }, t("The AI or another window just changed this item, and you have unsaved edits here.")),
     // either answer drops someone's text: each says whose, and the one that drops the user's own typing asks first
-    h("button", { class: "btn sm", onclick: () => saveItem(ed, true) }, t("Keep mine")),
+    h("span", { class: "banner-acts" }, h("button", { class: "btn sm", onclick: () => saveItem(ed, true) }, t("Keep mine")),
     h("button", { class: "btn sm danger-soft", onclick: async () => {
       if (!(await modal({ title: t("Discard your edits?"), message: t("What you typed here since the change goes, and the latest version loads."),
         ok: t("Discard mine, load the latest"), danger: true }))) return;
       resetEd(ed); savedStatus(); paintItem(ed, { flash: true });
-    } }, t("Discard mine, load the latest")));
+    } }, t("Discard mine, load the latest"))));
 }
 
 // an entry or a subset deleted elsewhere with unsaved typing in it (markGone): said where its text was, and either answer
@@ -987,7 +987,7 @@ function goneBanner(ed) {
   const drop = () => { clearTimeout(ed.timer); ed.dirty = false; ed.failed = ""; ui.eds.delete(ed.key); savedStatus(); };
   return h("div", { class: "banner warn gone-item" }, icon("alert"),
     h("span", { class: "nb-text" }, t("The AI or another window deleted “{name}” while it had unsaved edits here.", { name })),
-    h("button", { class: "btn sm", onclick: async () => {
+    h("span", { class: "banner-acts" }, h("button", { class: "btn sm", onclick: async () => {
       let s;
       try { s = await api("POST", "/api/put-back", { kind: ed.kind, data: { ...ed.draft, id: ed.id }, ...ed.gone }); }
       catch (e) { toast(e.message, { warn: true }); return; }
@@ -999,7 +999,7 @@ function goneBanner(ed) {
     h("button", { class: "btn sm danger-soft", onclick: async () => {
       if (!(await modal({ title: t("Discard your edits?"), message: t("“{name}” stays deleted, and what you typed in it goes.", { name }), ok: t("Discard my edits"), danger: true }))) return;
       drop(); paintDocument();
-    } }, t("Discard my edits")));
+    } }, t("Discard my edits"))));
 }
 
 // ---- the document ----

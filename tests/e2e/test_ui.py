@@ -4435,7 +4435,7 @@ def test_autofill_copy_edits_conflicts_and_push(page_all, server, fake_claude, m
     hint.locator("button").click()
     pg.wait_for_function("() => document.querySelector(\"[data-edit='basics|headline']\").value === 'MSc Computer Science student'")
     assert pg.locator(".ff.changed [data-edit='basics|headline']").count() == 1
-    assert "LinkedIn 上现在是：" in pg.inner_text(".ff:has([data-edit='basics|headline'])")
+    assert "LinkedIn 上的当前内容：" in pg.inner_text(".ff:has([data-edit='basics|headline'])")
     # typing in the copy: saved, the caret stays
     about = pg.locator("[data-edit='basics|about']")
     about.click()
@@ -7234,3 +7234,13 @@ def test_a_long_library_draws_only_what_is_near_and_still_jumps_to_the_card(page
         page.evaluate("(id) => select('entry', id)", ids[i])
         assert abs(page.evaluate(off, False)) <= 2, i
         assert abs(page.evaluate(off, True)) <= 2, i
+
+
+def test_a_notices_answers_stay_on_one_row(page, server):
+    open_entry(page, "EXP-003")
+    page.evaluate("""() => { const ed = [...ui.eds.values()].find((x) => x.kind === 'entry' && x.id === 'EXP-003');
+        ed.dirty = true; ed.gone = { at: 1, refs: {} }; paintDocument(); }""")
+    page.wait_for_selector(".gone-item")
+    tops = page.evaluate("() => [...document.querySelectorAll('.gone-item .btn')].map((b) => Math.round(b.getBoundingClientRect().top))")
+    assert len(tops) == 2 and tops[0] == tops[1], tops
+    page.evaluate("() => { for (const ed of ui.eds.values()) { ed.gone = null; ed.dirty = false; } paintDocument(); }")

@@ -528,6 +528,7 @@ body[data-ws="resume"][data-preview="off"][data-chat="off"] .workspace { grid-te
 .polish-box { display: flex; gap: 8px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .polish-box input { flex: 1; border: 1px solid transparent; border-radius: var(--r-sm); padding: 6px 10px; background: var(--fill); }
 .banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border-radius: var(--r); font-size: var(--fs-body); }
+.banner-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }   /* a notice's answers stay side by side, below its text when there is no room */
 .banner.warn { background: var(--bad-soft); color: var(--bad); }
 .banner.info { background: var(--accent-soft); color: var(--text); }
 .diff .k { font-size: var(--fs-meta); font-weight: 600; color: var(--text-2); margin-top: 10px; }
