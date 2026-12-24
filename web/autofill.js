@@ -136,15 +136,16 @@ function editCopy(op, { repaint = true, draft = null } = {}) {
     if (d.site === site && (op.op === "remove" ? op.item === item : [`${item}.${field}`, "item." + item, item].includes(op.key || op.change))) { clearTimeout(d.timer); F.drafts.delete(d.key); }
   }
   const run = async () => {
+    let done = null;   // the server's answer: the edit is made, even when a newer view is on screen already
     try {
-      const v = await takeView(site, () => api("PUT", `/api/autofill/${encodeURIComponent(site)}/local`, op));
+      const v = await takeView(site, async () => (done = await api("PUT", `/api/autofill/${encodeURIComponent(site)}/local`, op)));
       if (draft && F.drafts.get(draft.key) === draft) F.drafts.delete(draft.key);
-      if (!v || site !== F.site || W.ws !== "fill") return v;
+      if (!v || site !== F.site || W.ws !== "fill") return done;
       // typing redraws only the tabs and the foot; an answer that brings or settles a conflict redraws the copy too,
       // or its fields and its tab disagreed (a conflict on a field, none on the tab: CI, 2026-12-02)
       const shown = Number(($("#fill-tabs .fs-n.warn") || {}).textContent || 0);   // the conflicts last drawn
       if (repaint || shown !== Object.keys(v.conflicts || {}).length) whenReleased(repaintCopy); else { paintFillFoot(); paintFillTabs(); }
-      return v;
+      return done;
     } catch (e) {
       toast(e.message, { warn: !!draft });
       if (draft) { draft.going = false; draft.bad = true; whenReleased(repaintCopy); }

@@ -76,7 +76,7 @@ function modal({ title, message = "", input = null, placeholder = "", max = null
     // the message): a stray Enter never deletes (the destructive one is pressed on purpose, or tabbed to)
     const onKey = (e) => {
       if (e.key === "Escape") { e.stopPropagation(); close(field ? null : false); }
-      if (e.key === "Enter" && !e.isComposing && !(e.target.closest && e.target.closest("button, a, summary"))) {
+      if (e.key === "Enter" && !e.isComposing && !dialogButton(e)) {
         e.preventDefault();
         if (danger && !field) close(false); else done();
       }

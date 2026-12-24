@@ -2116,7 +2116,7 @@ function formModal({ title, message = "", fields, ok = t("OK"), onOk = null }) {
     const onKey = (e) => {
       const open = suggests.find((s) => !s.hidden);
       if (e.key === "Escape") { e.stopPropagation(); if (open) { open.hidden = true; return; } close(null); }
-      if (e.key === "Enter" && e.target.closest && e.target.closest("button, a, summary")) return;   // the button in focus does its own work (Cancel, an option, "Open …")
+      if (e.key === "Enter" && dialogButton(e)) return;   // the button in focus does its own work (Cancel, an option, "Open …")
       if (e.key === "Enter" && !e.isComposing && e.target.tagName !== "TEXTAREA") { e.preventDefault(); done(); }
     };
     document.addEventListener("keydown", onKey, true);

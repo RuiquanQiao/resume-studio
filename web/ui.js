@@ -690,6 +690,9 @@ function leaveFloat() {
 // Every dialog is a layer in #modal-root, whichever file opens it. While one is open Tab goes round inside the topmost
 // one; closed, the focus is again where it was (what a menu opened from counts for its item). WAI-ARIA dialog pattern.
 const FOCUSABLE = "a[href], button, input, textarea, select, summary, [tabindex]";
+// the button, link or fold of the open dialog that a key was pressed on. One of the page behind it does not count: the
+// focus can still be there for a moment, and Enter pressed that one while the dialog stayed (CI, 2026-12-24)
+const dialogButton = (e) => { const b = e.target.closest && e.target.closest("button, a, summary"), top = topDialog(); return b && top && top.contains(b) ? b : null; };
 const topDialog = () => { const r = $("#modal-root"); return r ? r.lastElementChild : null; };
 function initDialogs() {
   const root = $("#modal-root"), backs = new Map();

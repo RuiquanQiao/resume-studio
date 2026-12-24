@@ -7244,3 +7244,29 @@ def test_a_notices_answers_stay_on_one_row(page, server):
     tops = page.evaluate("() => [...document.querySelectorAll('.gone-item .btn')].map((b) => Math.round(b.getBoundingClientRect().top))")
     assert len(tops) == 2 and tops[0] == tops[1], tops
     page.evaluate("() => { for (const ed of ui.eds.values()) { ed.gone = null; ed.dirty = false; } paintDocument(); }")
+
+
+def test_enter_answers_the_dialog_while_the_focus_is_still_behind_it(page):
+    ask = "(danger) => { window.got = 'open'; modal({ title: 'Sure?', ok: 'Go', danger }).then((v) => { window.got = v; }); }"
+    page.evaluate("() => { window.pressed = 0; const b = document.createElement('button'); b.id = 'behind'; b.onclick = () => window.pressed++; document.body.append(b); }")
+    for danger in (False, True):
+        page.evaluate(ask, danger)
+        page.wait_for_function("() => document.querySelector('.modal').contains(document.activeElement)")
+        page.focus("#behind")
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".modal", state="detached", timeout=5000)
+        assert page.evaluate("window.got") is (not danger) and page.evaluate("window.pressed") == 0
+    page.evaluate("() => document.querySelector('#behind').remove()")
+
+
+def test_a_removed_entry_offers_undo_though_a_newer_view_came_first(page_all, server):
+    pg = page_all
+    open_copy(pg, server)
+    server.req("PUT", "/api/autofill/linkedin/local", {"op": "add", "section": "experience", "fields": {"title": "Tutor"}})
+    pg.evaluate("() => loadFillSite()")
+    pg.wait_for_selector(".fi.copy:has-text('Tutor')")
+    quiet(pg)
+    pg.evaluate("() => { viewTaken.linkedin = viewAsked + 2; }")     # as if a reload asked for later had answered already
+    pg.click(".fi.copy:has-text('Tutor') button[aria-label='从副本中删除']")
+    pg.wait_for_selector("#toast.show button", timeout=5000)
+    quiet(pg)

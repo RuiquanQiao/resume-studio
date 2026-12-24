@@ -210,7 +210,9 @@ def evidence(states: dict):
 
 def conflict(pg, c):
     open_entry(pg, "EXP-002")
-    pg.type("#active input[data-key=location]", "Harbour City")        # unsaved here...
+    # unsaved here, and staying so: on a slow computer the save was made before the change on disk, and nothing conflicted
+    pg.fill("#active input[data-key=location]", "Harbour City")
+    pg.evaluate("() => { for (const ed of ui.eds.values()) clearTimeout(ed.timer); }")
     c.data["n"] = c.data.get("n", 0) + 1
     f = Path(c.server.inst.studio.store.path)
     f.write_text(re.sub(r"Solo developer|Changed elsewhere \d+", f"Changed elsewhere {c.data['n']}", f.read_text(encoding="utf-8")),
@@ -776,7 +778,7 @@ STATES = [
     State("resume, a card deleted elsewhere with typing in it",
           then(lambda pg, c: open_entry(pg, "EXP-002"), js("""() => { const ed = [...ui.eds.values()].find((x) => x.kind === 'entry' && x.id === 'EXP-002');
             ed.draft.title = { zh: '超长标题'.repeat(30), en: 'VeryLongTitleWithNoSpaces'.repeat(8) }; ed.dirty = true; ed.gone = { at: 1, refs: {} }; paintDocument(); }""")),
-          [".banner.warn.gone-item"]),
+          [".banner.warn.gone-item", ".gone-item .banner-acts"]),
     # a skills line: its chips (one struck through, no entry in this subset uses it) and the levels bar above the section
     State("resume, a skills line with its levels bar",
           then(lambda pg, c: choose(pg, "#subset-select", "RES-TECH-EN"), lambda pg, c: open_entry(pg, "EXP-005"), wait(".skx-strip[data-sec=skills]")),
