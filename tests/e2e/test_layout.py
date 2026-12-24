@@ -773,6 +773,10 @@ STATES = [
     State("resume, a card's interview questions", lambda pg, c: open_entry(pg, "EXP-002"), ["#active .iv-row-link .iv-open"],
           prepare=lambda c: add_mock(c.server)),
     State("resume, a card's conflict", conflict, ["#active .banner.warn"]),
+    State("resume, a card deleted elsewhere with typing in it",
+          then(lambda pg, c: open_entry(pg, "EXP-002"), js("""() => { const ed = [...ui.eds.values()].find((x) => x.kind === 'entry' && x.id === 'EXP-002');
+            ed.draft.title = { zh: '超长标题'.repeat(30), en: 'VeryLongTitleWithNoSpaces'.repeat(8) }; ed.dirty = true; ed.gone = { at: 1, refs: {} }; paintDocument(); }""")),
+          [".banner.warn.gone-item"]),
     # a skills line: its chips (one struck through, no entry in this subset uses it) and the levels bar above the section
     State("resume, a skills line with its levels bar",
           then(lambda pg, c: choose(pg, "#subset-select", "RES-TECH-EN"), lambda pg, c: open_entry(pg, "EXP-005"), wait(".skx-strip[data-sec=skills]")),

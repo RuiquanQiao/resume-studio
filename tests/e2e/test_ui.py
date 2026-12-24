@@ -1402,7 +1402,7 @@ def test_a_lost_connection_is_said_in_the_windows_language(page_all):
     pg = page_all
     pg.route("**/api/plan", lambda r: r.abort())
     pg.evaluate("setWorkspace('plan')")
-    pg.wait_for_selector("#planspace [role=alert] >> text=无响应")
+    pg.wait_for_selector("#planspace [role=alert] >> text=无法连接")
     pg.unroute_all()
 
 
@@ -6692,6 +6692,7 @@ def test_a_site_is_added_once_and_enter_adds_it(page_all, server):
     pg.fill("#site-home", "https://www.jobs.example.com/me/")   # the same address: the site that is there opens
     pg.press("#site-home", "Enter")
     pg.wait_for_selector("#fill-sites[data-site='jobs']")
+    quiet(pg)                                                            # its copy is asked for before it goes
     assert ids() == ["linkedin", "boss", "jobs"]
     for sid in ids():
         pg.evaluate("(sid) => { F.gone = F.site; return api('DELETE', '/api/autofill/' + sid); }", sid)
@@ -6912,6 +6913,7 @@ def test_a_subset_id_is_taken_whole_and_a_refused_one_costs_nothing(page, server
     box.press("Enter")
     assert box.input_value() == "RES-TECH-EN" and value_of(page, "#subset-select") == "RES-TECH-EN"
     # typed on while the save is on its way: the rest is saved next, and the window stays on the subset
+    quiet(page)                                                          # no preview of the old id still being made
     held = held_items(page)
     box.fill("算法")
     box.press("Enter")

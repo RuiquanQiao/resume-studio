@@ -106,6 +106,7 @@ async function takeView(site, call) {
 }
 
 async function loadFillSite(id = F.site, { quiet = false } = {}) {
+  if (id === F.gone) return;   // being removed from the list
   try {
     const v = await takeView(id, () => api("GET", "/api/autofill/" + encodeURIComponent(id)));
     if (!v) return;
