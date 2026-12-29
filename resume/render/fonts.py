@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from core import places
+from core import atomic, places
 
 
 def _files(stem: str, ext: str, r: str, b: str | None, i: str | None, bi: str | None) -> dict:
@@ -163,7 +163,7 @@ def _scan_tex(kpse: str) -> list[str] | None:
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_name(f"{path.name}.{os.getpid()}")
         part.write_text(json.dumps({"key": key, "fonts": names}), encoding="utf-8")
-        os.replace(part, path)
+        atomic.replace(part, path)
     except OSError:
         pass
     return names
