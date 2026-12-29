@@ -177,6 +177,23 @@ class ChatStore:
                         b["input"] = {**(b.get("input") or {}), "browser": step}
         return msgs
 
+    def search(self, text: str) -> dict[str, str]:
+        """{chat id: the piece of a message, the user's or a reply's, that has `text` in it}."""
+        q = " ".join(text.split()).lower()
+        found: dict[str, str] = {}
+        if not q:
+            return found
+        for c in self.list():
+            for m in self.messages(c["id"]):
+                said = " ".join([str(m.get("text") or ""), *(str(b.get("text") or "") for b in m.get("blocks") or [] if b.get("type") == "text")])
+                said = " ".join(said.split())
+                at = said.lower().find(q)
+                if at >= 0:
+                    start, end = max(0, at - 16), at + len(q) + 40
+                    found[c["id"]] = ("…" if start else "") + said[start:end] + ("…" if end < len(said) else "")
+                    break
+        return found
+
     def save_messages(self, chat_id: str, msgs: list[dict]) -> None:
         with self.lock:
             self.root.mkdir(parents=True, exist_ok=True)

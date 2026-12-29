@@ -162,3 +162,18 @@ Each step ends usable and tested.
 - Every chat, in every folder, stays reachable; nothing is merged or deleted.
 - Ticking, ordering and adding entries stay one click away, in the rail.
 - The chat pane, the outline rail and the preview can each be shown or hidden; widths stay draggable.
+
+## The message box (2026-12-29)
+
+- **Left: what goes into a message** (files, commands and skills, the permission mode). **Right: who answers** (the
+  agent, then its model with the effort level) and send. The agent is switched here, without going to Settings; a chat
+  that has begun stays with its agent, so another one opens a new chat.
+- The bar is one line at every width and in every language. `fitBar` drops, in order: the arrows, the effort level,
+  the mode's name. Each stays in the button's tip.
+- Above the box, one line: what the agent knows of the screen, and how full its context is. The way back to the end of
+  the messages is in this line too, never over the text.
+- While a reply runs, Stop stands where Send was; with something written, both are there. Esc stops, Arrow Up in an
+  empty box brings back the queued message or the last one sent.
+- The commands button keeps a message already written and gives it to the command, without sending it.
+- Renaming, archiving and deleting a chat are in one menu, so deleting is never one press away from "new chat". More
+  than six chats can be searched, by name and by what was said in them (`GET /api/chats/search`).

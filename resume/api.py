@@ -368,6 +368,11 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         return {"chats": chats.store.list(), "running": chats.running(), "waiting": chats.waiting(),
                 "available": chats.available(default_agent())}
 
+    @app.route("GET", "/api/chats/search")
+    def search_chats(req: Request):
+        """The chats something was said in: {id: the line it was said in}."""
+        return {"found": chats.store.search((req.query.get("q") or [""])[0])}
+
     def chat_fields(b: dict, agent: str | None = None) -> dict:
         """`agent`: the chat's agent, whose own effort levels and modes are the valid ones."""
         fields = {}

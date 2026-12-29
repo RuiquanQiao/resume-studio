@@ -846,7 +846,20 @@ STATES = [
           ["#chat-log .tool-group .tg-now"]),
     State("chat, tasks and a queue", then(say("TASKS SLOW"), wait("#chat-tasks:not(.hidden)"), say("排队的一条"),
                                           wait("#chat-queue:not(.hidden)")), ["#chat-tasks", "#chat-queue"]),
-    # the agent picker (in Settings since 2026-10-28) with one agent not installed (its npm command) and one
+    # the message box's own menus, with everything they can say
+    State("chat, the agent menu", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started && ui.claude && ui.claude.info"), js("""() => {
+            ui.claude.agents = agentList().map((a) => a.id === "pi" ? { ...a, installed: false } : a.id === "qwen" ? { ...a, signed_in: false } : a);
+            renderPickers(); openAgentMenu(); }""")), [".float.picker .pk-tag", ".float.picker .pk-more"]),
+    State("chat, the model and effort menu", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started && ui.claude && ui.claude.info"),
+                                                  js("() => openModelMenu()")), [".float.picker .pk-chip"]),
+    State("chat, its actions", then(say("你好"), wait("#chat-more:not([disabled])"), lambda pg, c: pg.click("#chat-more")), [".float.menu .menu-item.danger"]),
+    State("chat, a long list searched", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started"), js("""() => {
+            ui.chat.list = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, title: "第 " + i + " 段对话，" + "名称较长时完整换行显示".repeat(3), updated: Date.now() / 1000 - 9e5 * i, session_id: "x", agent: i % 2 ? "codex" : "claude" }));
+            renderChatSelect(); document.querySelector("#chat-select").click(); }""")), [".sel-search-list .lb-hint"]),
+    State("chat, scrolled up in a long one", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started"), js("""() => {
+            ui.chat.messages = Array.from({ length: 30 }, (_, i) => i % 2 ? { role: "assistant", blocks: [{ type: "text", text: "回复内容。".repeat(40) }] } : { role: "user", text: "问题 " + i, files: [] });
+            renderChat(); document.querySelector("#chat-log").scrollTop = 200; }"""), wait("#chat-end:not(.hidden)")), ["#chat-end"]),
+    # the agent picker in Settings with one agent not installed (its npm command) and one
     # signed out (how to sign in)
     State("settings, the agent picker", then(js("""async () => {
             // the agents load once the window is on screen (app.js onScreen), a moment after the page

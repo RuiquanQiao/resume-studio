@@ -280,14 +280,17 @@ async function setChatSetting(field, value) {
 // ---------------------------------------------------------------- pickers (composer bar)
 function renderPickers() {
   const em = effectiveModel(), mode = effectiveMode(), s = chatSettings(), ag = agentOf();
-  const mb = $("#chat-model-btn"), eb = $("#chat-effort-btn"), pb = $("#chat-mode-btn");
+  const mb = $("#chat-model-btn"), ab = $("#chat-agent-btn"), pb = $("#chat-mode-btn");
   if (!mb) return;
-  mb.querySelector(".lbl").textContent = em.name;
-  setTip(mb, em.follows ? t("Model: {name} (following {tool}'s setting)", { name: em.name, tool: ag.name }) : t("Model: {name}", { name: em.name }));
-  const noEffort = !em.efforts.length;
-  eb.querySelector(".lbl").textContent = noEffort ? "—" : effortInfo(s.effort)[0];
-  eb.disabled = noEffort;
-  setTip(eb, noEffort ? t("{name} has no effort levels", { name: em.name }) : t("Effort: {level}", { level: effortInfo(s.effort)[0] }));
+  // the agent that answers: its mark, with a dot while it can't be used yet
+  const lacks = !ag.installed || ag.signed_in === false;
+  ab.replaceChildren(icon(agentIconName(ag.id)), lacks ? h("span", { class: "ag-dot" }) : "", icon("chev"));
+  setTip(ab, !ag.installed ? t("{name} isn't installed · click to pick another agent", { name: ag.name })
+    : ag.signed_in === false ? t("{name} isn't signed in · click to pick another agent", { name: ag.name }) : t("Agent: {name} · click to switch", { name: ag.name }));
+  // the model, and its effort level once one has been picked (left to the agent, it says nothing here)
+  mb.replaceChildren(h("span", { class: "lbl" }, em.name), s.effort && em.efforts.length ? h("span", { class: "eff" }, effortInfo(s.effort)[0]) : "", icon("chev"));
+  setTip(mb, [em.follows ? t("Model: {name} (following {tool}'s setting)", { name: em.name, tool: ag.name }) : t("Model: {name}", { name: em.name }),
+    em.efforts.length && t("Effort: {level}", { level: effortInfo(s.effort)[0] })].filter(Boolean).join(" · "));
   const modes = modeList();
   if (!modes.length) {
     pb.replaceChildren(icon("shield"), h("span", { class: "lbl" }, "—"));
@@ -303,9 +306,44 @@ function renderPickers() {
     setTip(pb, `${s.mode ? t("Permission mode: {mode}", { mode: mi.label }) : t("Permission mode: {mode} (following {tool}'s setting)", { mode: mi.label, tool: ag.name })} · ${t("Shift+Tab to switch")}`);
   }
   $("#chat-input").placeholder = t("Ask {agent}, or type / for commands", { agent: ag.short });
-  setTip($("#chat-stop"), t("Stop ({agent} stops after the current step)", { agent: ag.short }));
+  setTip($("#chat-stop"), `${t("Stop ({agent} stops after the current step)", { agent: ag.short })}${chatFloats() ? "" : " · Esc"}`);
   if (typeof paintChatToggle === "function") paintChatToggle();
   renderContextRing();
+  fitBar();
+}
+// The bar is one line at every width and in every language: what matters least goes first, and stays in the tip.
+const BAR_STEPS = ["no-arrows", "no-effort", "no-mode-name", "tight"];
+function fitBar() {
+  const bar = $("#composer-bar");
+  if (!bar || !bar.clientWidth) return;
+  bar.classList.remove(...BAR_STEPS);
+  for (const step of BAR_STEPS) {
+    if (bar.scrollWidth <= bar.clientWidth) return;
+    bar.classList.add(step);
+  }
+}
+
+// ---------------------------------------------------------------- the agent picker
+// Every agent the user may have, as their own command line tool with its own sign-in. A chat stays on the agent it
+// started on (its history lives there), so picking another for a chat that has begun opens a new chat.
+function openAgentMenu(anchor = $("#chat-agent-btn")) {
+  const cur = chatAgentId();
+  const panel = h("div", { class: "picker", role: "menu", "aria-label": t("Agent") }, h("div", { class: "pk-head" }, t("Agent")));
+  agentList().forEach((a, n) => {
+    const tag = !a.installed ? t("Not installed") : a.signed_in === false ? t("Not signed in") : null;
+    const plain = (s) => String(s || "").replace(/`/g, "");
+    const desc = !a.installed ? t("Install: {cmd}", { cmd: a.install }) : a.signed_in === false ? plain(a.login) : a.account || "";
+    const item = pickerItem({ label: a.name, desc, tag, on: a.id === cur, hint: String(n + 1), cls: a.installed ? "" : "off", onClick: () => pickAgent(a) });
+    item.dataset.num = String(n + 1);
+    item.prepend(h("span", { class: "pk-icon bare" }, icon(agentIconName(a.id))));
+    panel.append(item);
+  });
+  const begun = ui.chat.id && (ui.chat.messages.length || ui.chat.running);
+  panel.append(h("div", { class: "menu-sep" }), h("div", { class: "pk-note" }, begun
+    ? t("This chat stays with {name}; picking another agent opens a new chat.", { name: agentOf(cur).name })
+    : t("Each agent signs in with its own command line tool; nothing is shared between them.")),
+  h("button", { type: "button", class: "pk-more", onclick: () => { closeFloat(); openSettings("ai"); } }, h("span", null, t("AI assistant settings")), icon("chevRight")));
+  openPicker(anchor, panel);
 }
 
 function pickerItem({ label, desc, tag, on, hint, disabled, onClick, cls = "" }) {
@@ -321,7 +359,14 @@ function pickerKeys(panel) {
       if (hit) { e.preventDefault(); hit.click(); }
       return;
     }
-    menuKeys(e, panel, ".pk-item:not(:disabled), .pk-more, .pk-custom input, .pk-custom button");
+    const chip = e.target.closest(".pk-chip"), side = { ArrowLeft: -1, ArrowRight: 1 }[e.key];   // the effort levels sit side by side
+    if (chip && side) {
+      const all = [...panel.querySelectorAll(".pk-chip")];
+      e.preventDefault();
+      all[(all.indexOf(chip) + side + all.length) % all.length].focus();
+      return;
+    }
+    menuKeys(e, panel, ".pk-item:not(:disabled), .pk-more, .pk-custom input, .pk-custom button, .pk-chip");
   });
 }
 function openPicker(anchor, panel) {
@@ -333,7 +378,8 @@ function openPicker(anchor, panel) {
 }
 
 const validModelId = (v) => /^[A-Za-z0-9][A-Za-z0-9._:/\-[\]]{0,120}$/.test(v);
-function openModelMenu(anchor = $("#chat-model-btn")) {
+// the model and its effort level in one menu: they are one choice, how strong an answer to ask for (`at`: "effort", /effort)
+function openModelMenu(anchor = $("#chat-model-btn"), at = "") {
   const i = info(), s = chatSettings();
   if (!i) { toast(ui.claude && ui.claude.error ? ui.claude.error : t("Reading {tool}'s model list…", { tool: agentOf().name })); loadClaudeInfo(true); return; }
   const em = effectiveModel();
@@ -363,21 +409,27 @@ function openModelMenu(anchor = $("#chat-model-btn")) {
   custom.addEventListener("input", () => custom.classList.remove("bad"));
   more.append(h("div", { class: "pk-custom" }, custom, h("button", { type: "button", class: "btn sm", onclick: useCustom }, t("Use"))));
   if (s.model && !i.models.some((m) => m.value === s.model)) { more.classList.remove("hidden"); moreBtn.setAttribute("aria-expanded", "true"); }
-  panel.append(h("div", { class: "menu-sep" }), moreBtn, more);
+  panel.append(h("div", { class: "menu-sep" }), moreBtn, more, h("div", { class: "menu-sep" }), ...effortPart(em, s.effort || ""));
   openPicker(anchor, panel);
+  const chip = at === "effort" && panel.querySelector('.pk-chip[aria-checked="true"]');
+  if (chip) chip.focus();
 }
-
-function openEffortMenu(anchor = $("#chat-effort-btn")) {
-  const em = effectiveModel(), s = chatSettings();
+// the levels side by side, and under them what the one in hand means
+function effortPart(em, cur) {
+  const head = h("div", { class: "pk-head" }, t("Effort"));
+  if (!em.efforts.length) return [head, h("div", { class: "pk-note" }, t("{name} has no effort levels", { name: em.name }))];
+  const note = h("div", { class: "pk-note pk-chip-note", "aria-live": "polite" });
+  const say = (lv) => { note.textContent = effortInfo(lv)[1] || effortInfo(lv)[0]; };
+  const chips = h("div", { class: "pk-chips" + (em.efforts.length > 4 ? " two-rows" : ""), role: "group", "aria-label": t("Effort"), onpointerleave: () => say(cur) },
+    ["", ...em.efforts].map((lv) => h("button", { type: "button", role: "menuitemradio", class: "pk-chip", "aria-checked": String(cur === lv), "data-level": lv || "auto",
+      onpointerenter: () => say(lv), onfocus: () => say(lv), onclick: () => { closeFloat(); setChatSetting("effort", lv || null); } }, effortInfo(lv)[0])));
+  say(cur);
+  return [head, chips, note];
+}
+function openEffortMenu() {
+  const em = effectiveModel();
   if (!em.efforts.length) { toast(t("{name} has no effort levels", { name: em.name })); return; }
-  const panel = h("div", { class: "picker", role: "menu", "aria-label": t("Effort") }, h("div", { class: "pk-head" }, t("Effort")));
-  ["", ...em.efforts].forEach((lv, n) => {
-    const [label, desc] = effortInfo(lv);
-    const item = pickerItem({ label, desc, on: (s.effort || "") === lv, hint: String(n + 1), onClick: () => setChatSetting("effort", lv || null) });
-    item.dataset.num = String(n + 1);
-    panel.append(item);
-  });
-  openPicker(anchor, panel);
+  openModelMenu(undefined, "effort");
 }
 
 function openModeMenu(anchor = $("#chat-mode-btn")) {
@@ -449,7 +501,7 @@ function renderContextRing() {
   const { c, p, known } = contextUse();
   const r = 6.5, len = 2 * Math.PI * r;
   btn.innerHTML = `<svg viewBox="0 0 18 18" class="ring" aria-hidden="true"><circle cx="9" cy="9" r="${r}" class="bg"/>` +
-    `<circle cx="9" cy="9" r="${r}" class="fg" stroke-dasharray="${(len * p).toFixed(2)} ${len.toFixed(2)}" transform="rotate(-90 9 9)"/></svg>`;
+    `<circle cx="9" cy="9" r="${r}" class="fg" stroke-dasharray="${(len * p).toFixed(2)} ${len.toFixed(2)}" transform="rotate(-90 9 9)"/></svg>` + (known ? `<span class="lbl">${Math.round(p * 100)}%</span>` : "");
   btn.classList.toggle("warn", p >= 0.7);
   btn.classList.toggle("bad", p >= 0.9);
   setTip(btn, known ? t("Context used: {used} / {window} ({pct}%) · click for plan usage", { used: fmtK(c.used), window: fmtK(c.window), pct: Math.round(p * 100) })
@@ -509,6 +561,7 @@ function keepText() {
   const id = ui.chat.id || NO_CHAT, text = $("#chat-input").value;
   drafts.set(id, { ...draftOf(id), text });
   store("draft:" + id, text || null);
+  paintSend();
 }
 function keepFiles() {
   const id = ui.chat.id || NO_CHAT, files = ui.chat.files;
@@ -764,9 +817,17 @@ function renderChatSelect() {
       mark: state ? () => chatMark(state, c.id) : null, tip: state ? chatStateText(state, c.id) : undefined };
   };
   sel.setOptions([...list.filter((c) => !inToolFolder(c)), ...list.filter(inToolFolder)].map(opt), ui.chat.id);
-  const archive = $("#chat-archive");
-  if (archive) { archive.title = ui.chat.meta && ui.chat.meta.archived ? t("Restore this chat") : t("Archive this chat"); archive.disabled = !ui.chat.id; }
-  for (const b of [$("#chat-rename"), $("#chat-delete")]) if (b) b.disabled = !ui.chat.id;
+  $("#chat-more").disabled = !ui.chat.id;
+}
+// what can be done to the open chat; deleting is not one press away from "new chat"
+function openChatMenu(anchor) {
+  const archived = !!(ui.chat.meta || {}).archived;
+  openMenu(anchor, [
+    { icon: "pen", label: t("Rename this chat"), onClick: () => renameChat() },
+    { icon: "archive", label: archived ? t("Restore this chat") : t("Archive this chat"), onClick: archiveChat },
+    "sep",
+    { icon: "trash", label: t("Delete this chat"), danger: true, onClick: deleteChat },
+  ], { align: "end" });
 }
 const chatPlace = (c) => (jobsReady() && c.workspace === (J.data.status.tool || {}).id ? jobsTool().name : c.workspace);
 
@@ -1487,10 +1548,10 @@ function renderLive(now = false) {
 }
 
 function renderComposerState() {
-  const running = ui.chat.running;
-  $("#chat-stop").classList.toggle("hidden", !running);
+  const running = !!ui.chat.running;
+  if ($("#chat-stop").classList.contains("hidden") === running) { $("#chat-stop").classList.toggle("hidden", !running); fitBar(); }
   const archived = !!(ui.chat.meta && ui.chat.meta.archived);
-  $("#chat-send").disabled = !ui.chat.available || archived;
+  paintSend();
   setTip($("#chat-send"), running ? t("Queue: sent after this reply (Enter)") : t("Send (Enter) · Shift+Enter for a new line"));
   $("#chat-input").disabled = !ui.chat.available || archived;
   const parts = [];
@@ -1502,7 +1563,19 @@ function renderComposerState() {
   if (here) parts.push(here);
   $("#chat-context").textContent = archived ? t("Restore this chat before sending a message.") : tool ? t("This chat runs in {name}'s folder; it can still edit your resume", { name: tool })
     : parts.length ? t("{agent} knows you're looking at: {what}", { agent: agentOf().short, what: parts.join(" · ") }) : "";
+  setTip($("#chat-context"), $("#chat-context").textContent);   // whole, where the line is cut
   paintChatDot();
+}
+
+// Nothing written: nothing to send. While a reply runs, Stop stands in the send button's place, and what is
+// written then can be queued beside it (Stop never goes away while there is something to stop).
+function paintSend() {
+  const send = $("#chat-send"), stop = $("#chat-stop");
+  const empty = !$("#chat-input").value.trim() && !ui.chat.files.length;
+  const archived = !!(ui.chat.meta && ui.chat.meta.archived);
+  const off = !ui.chat.available || archived || empty, gone = empty && !stop.classList.contains("hidden");
+  if (send.disabled !== off) send.disabled = off;
+  if (send.classList.contains("hidden") !== gone) { send.classList.toggle("hidden", gone); fitBar(); }
 }
 
 function renderTasks() {
@@ -1528,7 +1601,29 @@ function renderQueue() {
   box.classList.toggle("hidden", !q.length);
   box.replaceChildren(...q.map((item) => h("div", { class: "cq-item" },
     h("span", { class: "cq-tag" }, t("Queued")), h("span", { class: "cq-text" }, item.msg.text || listOf((item.msg.files || []).map((f) => f.name))),
+    h("button", { type: "button", class: "btn icon sm ghost", title: t("Edit: takes it back into the message box"), onclick: () => editQueued(item) }, icon("pen")),
     h("button", { type: "button", class: "btn icon sm ghost", title: t("Don't send"), onclick: () => api("DELETE", `/api/chats/${ui.chat.id}/queue/${item.id}`).catch((e) => toast(e.message)) }, icon("x")))));
+}
+// a queued message back in the box to be changed; one that has just been sent stays sent
+async function editQueued(item) {
+  const id = ui.chat.id;
+  try {
+    const r = await api("DELETE", `/api/chats/${id}/queue/${item.id}`);
+    if (!r.ok) return;
+  } catch (e) { toast(e.message); return; }
+  putBack(id, item.msg.text || "", (item.msg.files || []).map((f) => ({ name: f.name, path: f.path, preview: null })));
+  $("#chat-input").focus();
+}
+// ArrowUp in an empty box, as in the agents' own terminals: the queued message to change, or else the last one sent
+function recallLast() {
+  const q = ui.chat.queue || [];
+  if (q.length) { editQueued(q[q.length - 1]); return true; }
+  const last = ui.chat.messages.filter((m) => m.role === "user" && m.text && !(m.meta && m.meta.action)).pop();
+  if (!last) return false;
+  fillBox(last.text, []);
+  const input = $("#chat-input");
+  input.setSelectionRange(last.text.length, last.text.length);
+  return true;
 }
 
 // ---------------------------------------------------------------- composer: attachments
@@ -1536,6 +1631,7 @@ function renderPendingFiles() {
   const box = $("#chat-files");
   const files = ui.chat.files;
   keepFiles();
+  paintSend();
   box.classList.toggle("hidden", !files.length);
   box.replaceChildren(...files.map((f, i) => h("div", { class: "cf-item" + (f.preview ? " img" : ""), title: f.path || f.name },
     f.preview ? h("img", { src: f.preview, alt: f.name }) : h("span", { class: "cf-ic" }, icon("file")),
@@ -1568,7 +1664,7 @@ async function pickAttachments() {
 }
 
 // ---------------------------------------------------------------- composer: slash commands
-const slash = { open: false, items: [], active: 0 };
+const slash = { open: false, items: [], active: 0, over: false, mine: false };   // over: opened by its button over a message already written; mine: the button wrote the "/"
 
 function commandList() {
   const cmds = info() ? info().commands : [];
@@ -1579,8 +1675,8 @@ function commandList() {
 
 function updateSlash() {
   const input = $("#chat-input");
-  const m = input.value.match(/^\/([^\s]*)$/);
-  if (!m || input.selectionStart !== input.value.length) { closeSlash(); return; }
+  const m = slash.over ? ["", ""] : input.value.match(/^\/([^\s]*)$/);
+  if (!m || (!slash.over && input.selectionStart !== input.value.length)) { closeSlash(); return; }
   const q = m[1].toLowerCase();
   const all = commandList();
   const score = (c) => (c.name.toLowerCase().startsWith(q) || (c.aliases || []).some((a) => a.startsWith(q)) ? 0 : c.name.toLowerCase().includes(q) ? 1 : 2);
@@ -1600,9 +1696,30 @@ function updateSlash() {
     placeFloat(Float.cur);
   } else {
     slash.open = true;
-    openFloat($("#composer-box"), panel, { place: "top", align: "start", minWidth: "anchor", onClose: () => { slash.open = false; tellSlash(); } });
+    openFloat(slashAnchor(), panel, { place: "top", align: "start", minWidth: "anchor", onClose: () => {
+      slash.open = slash.over = false;
+      if (slash.mine && $("#chat-input").value === "/") fillBox("", ui.chat.files);   // the button wrote it, not the user
+      slash.mine = false;
+      tellSlash();
+    } });
   }
   tellSlash();
+}
+// the list stands on the whole message card, but only the text box and the list's own button belong to it: a press
+// on another button of the card does that button's work, in one press
+function slashAnchor() {
+  const box = $("#composer-box"), btn = $("#chat-slash-btn");
+  return { getBoundingClientRect: () => box.getBoundingClientRect(), contains: (n) => btn.contains(n) || $("#chat-input").contains(n),
+    closest: (s) => box.closest(s), setAttribute: (k, v) => btn.setAttribute(k, v) };
+}
+// The button: the same list as typing "/". Over a message already written, that message stays and becomes what the
+// command is given.
+function openSlash() {
+  const input = $("#chat-input");
+  input.focus();
+  if (!input.value.trim()) { fillBox("/", ui.chat.files); input.setSelectionRange(1, 1); } else slash.over = !/^\/\S*$/.test(input.value);
+  slash.mine = !slash.over && input.value === "/";
+  updateSlash();
 }
 // the caret stays in the box: a screen reader learns the row chosen from here
 function tellSlash() {
@@ -1622,8 +1739,15 @@ function moveSlash(d) {
 function applySlash(i = slash.active) {
   const c = slash.items[i];
   if (!c) return;
-  const input = $("#chat-input");
+  const input = $("#chat-input"), written = slash.over ? input.value.trim() : "";
   closeSlash();
+  if (written) {   // nothing is sent: the message may not have been meant as this command's words
+    if (c.local) { runLocal("/" + c.name); return; }
+    fillBox(`/${c.name} ${written}`, ui.chat.files);
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    return;
+  }
   input.value = `/${c.name} `;
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
@@ -2054,23 +2178,26 @@ function quoteInto(text) {
 }
 
 function wireChat() {
-  ui.w.chat = uiSelect({ id: "chat-select", cls: "grow", label: t("Chats"), placeholder: t("No chats yet"), menuWidth: 300, marks: true, onChange: (id) => openChat(id) });
+  ui.w.chat = uiSelect({ id: "chat-select", cls: "grow", label: t("Chats"), placeholder: t("No chats yet"), menuWidth: 340, marks: true, onChange: (id) => openChat(id),
+    // a longer list is searched, by the chats' names and by what was said in them
+    search: (list) => list.length > 6, searchPlaceholder: t("Search chats"), searchMoreMin: 2,
+    searchMore: async (q) => (await api("GET", "/api/chats/search?q=" + encodeURIComponent(q))).found });
   $("#chat-select-slot").replaceWith(ui.w.chat.el);
   $("#chat-new").append(icon("plus"));
-  $("#chat-rename").append(icon("pen"));
-  $("#chat-archive").append(icon("archive"));
-  $("#chat-delete").append(icon("trash"));
+  $("#chat-more").append(icon("more"));
+  $("#chat-slash-btn").append(icon("slash"));
+  $("#chat-end").append(icon("toEnd"));
   $("#chat-send").append(icon("send"));
   $("#chat-stop").append(icon("stop"));
   $("#chat-attach").append(icon("clip"));
-  for (const id of ["chat-model-btn", "chat-effort-btn"]) $("#" + id).append(h("span", { class: "lbl" }));
   $("#chat-new").onclick = () => newChat();
-  $("#chat-rename").onclick = () => renameChat();
-  $("#chat-archive").onclick = archiveChat;
-  $("#chat-delete").onclick = deleteChat;
+  $("#chat-more").onclick = (e) => openChatMenu(e.currentTarget);
+  // the text box keeps the focus: the button is a second way to type "/"
+  $("#chat-slash-btn").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#chat-slash-btn").onclick = openSlash;
   $("#chat-attach").onclick = pickAttachments;
   $("#chat-model-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openModelMenu(e.currentTarget));
-  $("#chat-effort-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openEffortMenu(e.currentTarget));
+  $("#chat-agent-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openAgentMenu(e.currentTarget));
   $("#chat-mode-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openModeMenu(e.currentTarget));
   $("#chat-ctx-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openContextPanel(e.currentTarget));
   $("#chat-send").onclick = submitComposer;
@@ -2081,15 +2208,27 @@ function wireChat() {
   const kept = draftOf(NO_CHAT);
   fillBox(kept.text, kept.files);
   input.addEventListener("input", keepText);
-  input.addEventListener("input", updateSlash);
+  input.addEventListener("input", () => { slash.over = false; updateSlash(); });
+  // the whole card is the message box: a press between its buttons puts the caret in the text
+  $("#composer-box").addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || input.disabled || e.target.closest("button, textarea, .cf-item")) return;
+    e.preventDefault();
+    input.focus();
+  });
+  new ResizeObserver(fitBar).observe($("#composer-bar"));
   // the log at its end stays at its end when its height changes: a longer message being typed, the task list, a file
   // added. It hid the last lines, and a card's buttons, behind the box
   const log = $("#chat-log");
   let tall = log.clientHeight;
+  // reading further up, a way back to the end
+  const paintEnd = () => $("#chat-end").classList.toggle("hidden", log.scrollHeight - log.scrollTop - log.clientHeight < 240);
+  log.addEventListener("scroll", paintEnd, { passive: true });
+  $("#chat-end").onclick = () => { log.scrollTop = log.scrollHeight; input.focus({ preventScroll: true }); };
   new ResizeObserver(() => {
     const now = log.clientHeight;
     if (now && tall && now !== tall && log.scrollHeight - log.scrollTop - tall < 40) log.scrollTop = log.scrollHeight;
     if (now) tall = now;
+    paintEnd();
   }).observe(log);
   // "just now" doesn't stay just now while the chat is open
   setInterval(() => { if (!document.hidden) paintTimes(); }, 30e3);
@@ -2117,6 +2256,8 @@ function wireChat() {
       if ((e.key === "Enter" && !e.isComposing) || e.key === "Tab") { e.preventDefault(); applySlash(); return; }
     }
     if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); return; }
+    if (e.key === "Escape" && !e.isComposing && !Float.cur && ui.chat.running) { e.preventDefault(); stopChat(); return; }
+    if (e.key === "ArrowUp" && !e.isComposing && !e.shiftKey && !input.value && !ui.chat.files.length && recallLast()) { e.preventDefault(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitComposer(); }
   });
   input.addEventListener("paste", (e) => {

@@ -703,3 +703,16 @@ def test_a_long_name_is_kept_whole(server):
     cid = server.req("POST", "/api/chats")[1]["id"]
     name = "一个很长的名称" * 20
     assert server.req("PUT", f"/api/chats/{cid}", {"title": name})[1]["title"] == name
+
+
+def test_chats_are_found_by_what_was_said(server):
+    store = server.inst.chats.store
+    a = store.create(title="A")["id"]
+    b = store.create(title="B")["id"]
+    store.save_messages(a, [{"role": "user", "text": "Shorten the\n  SECOND bullet, please"}])
+    store.save_messages(b, [{"role": "assistant", "blocks": [{"type": "tool", "name": "Bash", "hint": "second"}, {"type": "text", "text": "x" * 90 + " margins " + "y" * 90}]}])
+    find = lambda q: server.req("GET", "/api/chats/search?q=" + urllib.parse.quote(q))[1]["found"]
+    assert find("the second bullet") == {a: "Shorten the SECOND bullet, please"}    # across a line break, in any case
+    hit = find("margins")
+    assert list(hit) == [b] and hit[b].startswith("…") and hit[b].endswith("…") and "margins" in hit[b]
+    assert find("") == {} and find("nowhere") == {}

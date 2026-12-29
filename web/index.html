@@ -72,29 +72,31 @@
         <div class="chat-head">
           <span id="chat-select-slot" class="slot-grow"></span>
           <button id="chat-new" class="btn icon ghost" title="New chat"></button>
-          <button id="chat-rename" class="btn icon ghost" title="Rename"></button>
-          <button id="chat-archive" class="btn icon ghost" title="Archive this chat"></button>
-          <button id="chat-delete" class="btn icon ghost" title="Delete this chat"></button>
+          <button id="chat-more" class="btn icon ghost" title="Chat actions" aria-haspopup="menu"></button>
         </div>
         <div id="chat-log" class="chat-log"></div>
         <div class="composer">
           <div id="chat-tasks" class="chat-tasks hidden"></div>
           <div id="chat-queue" class="chat-queue hidden"></div>
-          <div id="chat-context" class="chat-context"></div>
+          <div class="composer-top">
+            <div id="chat-context" class="chat-context"></div>
+            <button id="chat-end" class="cbtn icon hidden" title="Go to the latest message"></button>
+            <button id="chat-ctx-btn" class="cbtn ctx" aria-haspopup="dialog"></button>
+          </div>
           <div id="composer-box" class="composer-box">
             <div id="chat-files" class="chat-files hidden"></div>
             <div class="composer-row">
               <textarea id="chat-input" rows="1" aria-label="Message to the AI" placeholder="Ask AI, or type / for commands"></textarea>
-              <button id="chat-stop" class="btn icon danger-soft hidden" title="Stop (the AI stops after the current step)"></button>
-              <button id="chat-send" class="btn icon primary" title="Send (Enter)"></button>
             </div>
-            <div class="composer-bar">
+            <div id="composer-bar" class="composer-bar">
               <button id="chat-attach" class="cbtn icon" title="Add images or files (you can also paste a screenshot or drop files here)"></button>
+              <button id="chat-slash-btn" class="cbtn icon" title="Commands and skills" aria-haspopup="listbox"></button>
               <button id="chat-mode-btn" class="cbtn" aria-haspopup="menu"></button>
               <span class="spacer"></span>
-              <button id="chat-ctx-btn" class="cbtn icon ctx" aria-haspopup="dialog"></button>
+              <button id="chat-agent-btn" class="cbtn" aria-haspopup="menu"></button>
               <button id="chat-model-btn" class="cbtn" aria-haspopup="menu"></button>
-              <button id="chat-effort-btn" class="cbtn" aria-haspopup="menu"></button>
+              <button id="chat-stop" class="btn icon danger-soft hidden" title="Stop (the AI stops after the current step)"></button>
+              <button id="chat-send" class="btn icon primary" title="Send (Enter)"></button>
             </div>
           </div>
         </div>

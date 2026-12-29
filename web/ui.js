@@ -242,6 +242,8 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   quote: '<path d="M6 17c2-1 3-3 3-6V7H5v4h4M15 17c2-1 3-3 3-6V7h-4v4h4"/>',
   send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  toEnd: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  slash: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m14.5 8.5-5 7"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>',
   sparkle: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -829,7 +831,8 @@ function uiSelect(o) {
     }
     return active;
   };
-  const show = () => (o.search ? showSearch() : showList());
+  let refill = null;   // the open search list, drawn again
+  const show = () => ((typeof o.search === "function" ? o.search(opts) : o.search) ? showSearch() : showList());
   // `search`: a box over the list narrows it by what is typed (label, desc, `find`); the list is still all there
   // to click. `create`: what was typed can be kept as it is when the list doesn't have it (`createLabel`).
   const showSearch = () => {
@@ -838,11 +841,11 @@ function uiSelect(o) {
     const list = h("div", { class: "listbox sel-search-list", role: "listbox", "aria-label": o.label || "" });
     const panel = h("div", { class: "sel-search" + (o.menuCls ? " " + o.menuCls : "") }, h("div", { class: "sel-search-box" }, icon("search"), input), list);
     shown = null;
-    let found = [], active = 0;
+    let found = [], active = 0, more = new Map(), asked = 0;
     const text = (x) => [x.label, x.desc, x.find].filter(Boolean).join(" ").toLowerCase();
     const paintList = () => {
       const q = input.value.trim().toLowerCase();
-      found = !q ? opts.filter((x) => !x.disabled) : opts.filter((x) => !x.disabled && text(x).includes(q))
+      found = !q ? opts.filter((x) => !x.disabled) : opts.filter((x) => !x.disabled && (text(x).includes(q) || more.has(x.value)))
         // a name that starts with what was typed first (日 is 日本 before 尼日利亚), the list's order otherwise
         .map((x, i) => [x, String(x.label).toLowerCase().startsWith(q) ? 0 : 1, i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((a) => a[0]);
       // kept as typed only when the list has nothing like it: a listed one is never saved misspelt
@@ -851,23 +854,46 @@ function uiSelect(o) {
       if (q && !found.length) active = -1; else active = Math.max(0, Math.min(active, found.length - 1));
       let group;
       const nodes = [];
+      const waiting = asked > 0 && !found.length;   // still looking further (searchMore): not "nothing" yet
       found.forEach((x, i) => {
         const g = q ? undefined : x.group;   // narrowed, the matches are one list in the order they matter
         if (g !== group) { group = g; if (g) nodes.push(h("div", { class: "lb-group" }, g)); }
         const sel = !x.created && same(x.value, val);
-        nodes.push(h("button", { type: "button", role: "option", tabindex: "-1", "data-value": x.value ?? "",
+        const desc = (q && more.get(x.value)) || x.desc;
+        nodes.push(h("button", { type: "button", role: "option", tabindex: "-1", "data-value": x.value ?? "", title: x.tip,
           class: "lb-opt" + (sel ? " on" : "") + (i === active ? " sel-hl" : "") + (x.created ? " sel-create" : ""), "aria-selected": String(i === active),
           onmousedown: (e) => e.preventDefault(), onclick: () => choose(x.value) },
         h("span", { class: "lb-check" }, x.created ? icon("plus") : o.marks ? (x.mark ? x.mark() : null) : sel ? icon("check") : null),
-        h("span", { class: "lb-main" }, h("span", { class: "lb-label" }, x.label), x.desc && h("span", { class: "lb-desc" }, x.desc)),
-        x.hint && h("span", { class: "lb-hint" }, x.hint)));
+        h("span", { class: "lb-main" }, h("span", { class: "lb-label" }, x.label), desc && h("span", { class: "lb-desc" }, desc)),
+        x.hint && h("span", { class: "lb-hint" + (x.hintClass ? " " + x.hintClass : "") }, x.hint)));
       });
-      if (!found.some((x) => !x.created)) nodes.unshift(h("div", { class: "sel-search-none" }, o.emptyText || t("Nothing matches")));
+      if (!found.some((x) => !x.created)) nodes.unshift(h("div", { class: "sel-search-none" }, waiting ? t("Searching…") : o.emptyText || t("Nothing matches")));
       list.replaceChildren(...nodes);
       const act = list.querySelector(".lb-opt.sel-hl");
       if (act) act.scrollIntoView({ block: "nearest" });
     };
-    input.addEventListener("input", () => { active = 0; paintList(); });
+    // `searchMore(text)`: what the list alone can't tell (the messages inside a chat), as {value: the line found};
+    // asked once the typing pauses, and an answer to an earlier text is dropped
+    let pause = 0, turn = 0;
+    const lookFurther = () => {
+      const q = input.value.trim(), mine = ++turn;
+      clearTimeout(pause);
+      more = new Map();
+      asked = 0;
+      if (!o.searchMore || q.length < (o.searchMoreMin || 1)) return;
+      asked = 1;
+      pause = setTimeout(async () => {
+        let hit = {};
+        try { hit = await o.searchMore(q); } catch (_) { /* the names are still searched */ }
+        if (mine !== turn || !input.isConnected) return;
+        more = new Map(Object.entries(hit));
+        asked = 0;
+        paintList();
+        if (Float.cur && Float.cur.panel === panel) placeFloat(Float.cur);
+      }, 180);
+    };
+    input.addEventListener("input", () => { active = 0; lookFurther(); paintList(); });
+    refill = () => { if (input.isConnected) paintList(); };
     input.addEventListener("keydown", (e) => {
       const n = found.length;
       if (e.key === "ArrowDown" && n) { e.preventDefault(); active = (active + 1) % n; paintList(); }
@@ -880,7 +906,7 @@ function uiSelect(o) {
     active = at < 0 ? 0 : at;
     paintList();
     open = true;
-    openFloat(btn, panel, { place: o.place, align: o.align, minWidth: o.menuWidth || "anchor", onClose: () => { open = false; }, focus: input });
+    openFloat(btn, panel, { place: o.place, align: o.align, minWidth: o.menuWidth || "anchor", onClose: () => { open = false; refill = null; }, focus: input });
     const act = list.querySelector(".lb-opt.sel-hl");
     if (act) act.scrollIntoView({ block: "center" });
   };
@@ -912,7 +938,7 @@ function uiSelect(o) {
     el: btn,
     get value() { return val; },
     set value(v) { val = v; paint(); },
-    setOptions(next, v) { opts = next; if (v !== undefined) val = v; paint(); if (open && shown) fill(shown); },
+    setOptions(next, v) { opts = next; if (v !== undefined) val = v; paint(); if (open && shown) fill(shown); else if (open && refill) refill(); },
     set disabled(d) { btn.disabled = !!d; },
   };
   btn._select = api;

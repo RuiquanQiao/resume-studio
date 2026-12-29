@@ -14,14 +14,20 @@ def test_archive_restore_ui(page_all, server):
     cid = server.req("POST", "/api/chats", {"agent": "codex"})[1]["id"]
     server.inst.chats.store.update_meta(cid, agent="codex", session_id="t-example")
     page.reload()
-    page.wait_for_selector("#chat-archive:not([disabled])")
-    page.click("#chat-archive")
+    page.wait_for_selector("#chat-more:not([disabled])")
+    _chat_action(page, "归档")
     page.wait_for_function("() => document.querySelector('#chat-input').disabled", timeout=5000)
     assert page.locator("#chat-input").is_disabled()
     assert server.req("GET", f"/api/chats/{cid}")[1]["chat"]["archived"]
-    page.click("#chat-archive")
+    _chat_action(page, "恢复")
     page.wait_for_function("() => !document.querySelector('#chat-input').disabled", timeout=5000)
     assert not server.req("GET", f"/api/chats/{cid}")[1]["chat"]["archived"]
+
+
+def _chat_action(page, label):
+    """One of the open chat's actions, from the menu beside "new chat"."""
+    page.click("#chat-more")
+    page.click(f".float.menu .menu-item:has-text('{label}')")
 
 
 def _say(page, text):
@@ -209,14 +215,14 @@ def test_each_chat_keeps_its_draft_and_a_reload_keeps_them(page_all, server, fak
 def test_new_on_an_empty_chat_makes_no_other_and_no_chat_has_nothing_to_rename(page_all, server, fake_claude):
     page = page_all
     open_chat_tab(page)
-    assert page.is_disabled("#chat-rename") and page.is_disabled("#chat-delete")
+    assert page.is_disabled("#chat-more")
     _say(page, "/rename 秋招准备")                                            # before the first message: the chat is made with the name
     page.wait_for_selector("#chat-select .sel-label:text('秋招准备')")
     for _ in range(3):
         page.click("#chat-new")
     page.wait_for_timeout(100)
     assert len(server.req("GET", "/api/chats")[1]["chats"]) == 1
-    page.click("#chat-rename")
+    _chat_action(page, "重命名")
     page.fill(".modal input", "  ")
     page.click(".modal .btn.primary")                                          # an empty name is said, not taken for Cancel
     page.wait_for_selector(".modal .modal-need:not(.hidden)")
@@ -232,7 +238,7 @@ def test_an_archived_chat_offers_neither_rewind_nor_compact(page_all, server, fa
     _say(page, "你好")
     _idle(page)
     assert page.locator("button[aria-label^='回退到此消息之前']").count() == 1
-    page.click("#chat-archive")
+    _chat_action(page, "归档")
     page.wait_for_function("() => document.querySelector('#chat-input').disabled")
     assert page.locator("button[aria-label^='回退到此消息之前']").count() == 0
     page.click("#chat-ctx-btn")
@@ -250,7 +256,7 @@ def test_a_model_or_effort_that_cannot_be_is_said_and_the_chat_goes_on(page_all,
     page.evaluate("saveDefaults({ model: '不存在 的模型', effort: null, mode: null, agent: 'claude' })")   # refused by the server: the one before stays
     page.wait_for_function("() => !chatSettings().model")
     _say(page, "/model haiku")
-    page.wait_for_function("() => document.querySelector('#chat-effort-btn').disabled")
+    page.wait_for_function("() => !effectiveModel().efforts.length")
     page.evaluate("document.querySelector('#toast').classList.remove('show')")
     _say(page, "/effort max")
     page.wait_for_selector(".toast.show:has-text('不支持调整推理强度')")
@@ -497,3 +503,154 @@ def test_no_width_scrolls_the_window_sideways(page_all):
     page.evaluate("setOutline(true)")
     page.reload()
     page.wait_for_function("() => typeof S !== 'undefined' && S && document.body.dataset.outline === 'rail'")
+
+
+# ---- the message box: what runs, what is sent, what comes back
+def test_the_agent_is_switched_from_the_message_box(page_all, server, fake_claude):
+    """The agent could only be changed in Settings: its button now stands in the message box, with every agent's state."""
+    page = page_all
+    open_chat_tab(page)
+    page.evaluate("""() => { ui.claude.agents = ui.claude.agents.map((a) => a.id === "pi" ? { ...a, installed: false } : a.id === "qwen" ? { ...a, signed_in: false }
+      : a.id === "codex" ? { ...a, installed: true, signed_in: true } : a); renderPickers(); }""")
+    page.click("#chat-agent-btn")
+    menu = page.locator(".float.picker")
+    assert menu.locator(".pk-item").count() == 5
+    assert "Claude Code" in menu.locator('.pk-item[aria-checked="true"]').inner_text()
+    assert "未安装" in menu.locator(".pk-item:has-text('Pi')").inner_text() and "未登录" in menu.locator(".pk-item:has-text('Qwen Code')").inner_text()
+    menu.locator(".pk-item:has-text('Codex')").click()
+    page.wait_for_function("() => chatAgentId() === 'codex'")
+    page.wait_for_function("() => document.querySelector('#chat-agent-btn').dataset.tip.includes('Codex')")
+    page.click("#chat-agent-btn")
+    page.click(".float.picker .pk-item:has-text('Claude Code')")
+    page.wait_for_function("() => chatAgentId() === 'claude'")
+    _say(page, "你好")
+    _idle(page)
+    page.click("#chat-agent-btn")                                              # a chat that has begun says it stays with its agent
+    assert "Claude Code" in page.inner_text(".float.picker .pk-note") and "新建对话" in page.inner_text(".float.picker .pk-note")
+    page.click(".float.picker .pk-more")
+    page.wait_for_selector("#agent-settings")
+
+
+def test_send_waits_for_something_to_send_and_stop_takes_its_place(page_all, server, fake_claude):
+    page = page_all
+    open_chat_tab(page)
+    assert page.is_disabled("#chat-send")
+    page.fill("#chat-input", "  ")
+    assert page.is_disabled("#chat-send")
+    page.fill("#chat-input", "SLOW 慢慢来")
+    page.click("#chat-send")
+    page.wait_for_selector("#chat-stop:not(.hidden)")
+    assert not page.is_visible("#chat-send")
+    page.fill("#chat-input", "下一条")                                          # something to queue: both are there
+    assert page.is_visible("#chat-send") and page.is_visible("#chat-stop")
+    page.fill("#chat-input", "")
+    page.press("#chat-input", "Escape")                                         # as in the terminal
+    page.wait_for_selector(".msg-note:text('已停止')", timeout=15000)
+    page.wait_for_selector("#chat-stop.hidden", state="attached")
+    assert page.is_visible("#chat-send")
+
+
+def test_the_commands_button_lists_them_and_keeps_what_is_written(page_all, server, fake_claude):
+    page = page_all
+    open_chat_tab(page)
+    page.click("#chat-slash-btn")
+    page.wait_for_selector(".float.slash-menu .sl-item")
+    page.keyboard.type("mod")                                                   # typing goes on narrowing the list
+    assert page.input_value("#chat-input") == "/mod"
+    assert "/model" in page.inner_text(".float.slash-menu .sl-item >> nth=0")
+    page.fill("#chat-input", "")
+    page.click("#chat-slash-btn")
+    page.click("#chat-slash-btn")                                               # pressed again it shuts, and leaves nothing behind
+    assert page.locator(".float").count() == 0 and page.input_value("#chat-input") == ""
+    page.fill("#chat-input", "这段经历")
+    page.click("#chat-slash-btn")
+    page.click(".float.slash-menu .sl-item:has-text('/model')")                 # one of the window's own: the message stays as it was
+    page.wait_for_selector(".float.picker")
+    assert page.input_value("#chat-input") == "这段经历"
+    page.keyboard.press("Escape")
+    page.click("#chat-slash-btn")
+    page.click(".float.slash-menu .sl-item:has(.sl-name:text-matches('^/compact'))")
+    assert page.input_value("#chat-input") == "/compact 这段经历"                # one of the agent's: given the message, and not sent
+    assert not calls(fake_claude)
+    page.fill("#chat-input", "/")                                               # another button of the card works in one press
+    page.wait_for_selector(".float.slash-menu")
+    page.click("#chat-mode-btn")
+    page.wait_for_selector(".float.picker")
+
+
+def test_a_queued_message_can_be_changed_and_arrow_up_brings_back_the_last(page_all, server, fake_claude):
+    page = page_all
+    open_chat_tab(page)
+    _say(page, "PERM 第一条")
+    page.locator(".ask.ask-perm.pending").wait_for(timeout=15000)
+    _say(page, "排队的一条")
+    page.click("#chat-queue button[aria-label^='编辑']")
+    page.wait_for_function("() => document.querySelector('#chat-input').value === '排队的一条'")
+    page.wait_for_selector("#chat-queue.hidden", state="attached")
+    page.fill("#chat-input", "排队的另一条")
+    page.press("#chat-input", "Enter")
+    page.wait_for_selector("#chat-queue .cq-text:text('排队的另一条')")
+    page.press("#chat-input", "ArrowUp")                                        # the queued one first
+    page.wait_for_function("() => document.querySelector('#chat-input').value === '排队的另一条'")
+    page.fill("#chat-input", "")
+    page.press("#chat-input", "ArrowUp")                                        # nothing queued: the last one sent
+    page.wait_for_function("() => document.querySelector('#chat-input').value === 'PERM 第一条'")
+    page.fill("#chat-input", "")
+    page.click("#chat-stop")
+    _idle(page)
+
+
+def test_scrolled_up_a_button_goes_back_to_the_end(page_all, server, fake_claude):
+    page = page_all
+    open_chat_tab(page)
+    assert not page.is_visible("#chat-end")
+    _say(page, "你好")
+    _idle(page)
+    page.evaluate("""() => { ui.chat.messages = Array.from({ length: 40 }, (_, i) => ({ role: "user", text: "第 " + i + " 条", files: [] })); renderChat(); }""")
+    page.evaluate("document.querySelector('#chat-log').scrollTop = 0")
+    page.wait_for_selector("#chat-end:not(.hidden)")
+    assert page.evaluate("document.querySelector('#chat-end').getBoundingClientRect().top >= document.querySelector('#chat-log').getBoundingClientRect().bottom")   # never over the text
+    page.click("#chat-end")
+    page.wait_for_selector("#chat-end.hidden", state="attached")
+    assert page.evaluate("(() => { const l = document.querySelector('#chat-log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 3; })()")
+
+
+def test_a_long_list_of_chats_is_searched_by_name_and_by_what_was_said(page_all, server, fake_claude):
+    page = page_all
+    store = server.inst.chats.store
+    for i in range(8):
+        c = store.create(title=f"对话 {i}", agent="claude", session_id=f"s{i}")
+        store.save_messages(c["id"], [{"role": "user", "text": f"问题 {i}"}, {"role": "assistant", "blocks": [{"type": "text", "text": "调整了  页边距" if i == 3 else "完成"}]}])
+    page.reload()
+    page.wait_for_function("() => ui.started")
+    page.click("#chat-select")
+    page.keyboard.type("对话 5")
+    page.wait_for_function("() => document.querySelectorAll('.sel-search-list .lb-opt').length === 1")
+    page.fill(".sel-search-in", "页边距")                                        # in no chat's name
+    page.wait_for_selector(".sel-search-list .lb-opt:has-text('对话 3') .lb-desc:has-text('调整了 页边距')")
+    assert page.locator(".sel-search-list .lb-opt").count() == 1
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#chat-select .sel-label:text-is('对话 3')")
+
+
+def test_the_bar_is_one_line_in_every_width_and_language(page_all, server, fake_claude):
+    page = page_all
+    open_chat_tab(page)
+    wrong = page.evaluate("""() => {
+      const bar = document.querySelector("#composer-bar"), out = [], names = ["Ask", "Automatische Bearbeitung", "計画モード"];
+      ui.chat.meta = { ...(ui.chat.meta || {}), effort: "high" };
+      for (const w of [212, 240, 270, 290, 340, 520]) for (const name of names) for (const running of [false, true]) {
+        bar.style.width = w + "px";
+        ui.chat.running = running;
+        renderComposerState();
+        renderPickers();
+        document.querySelector("#chat-mode-btn .lbl").textContent = name;
+        fitBar();
+        const box = bar.getBoundingClientRect();
+        for (const b of bar.querySelectorAll("button:not(.hidden)")) {
+          const r = b.getBoundingClientRect();
+          if (r.right > box.right + 0.5 || r.left < box.left - 0.5 || r.width < 28 || r.bottom > box.bottom + 0.5) out.push([w, name, running, b.id, Math.round(r.width)].join(" "));
+        }
+      }
+      return out; }""")
+    assert wrong == []

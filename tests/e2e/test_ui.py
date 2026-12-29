@@ -1980,9 +1980,9 @@ def test_model_effort_and_mode_chips(page, server, fake_claude):
     assert "需要额外额度" in labels[2]
     page.keyboard.press("1")                                                    # number keys pick, like Claude Code
     page.wait_for_selector("#chat-model-btn .lbl:text('Opus 5.5')")
-    page.click("#chat-effort-btn")
-    page.click(".float .pk-item:has-text('High')")
-    page.wait_for_selector("#chat-effort-btn .lbl:text('High')")
+    page.click("#chat-model-btn")                                               # the effort level is in the same menu
+    page.click(".float .pk-chip:text-is('High')")
+    page.wait_for_selector("#chat-model-btn .eff:text-is('High')", state="attached")
     page.click("#chat-mode-btn")
     page.click(".float .pk-item:has-text('计划模式')")
     page.wait_for_selector("#chat-mode-btn[data-mode=plan]")
@@ -1998,9 +1998,10 @@ def test_model_effort_and_mode_chips(page, server, fake_claude):
     page.wait_for_selector("#chat-mode-btn[data-mode=default]")
     page.click("#chat-model-btn")
     page.click(".float .pk-item:has-text('Haiku 4.5')")
-    page.wait_for_selector("#chat-effort-btn:disabled")                         # Haiku has no effort levels
-    assert page.inner_text("#chat-effort-btn .lbl") == "—"
+    page.wait_for_selector("#chat-model-btn .lbl:text('Haiku 4.5')")
     page.click("#chat-model-btn")
+    assert page.locator(".float .pk-chip").count() == 0                         # Haiku has no effort levels
+    assert "不支持调整推理强度" in page.inner_text(".float .pk-note")
     page.click(".float .pk-more")
     page.fill(".float .pk-custom input", "claude-opus-4-1")
     page.keyboard.press("Enter")
@@ -2349,7 +2350,7 @@ def test_slash_commands_and_attachments(page, server, fake_claude, monkeypatch):
     page.wait_for_selector("#chat-stop.hidden", state="attached")
     page.fill("#chat-input", "/effort max")                                     # handled by the window itself
     page.keyboard.press("Enter")
-    page.wait_for_selector("#chat-effort-btn .lbl:text('Max')")
+    page.wait_for_selector("#chat-model-btn .eff:text-is('Max')", state="attached")
     assert len(calls(fake_claude)) == 1
 
     # a pasted screenshot and a picked file

@@ -3328,5 +3328,17 @@
  "The window reloads to show another language": "La ventana se recarga para mostrar otro idioma",
  "Turn it on to see its version, its checks and the CV it reads.": "Al activarlo se muestran aquí su versión, sus comprobaciones y el CV que lee.",
  "Warm yellow": "Amarillo cálido",
- "White page, warm greys, bold titles": "Página blanca, grises cálidos, títulos en negrita"
+ "White page, warm greys, bold titles": "Página blanca, grises cálidos, títulos en negrita",
+ "AI assistant settings": "Ajustes del asistente de IA",
+ "Agent": "Agente",
+ "Agent: {name} · click to switch": "Agente: {name} · haz clic para cambiar",
+ "Chat actions": "Acciones del chat",
+ "Each agent signs in with its own command line tool; nothing is shared between them.": "Cada agente inicia sesión con su propia herramienta de línea de comandos; no comparten nada entre ellos.",
+ "Edit: takes it back into the message box": "Editar: devuelve el mensaje al cuadro de texto",
+ "Go to the latest message": "Ir al mensaje más reciente",
+ "Search chats": "Buscar chats",
+ "Searching…": "Buscando…",
+ "This chat stays with {name}; picking another agent opens a new chat.": "Este chat sigue con {name}; al elegir otro agente se abre un chat nuevo.",
+ "{name} isn't installed · click to pick another agent": "{name} no está instalado · haz clic para elegir otro agente",
+ "{name} isn't signed in · click to pick another agent": "{name} no ha iniciado sesión · haz clic para elegir otro agente"
 }

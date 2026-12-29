@@ -14,6 +14,15 @@
 .pk-item[aria-checked="true"] .pk-label { color: var(--accent); font-weight: 600; }
 .pk-icon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: min(6px, var(--r-cap)); background: var(--hover); color: var(--text-2); }
 .pk-icon svg.i { width: var(--ic-md); height: var(--ic-md); }
+.pk-icon.bare { background: none; }
+.pk-icon.bare svg.i { width: var(--ic-lg); height: var(--ic-lg); }
+.pk-chips { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; padding: 2px 8px; }
+.pk-chips.two-rows { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.pk-chip { height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: min(6px, var(--r-cap)); background: none; color: var(--text-2); font-size: var(--fs-meta); cursor: pointer; white-space: nowrap; }
+.pk-chip:hover { background: var(--hover); color: var(--text); }
+.pk-chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+.pk-chip[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.pk-chip-note { min-height: 28px; padding-top: 6px; }
 .pk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pk-label { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); }
 .pk-desc { font-size: var(--fs-meta); line-height: 1.4; color: var(--text-3); }
