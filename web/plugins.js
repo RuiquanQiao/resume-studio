@@ -85,7 +85,7 @@ function paintPluginspaceNow(el) {
     h("div", { class: "hunt-tabs", role: "tablist", "aria-label": L(p.manifest.name) }, cs.map((x) =>
       h("button", { type: "button", role: "tab", class: "hunt-tab" + (x.id === c.id ? " on" : ""), "data-tab": x.id, "aria-selected": String(x.id === c.id),
         onclick: () => { PW.col[p.id] = x.id; storePw(); paintPluginspace(); welcomeAgain(); } },
-        L(x.name), h("span", { class: "n" }, pluginRows(p.id, x.id).length))))) : null;
+        L(x.name), h("span", { class: "n" }, num(pluginRows(p.id, x.id).length)))))) : null;
   const sc = h("div", { class: "hunt-scroll", "data-page": key },
     h("div", { class: "hunt-wrap" + (rec ? " is-page" : "") }, rec ? pluginRecordPage(rec) : pluginTable(tabOf(p, c))));
   el.replaceChildren(...[bar, sc].filter(Boolean));
@@ -355,7 +355,7 @@ function pluginTable(tab) {
     h("div", { class: "hunt-head" }, h("h1", null, L(c.name)), h("p", null, L(m.description))),
     err ? h("p", { class: "fs-status bad" }, icon("alert"), err) : null,
     h("div", { class: "hunt-tools" },
-      h("button", { class: "btn sm" + (rows.length ? "" : " primary"), id: "plugin-new", onclick: () => newPluginRecord(tab) },
+      h("button", { class: "btn sm primary", id: "plugin-new", onclick: () => newPluginRecord(tab) },
         icon("plus"), t("New {item}", { item: L(c.item) })),
       h("span", { class: "spacer" }), search),
     dbView({ table: tab.id, props: pluginProps(p, c), rows: shown, rowId: (r) => r.id,
@@ -453,7 +453,7 @@ function pluginRecordPage(tab) {
     closePluginRecord(p.id);
   };
   return [
-    h("button", { class: "btn sm ghost hunt-back", onclick: () => closePluginRecord(p.id) }, icon("chevLeft"), L(c.name)),
+    crumbBar("hunt-backbar", [{ label: L(c.name), go: () => closePluginRecord(p.id) }, String(row[titleProp(c).key] || t("Untitled"))]),
     h("div", { class: "hunt-head" }, h("h1", null, row[titleProp(c).key] || t("Untitled")),
       h("p", null, L(p.manifest.name), " · ", t("added {date}", { date: (row.created || "").slice(0, 10) }), row.by === "claude" ? " · " + t("by the AI") : "")),
     card(L(c.item), "", body),

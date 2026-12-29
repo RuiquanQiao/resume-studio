@@ -723,7 +723,7 @@ function dbvTableEl(o, view, cols, rows, repaint) {
         h("button", { type: "button", class: "dbv-fold", tabindex: "-1", "aria-expanded": String(!folded.has(g.value)), onclick: () => {
           if (folded.has(g.value)) folded.delete(g.value); else folded.add(g.value);
           view.folded = [...folded]; dbvSave(o.table, repaint);
-        } }, icon(folded.has(g.value) ? "chevRight" : "chev"), gp.type === "select" ? dbvChip(g) : h("b", null, g.label), h("span", { class: "n" }, g.rows.length)))),
+        } }, icon(folded.has(g.value) ? "chevRight" : "chev"), gp.type === "select" ? dbvChip(g) : h("b", null, g.label), h("span", { class: "n" }, num(g.rows.length))))),
       folded.has(g.value) || rows.length > DBV_WHOLE ? null : g.rows.map(tr)));
     // a long table's groups: each group's rows in blocks after its heading
     if (rows.length > DBV_WHOLE) bodies = bodies.flatMap((b, i) => {
@@ -945,7 +945,8 @@ function dbvBoardEl(o, view, cols, rows, repaint) {
       h("div", { class: "dbv-cardtitle" }, dbvShow(title, row)),
       shown.filter((c) => c.key !== gp.key).map((c) => {
         const v = dbvShow(c.prop, row);
-        if (v === "" || v == null) return null;
+        // nothing to show, or a box with nothing in it (a role with no skills read): no empty line on the card
+        if (v === "" || v == null || (v instanceof Element && !v.textContent.trim() && !v.querySelector("svg, img, button"))) return null;
         // a date says which it is (a deadline, a next step's date…): on a card there is no heading above it
         return h("div", { class: "dbv-cardprop", "data-key": c.key }, c.prop.type === "date" && h("span", { class: "dbv-plabel" }, c.prop.label), v);
       }));
@@ -970,11 +971,11 @@ function dbvBoardEl(o, view, cols, rows, repaint) {
   const groups = dbvGroups(gp, rows).filter((g) => g.value !== "" || g.rows.length);
   const hides = dbvHidesEmpties(o, view), empty = hides ? groups.filter((g) => !g.rows.length) : [];
   const columns = groups.filter((g) => !empty.includes(g)).map((g) => takesCards(g, h("div", { class: "dbv-col", "data-group": g.value },
-    h("div", { class: "dbv-colhead" }, dbvChip(g), h("span", { class: "n" }, g.rows.length)),
+    h("div", { class: "dbv-colhead" }, dbvChip(g), h("span", { class: "n" }, num(g.rows.length))),
     h("div", { class: "dbv-cards" }, g.rows.map(card)))));
   // the empty ones by name in one last column: a card dropped on a name goes there, as on its column
   if (empty.length) columns.push(h("div", { class: "dbv-col dbv-emptycol" },
-    h("div", { class: "dbv-colhead" }, h("b", null, t("Empty columns")), h("span", { class: "n" }, empty.length)),
+    h("div", { class: "dbv-colhead" }, h("b", null, t("Empty columns")), h("span", { class: "n" }, num(empty.length))),
     h("div", { class: "dbv-emptylist" }, empty.map((g) => takesCards(g, h("div", { class: "dbv-emptygroup", "data-group": g.value }, dbvChip(g)))))));
   return h("div", { class: "dbv-board", "data-scrolls": "" }, columns);   // a column per option: it runs sideways, as in Notion
 }
@@ -1198,6 +1199,17 @@ function dbvMapEl(o, rows, repaint) {
       h("span", { class: "dbv-pindot" }, rowsHere.size), h("span", { class: "dbv-pinlabel" }, label));
       return b;
     }));
+    // a name that would be written over another pin or its name waits for a closer look (or the pointer): the pins come
+    // most roles first, so the busier place keeps its name (2026-12-29: 南京 and 上海 over each other)
+    const taken = [...pins.querySelectorAll(".dbv-pindot")].map((x) => ({ x, r: x.getBoundingClientRect() }));
+    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const names = [...pins.querySelectorAll(".dbv-pinlabel")].map((x) => ({ x, r: x.getBoundingClientRect() }));
+    const hide = names.filter(({ x, r }) => {
+      if (taken.some((y) => y.x.parentElement !== x.parentElement && over(r, y.r))) return true;
+      taken.push({ x, r });
+      return false;
+    });
+    for (const { x } of hide) x.classList.add("under");
   };
 
   // wheel zooms where the pointer is; dragging pans; a click in pin mode places the place
@@ -1249,7 +1261,7 @@ function dbvMapEl(o, rows, repaint) {
   // what isn't on the map
   const offRow = (area, set, kind) => h("div", { class: "dbv-offrow", "data-area": area },
     h("span", { class: "dbv-offname" }, kind === "remote" ? t("Remote · {area}", { area }) : area),
-    h("span", { class: "n" }, set.size),
+    h("span", { class: "n" }, num(set.size)),
     kind === "unknown" && h("button", { type: "button", class: "btn sm ghost dbv-place", title: t("Click the map where “{area}” is", { area }),
       onclick: () => { DBV.pinning = { area, pin: pinKey.get(area) || area }; repaint(); } }, icon("pin"), t("Place it")),
     h("div", { class: "dbv-offrows" }, [...set].map((r) => dbvRowButton(o, r))));

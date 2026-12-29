@@ -131,6 +131,15 @@ def wait_until(fn, timeout=8.0, msg="condition"):
     raise AssertionError(f"timed out waiting for {msg}")
 
 
+def focus_is(pg, js, want=True, timeout=8.0):
+    """Where the keyboard is, once it has settled: the window moves the focus on the tick after it draws (setTimeout),
+    so on a busy machine a check in the same breath read the old place (CI, 2026-12-29)."""
+    end = time.time() + timeout
+    while (got := pg.evaluate(js)) != want and time.time() < end:
+        rest(0.05)
+    assert got == want, f"the focus: {got!r}, not {want!r}"
+
+
 def state(server):
     return server.req("GET", "/api/state")[1]
 
@@ -673,7 +682,7 @@ def test_selected_text_survives_the_stream_and_can_be_quoted(page, server, fake_
     page.click(".chat-quote")
     assert page.input_value("#chat-input") == "我的看法\n\n> 正在输出\n\n"
     page.wait_for_selector(".chat-quote", state="hidden")
-    assert page.evaluate("document.activeElement.id") == "chat-input"
+    focus_is(page, "document.activeElement.id", "chat-input")
 
 
 def test_polish_shows_diff_and_undo_restores(page, server, data_file, fake_claude, monkeypatch):
@@ -1269,12 +1278,12 @@ def test_the_focus_stays_in_a_dialog_and_goes_back_after_it(page_all, server):
     # a switch pressed with Space keeps the focus, though its list is drawn anew; the market takes it, and gives it back
     pg.focus(".plugin-row[data-plugin='civil-service'] .check-row")
     pg.keyboard.press("Space")
-    assert pg.evaluate("() => document.activeElement.matches(\"[data-plugin='civil-service'] .check-row[aria-checked=true]\")")
+    focus_is(pg, "() => document.activeElement.matches(\"[data-plugin='civil-service'] .check-row[aria-checked=true]\")")
     pg.focus("#plugin-market-open")
     pg.keyboard.press("Enter")
     pg.wait_for_function("() => document.activeElement.closest('.modal.market')")
     pg.keyboard.press("Tab")
-    assert pg.evaluate("() => !!document.activeElement.closest('.modal.market')")
+    focus_is(pg, "() => !!document.activeElement.closest('.modal.market')")
     pg.keyboard.press("Escape")
     pg.wait_for_function("() => document.activeElement.id === 'plugin-market-open'")
     pg.keyboard.press("Escape")
@@ -1297,7 +1306,7 @@ def test_menus_tabs_and_choices_are_worked_with_the_keyboard(page_all, server):
     pg.wait_for_function("() => document.activeElement.matches('.menu [role=menuitem]')")
     pg.keyboard.press("Tab")                                        # and out of it again, past its button
     assert pg.locator(".float").count() == 0
-    assert pg.evaluate("() => document.activeElement !== document.body")
+    focus_is(pg, "() => document.activeElement !== document.body")
     pg.click("#subset-menu-btn")                                    # with the mouse: Down goes in
     assert not pg.evaluate("() => !!document.activeElement.closest('.menu')")
     pg.keyboard.press("ArrowDown")
@@ -1309,7 +1318,7 @@ def test_menus_tabs_and_choices_are_worked_with_the_keyboard(page_all, server):
     pg.keyboard.press("ArrowDown")
     pg.keyboard.press("End")
     pg.keyboard.press("Enter")                                      # select all
-    assert pg.evaluate("() => { const a = document.activeElement; return [a.id, a.selectionStart, a.selectionEnd]; }") == ["chat-input", 0, 4]
+    focus_is(pg, "() => { const a = document.activeElement; return [a.id, a.selectionStart, a.selectionEnd]; }", ["chat-input", 0, 4])
     pg.fill("#chat-input", "")
     # the workspaces, a tab list; one stop for Tab per choice, its arrows pick
     pg.focus(".ws-btn[data-ws=resume]")
@@ -1321,7 +1330,7 @@ def test_menus_tabs_and_choices_are_worked_with_the_keyboard(page_all, server):
     pg.focus("#interviewspace .iv-status [data-value=todo]")
     pg.keyboard.press("ArrowRight")
     wait_until(lambda: server.req("GET", "/api/interviews")[1]["interviews"][0]["questions"][0].get("status") == "weak", msg="picked")
-    assert pg.evaluate("() => document.activeElement.matches('.iv-status [data-value=weak][aria-checked=true]')")
+    focus_is(pg, "() => document.activeElement.matches('.iv-status [data-value=weak][aria-checked=true]')")
     assert pg.locator("#interviewspace .iv-status [tabindex='0']").count() == 1
 
 
@@ -1529,7 +1538,7 @@ def test_custom_select_mouse_and_keyboard(page, server):
     assert "中文" in lb.locator("[data-value='RES-TECH-ZH'] .lb-hint").inner_text()   # language + template at a glance
     page.keyboard.press("Escape")
     page.wait_for_selector(".float", state="detached")
-    assert page.evaluate("document.activeElement.id") == "subset-select"            # focus returns to the trigger
+    focus_is(page, "document.activeElement.id", "subset-select")            # focus returns to the trigger
     page.keyboard.press("ArrowDown")                                                  # opens
     page.wait_for_selector(".float.listbox")
     page.keyboard.press("ArrowDown")
@@ -1601,7 +1610,7 @@ def test_start_and_end_are_months_picked_from_a_panel(page, server):
     year = page.evaluate("() => new Date().getFullYear()") + 2
     wait_until(lambda: entry().get("end") == f"{year}-06", msg="end picked")
     assert page.inner_text(end) == f"{year}.06" and not tick(present)
-    assert page.evaluate("() => document.activeElement.dataset.key") == "end"   # the keyboard goes on from the field
+    focus_is(page, "() => document.activeElement.dataset.key", "end")   # the keyboard goes on from the field
     # not reached yet: ticked under the field, no panel needed
     page.click(expected)
     wait_until(lambda: entry().get("expected") is True, msg="expected saved")
@@ -1619,7 +1628,7 @@ def test_start_and_end_are_months_picked_from_a_panel(page, server):
     assert not tick(present)
     # the start by keyboard: the panel opens on its month; left, down (four to a row), Enter
     page.click("#active .month-pick[data-key=start]")
-    assert page.evaluate("() => document.activeElement.textContent") == "8月"   # the sample starts 2025-08
+    focus_is(page, "() => document.activeElement.textContent", "8月")   # the sample starts 2025-08
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
@@ -1653,7 +1662,7 @@ def test_right_click_menu_in_text_fields(page):
     menu = page.locator(".float.menu")
     assert [t.strip() for t in menu.locator(".mi-label").all_inner_texts()] == ["剪切", "复制", "粘贴", "全选"]
     menu.locator(".menu-item:has-text('全选')").click()
-    assert page.evaluate("(() => { const el = document.activeElement; return el.selectionEnd - el.selectionStart; })()") == len("Solo developer")
+    focus_is(page, "(() => { const el = document.activeElement; return el.selectionEnd - el.selectionStart; })()", len("Solo developer"))
 
 
 @needs_tex
@@ -2124,7 +2133,7 @@ def test_a_dialog_that_destroys_opens_on_cancel_and_a_stray_enter_keeps_things(p
     """Every danger dialog used to focus its Delete button, and Enter anywhere confirmed it."""
     page.evaluate("() => { window.got = 'open'; modal({ title: 'Delete it?', ok: 'Delete', danger: true }).then((v) => { window.got = v; }); }")
     page.wait_for_selector(".modal")
-    assert page.evaluate("() => document.activeElement.textContent") == "取消"
+    focus_is(page, "() => document.activeElement.textContent", "取消")
     page.keyboard.press("Enter")
     page.wait_for_selector(".modal", state="detached")
     assert page.evaluate("window.got") is False
@@ -3228,7 +3237,7 @@ def test_a_search_box_takes_chinese_typed_through_an_ime(page_all, server):
     cdp.send("Input.insertText", {"text": "星河"})
     pg.wait_for_function("() => document.querySelector('#table-search').value === '星河'")
     pg.wait_for_selector(".dbv-view tbody:not(:has-text('腾讯 IME'))")             # the finished word filters
-    assert pg.evaluate("() => [document.activeElement.id, document.activeElement.selectionStart]") == ["table-search", 2]   # the cursor stays in the box
+    focus_is(pg, "() => [document.activeElement.id, document.activeElement.selectionStart]", ["table-search", 2])   # the cursor stays in the box
     pg.fill("#table-search", "")
     for cid in made:
         server.req("DELETE", f"/api/hunt/companies/{cid}")
@@ -3468,7 +3477,7 @@ def test_a_roles_description_gives_its_skills_and_says_when_it_reads_like_anothe
     pg.press("#app-skill-add", "Enter")
     wait_until(lambda: "Docker" in app()["skills"], msg="typed in")
     pg.wait_for_selector("#app-skills .sk-chip:has-text('Docker')")
-    assert pg.evaluate("document.activeElement && document.activeElement.id") == "app-skill-add"
+    focus_is(pg, "document.activeElement && document.activeElement.id", "app-skill-add")
     assert "RAG" not in pg.locator("#app-skills .sk-name").all_inner_texts()
 
 
@@ -3561,7 +3570,7 @@ def test_text_not_saved_yet_stays_when_the_page_is_drawn_anew(page_all, server):
     wait_until(lambda: any(a["role"] == "算法工程师" for a in company()["applications"]), msg="role added")
     quiet(pg)
     assert pg.input_value("#company-add-role") == ""
-    assert pg.evaluate("() => document.activeElement.id") == "company-add-role"
+    focus_is(pg, "() => document.activeElement.id", "company-add-role")
     pg.press("#company-add-site", "Enter")
     wait_until(lambda: [s["url"] for s in company()["company"]["sites"]] == ["https://jobs.xinghe.example"], msg="site added")
     quiet(pg)
@@ -3589,7 +3598,7 @@ def test_text_not_saved_yet_stays_when_the_page_is_drawn_anew(page_all, server):
     pg.wait_for_function("() => document.querySelector('#fx-new') && !document.querySelector('#fx-new').dataset.mark")
     quiet(pg)
     assert pg.input_value("#fx-new") == "意向岗位" and pg.input_value("#fact-salary") == "15k"
-    assert pg.evaluate("() => document.activeElement.id") == "fact-salary"
+    focus_is(pg, "() => document.activeElement.id", "fact-salary")
 
 
 def test_the_tables_work_like_a_notion_database(page_all, server):
@@ -4826,7 +4835,7 @@ def test_every_hunt_ai_button_checks_its_own_result(page_all):
     # fill in: empty fields and a field with no source, never the one the user keeps
     pg.evaluate("() => AI_WORK.clear()")
     out = pg.evaluate(AI_CHECK, {"run": "askFill([{id: 'C92', name: '星河'}])", "data": data})
-    assert out["warn"] and "星河：尚未填写：总部, 招聘城市, Logo" in out["say"] and "星河：缺少出处：主营业务" in out["say"], out
+    assert out["warn"] and "星河：尚未填写：总部、招聘城市、Logo" in out["say"] and "星河：缺少出处：主营业务" in out["say"], out
     assert "规模" not in out["say"]
     # its roles are part of filling it in (user, 2026-11-04): asked for in the same message, and a site the scan
     # still can't read is not done
@@ -4911,8 +4920,8 @@ def test_postings_read_by_hand_say_the_site_has_no_scan_route(page_all):
               part: say({at, ok: true, how: 'route', needs: 'claude', found: 3, unrouted}),
               route: say({at, ok: true, how: 'route', needs: '', found: 3})};
     }""")
-    assert "AI 手动读取" in out["hand"]["warn"] and "campus.test.example, careers.test.example 尚不支持自动扫描" in out["hand"]["warn"] and out["hand"]["learn"]
-    assert "campus.test.example, careers.test.example 尚不支持自动扫描" in out["part"]["warn"] and out["part"]["learn"]
+    assert "AI 手动读取" in out["hand"]["warn"] and "campus.test.example、careers.test.example 尚不支持自动扫描" in out["hand"]["warn"] and out["hand"]["learn"]
+    assert "campus.test.example、careers.test.example 尚不支持自动扫描" in out["part"]["warn"] and out["part"]["learn"]
     assert out["route"] == {"warn": None, "learn": False}
 
 
@@ -4970,8 +4979,8 @@ def test_scan_wording_names_sites_never_a_company(page_all):
       const rows = [...ed.querySelectorAll('.co-site-edit')].map((r) => { const s = r.querySelector('.site-scan'); return [s.textContent, s.className]; });
       return {toastSay, cell, rows, system: ed.querySelector('.co-site-edit .muted').textContent};
     }""")
-    assert out["toastSay"] == "扫描完成：0 个新增 · 0 个已关闭 · 2 个网址尚不支持自动扫描：campus.xinghe.example, careers.xinghe.example", out
-    assert out["cell"] == "campus.xinghe.example, careers.xinghe.example 尚不支持自动扫描：需先由 AI 学习读取方式", out
+    assert out["toastSay"] == "扫描完成：0 个新增 · 0 个已关闭 · 2 个网址尚不支持自动扫描：campus.xinghe.example、careers.xinghe.example", out
+    assert out["cell"] == "campus.xinghe.example、careers.xinghe.example 尚不支持自动扫描：需先由 AI 学习读取方式", out
     # read by code built into the app, or by a route the AI recorded once: told apart (user, 2026-11-12)
     assert out["rows"] == [["尚不支持自动扫描", "site-scan warn"], ["支持自动扫描（内置读取方式）", "site-scan ok"],
                            ["支持自动扫描（AI 记录的读取方式）", "site-scan ok"], ["未检查", "site-scan "]], out
@@ -5326,7 +5335,7 @@ def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
     pg.hover(line)
     pg.click(line + " .tl-acts .btn")
     pg.wait_for_selector(line + " .tl-edit")
-    assert pg.evaluate("() => document.activeElement.classList.contains('tl-note-edit')")
+    focus_is(pg, "() => document.activeElement.classList.contains('tl-note-edit')")
     pg.keyboard.press("Escape")                                                      # Esc: nothing changes
     pg.wait_for_selector(line + " .tl-edit", state="detached")
     pg.hover(line)
@@ -5597,7 +5606,7 @@ def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all
     assert first.locator(".dir-n").inner_text() == "宁德时代" and first.locator(".dir-added").inner_text() == "已添加"
     pg.fill("#dir-search", "Commonwealth Bank")
     pg.wait_for_function("() => DIR.rows.length && DIR.rows[0].name === 'Commonwealth Bank'")
-    assert pg.evaluate("() => document.activeElement.id") == "dir-search"   # typing goes on in the box
+    focus_is(pg, "() => document.activeElement.id", "dir-search")   # typing goes on in the box
     row = pg.locator("#dir-list [role=list] .dir-row").first
     # every notice said, not the one up now: the fake agent answers at once, and its own notice replaces this one
     pg.evaluate("""() => { window.SAID = []; const el = document.querySelector('#toast');
@@ -5645,6 +5654,57 @@ def test_the_directory_stays_a_table_in_a_window_not_maximised(page_all, server)
       return Math.abs(x('.dir-ind') - x('.dir-n')) <= 1; }""")
 
 
+def test_long_lists_open_in_place_and_counts_read_as_written(page_all, server):
+    """2026-12-29, on real data: a role's 27 skills made a row as tall as the window, 14 careers sites in a notice
+    pushed the companies' table off the screen, and 21726 stood beside 40,601. A cell shows the first few with a
+    button for the rest, a notice the first names with Show all; every count has its separators."""
+    pg = page_all
+    out = pg.evaluate("""() => {
+      const chips = (n) => Array.from({ length: n }, (_, i) => h("span", { class: "trk-tag" }, "s" + i));
+      const cell = h("div", null, cellSome(chips(27), 8)), few = h("div", null, cellSome(chips(9), 8));
+      const before = [cell.children.length, cell.lastChild.textContent, few.children.length];
+      cell.lastChild.click();
+      const names = Array.from({ length: 14 }, (_, i) => "co" + i);
+      const cut = longNames("probe", names, "; "), whole = longNames("probe-few", names.slice(0, 4), "; ");
+      LONG_OPEN.add("probe");
+      const open = longNames("probe", names, "; ");
+      LONG_OPEN.delete("probe");
+      return { before, after: cell.children.length, cut: cut.said, whole: whole.toggle, open: open.said.split("; ").length,
+        n: t("{n} open", { n: 21726 }), small: num(999), year: t("{year} only", { year: "2026" }) };
+    }""")
+    assert out["before"] == [9, "+19", 9] and out["after"] == 27, out
+    assert out["cut"].startswith("co0; co1; co2; ") and "11" in out["cut"] and out["open"] == 14 and not out["whole"], out
+    assert "21,726" in out["n"] and out["small"] == "999" and "2026" in out["year"], out
+
+
+def test_a_narrow_column_says_its_open_roles_whole(page_all, server):
+    """2026-12-29: in a narrow column the companies' chip read "35 … 35 …"; the two counts now take a line each."""
+    pg = page_all
+    out = pg.evaluate("""() => {
+      const chip = h("button", { class: "role-chip open-chip" }, h("span", { class: "rc-name" }, "35 open roles"), h("span", { class: "rc-new" }, "35 new"));
+      const td = h("div", { class: "dbv-td wrap", style: "width:110px" }, h("div", { class: "role-chips" }, chip));
+      document.body.append(h("div", { class: "dbv-view" }, td));
+      const cut = [...chip.children].filter((x) => x.scrollWidth > x.clientWidth + 1).length;
+      const out = chip.scrollWidth <= chip.clientWidth + 1;
+      td.parentElement.remove();
+      return { cut, out };
+    }""")
+    assert out == {"cut": 0, "out": True}, out
+
+
+def test_an_empty_property_takes_no_line_on_a_board_card(page_all, server):
+    """2026-12-29: a role with no skills read left a blank line on its card."""
+    pg = page_all
+    n = pg.evaluate("""() => {
+      const props = [{ key: "name", label: "Name", type: "title", get: (r) => r.name }, { key: "st", label: "State", type: "select", get: () => "a", set: () => {}, options: () => [{ value: "a", label: "A" }] },
+        { key: "sk", label: "Skills", type: "custom", get: () => [], render: () => h("span", { class: "trk-tags c-skills" }) }];
+      const el = dbvBoardEl({ table: "probe", props, rowId: (r) => r.id, open() {} }, { group: "st", board: "st" },
+        props.map((p) => ({ key: p.key, prop: p })), [{ id: "1", name: "x" }], () => {});
+      return [el.querySelectorAll(".dbv-card").length, el.querySelectorAll(".dbv-cardprop").length];
+    }""")
+    assert n == [1, 0], n
+
+
 def test_the_directory_counts_hides_and_is_told_which_company_a_close_name_is(page_all, server):
     """2026-12-16: companies added by hand before the directory was found show as on the list (by a name, or a
     registered name), the toolbar says how many of what is shown are on the list and hides them on demand, and a
@@ -5671,7 +5731,7 @@ def test_the_directory_counts_hides_and_is_told_which_company_a_close_name_is(pa
     first.locator(".dir-add").click()
     pg.wait_for_selector(".same-modal .same-pick")
     assert "是否已在公司列表中" in pg.inner_text(".same-modal h3")
-    assert pg.evaluate("() => document.activeElement.classList.contains('same-pick')")   # the keyboard starts on a choice
+    focus_is(pg, "() => document.activeElement.classList.contains('same-pick')")   # the keyboard starts on a choice
     pg.click(f".same-modal .same-pick[data-company={mine['company']['id']}]")
     first.locator(".dir-added").wait_for()
     assert not pg.locator(".same-modal").count()
@@ -6772,7 +6832,7 @@ def test_the_keyboard_stays_where_it_was_when_the_page_is_drawn_anew(page_all, s
     pg.keyboard.press("Enter")
     wait_until(lambda: a_fact(server, "political")["value"], msg="picked")
     quiet(pg)
-    assert pg.evaluate("() => document.activeElement.id") == "fact-political"
+    focus_is(pg, "() => document.activeElement.id", "fact-political")
     pg.focus(".fx-complete")
     pg.keyboard.press("Space")
     wait_until(lambda: server.req("GET", "/api/facts")[1]["relatives"]["checked"], msg="ticked")
@@ -6785,7 +6845,7 @@ def test_the_keyboard_stays_where_it_was_when_the_page_is_drawn_anew(page_all, s
     pg.keyboard.press("Enter")
     pg.wait_for_selector(".fi.removed")
     quiet(pg)
-    assert pg.evaluate("() => !!document.activeElement.closest('.fi.removed')")
+    focus_is(pg, "() => !!document.activeElement.closest('.fi.removed')")
 
 
 def test_an_entry_added_to_the_copy_and_removed_comes_back(page_all, server):

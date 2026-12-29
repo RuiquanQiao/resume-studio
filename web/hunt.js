@@ -293,7 +293,7 @@ function huntBar() {
   return h("div", { class: "hunt-bar" + (H.page ? " is-page" : "") },
     h("div", { class: "hunt-tabs", role: "tablist", "aria-label": t("Applying") }, Object.entries(HUNT_TABS).map(([id, label]) =>
       h("button", { type: "button", role: "tab", class: "hunt-tab" + (H.tab === id ? " on" : ""), "data-tab": id, "aria-selected": String(H.tab === id),
-        onclick: () => setHuntTab(id) }, t(label), n[id] != null && h("span", { class: "n" }, n[id])))));
+        onclick: () => setHuntTab(id) }, t(label), n[id] != null && h("span", { class: "n" }, num(n[id]))))));
 }
 
 function paintHunt() {
@@ -467,7 +467,7 @@ function appProps() {
       set: (a, v) => cellApp(a, { track: v }) },
     // the skills its description asks for (jobhunt/skills.py, no AI): one filter finds every role that asks for one
     { key: "skills", label: t("Skills"), type: "relation", width: 260, get: (a) => a.skills || [],
-      render: (a) => h("span", { class: "trk-tags c-skills" }, (a.skills || []).map((x) => h("span", { class: "trk-tag" }, x))) },
+      render: (a) => h("span", { class: "trk-tags c-skills" }, cellSome((a.skills || []).map((x) => h("span", { class: "trk-tag" }, x)), 8)) },
     // the AI's score once it has read the role, else the rules' (its skills found in the resume); sorts as a number
     { key: "fit", label: t("Match score"), type: "text", width: 110, get: (a) => fitScore(a) ?? "", sort: fitScore,
       text: (a) => (a.fit_ai ? a.fit_ai.score + " AI" : a.fit ? rulesFitText(a.fit) : ""),
@@ -534,7 +534,7 @@ function placeChip(p, remove) {
 // a table's column of places: chips, edited over the cell and saved when the editor closes
 function placesProp(key, label, save, extra = {}) {
   return { key, label, type: "custom", width: 180, wrap: true, get: (x) => (x.places || []).map(placeText),
-    render: (x) => h("span", { class: "c-places" }, (x.places || []).map((p) => placeChip(p))),
+    render: (x) => h("span", { class: "c-places" }, cellSome((x.places || []).map((p) => placeChip(p)), 6)),
     edit: (td, x) => {
       let next = null;
       const ed = placesEditor(x.places, (v) => { next = v; });
@@ -849,7 +849,7 @@ function appsTable() {
   const all = [...d.applications].sort((a, b) => (names[a.company] || "").localeCompare(names[b.company] || "") || (a.order || 0) - (b.order || 0));
   const shown = all.filter((a) => matches(names[a.company], a.role, a.note, a.jd, ...(a.schedule || []).map(evTitle), ...(a.places || []).map(placeText)));
   return [
-    h("div", { class: "hunt-head" }, h("h1", null, t("Your applications")),
+    h("div", { class: "hunt-head" }, h("h1", null, t(HUNT_TABS.apps)),
       h("p", null, t("Every role you apply for, wherever it goes in. Tell the AI on the left what happened (“Xinghe 一面过了”), or change it here."))),
     tableTools(
       h("button", { class: "btn sm primary", id: "hunt-new-app", onclick: () => newApplication() }, icon("plus"), t("Add an application")),
@@ -973,8 +973,8 @@ function unscannedSay(urls, tried = {}) {
   urls = urls || [];
   if (!urls.length) return t("Its careers site can't be scanned automatically yet: the AI has to learn it first");
   const before = urls.filter((u) => tried[u]), never = urls.filter((u) => !tried[u]);
-  return [never.length && t("{sites} can't be scanned automatically yet: the AI has to learn it first", { sites: never.map(siteName).join(", ") }),
-    before.length && t("{sites}: the AI tried to learn it, but the scan still can't read it", { sites: before.map(siteName).join(", ") })]
+  return [never.length && t("{sites} can't be scanned automatically yet: the AI has to learn it first", { sites: listOf(never.map(siteName)) }),
+    before.length && t("{sites}: the AI tried to learn it, but the scan still can't read it", { sites: listOf(before.map(siteName)) })]
     .filter(Boolean).join(t("; "));
 }
 // every unreadable site of theirs was tried already: the button offers another try, not a first one
@@ -983,7 +983,7 @@ const scanQueued = (cid) => (scanInfo().queued || []).includes(cid);   // in the
 // the kinds of role the user goes for (jobhunt/postings.py clean_tracks); the server says which a posting is in
 const huntTracks = () => scanInfo().tracks || [];
 const anyTracks = () => huntTracks().some((tr) => (tr.keywords || []).length);
-const trackName = (tr) => tr.name || (tr.keywords || []).slice(0, 2).join(", ") || t("Untitled track");
+const trackName = (tr) => tr.name || listOf((tr.keywords || []).slice(0, 2)) || t("Untitled track");
 const inTracks = (p) => !anyTracks() || (p.tracks || []).length > 0;
 
 // the company's open postings, as one chip in the table (the ones matching the user's keywords)
@@ -1028,7 +1028,7 @@ function scanDone() {
   const parts = run.read === 0 ? [] : [t("{n} new", { n: run.new }), t("{n} closed", { n: run.closed })];
   if (run.failed) parts.push(t("{n} company couldn't be read", { n: run.failed }, "{n} companies couldn't be read"));
   const unrouted = run.unrouted || [];
-  if (unrouted.length) parts.push(t("{n} site can't be scanned automatically yet: {sites}", { n: unrouted.length, sites: unrouted.map(siteName).join(", ") },
+  if (unrouted.length) parts.push(t("{n} site can't be scanned automatically yet: {sites}", { n: unrouted.length, sites: listOf(unrouted.map(siteName)) },
     "{n} sites can't be scanned automatically yet: {sites}"));
   if (run.no_site) parts.push(t("{n} company has no careers site", { n: run.no_site }, "{n} companies have no careers site"));
   if (run.reading) parts.push(t("reading the job descriptions of {n} matching roles to score them", { n: run.reading }));
@@ -1094,8 +1094,27 @@ function scanAllButton() {
     b && b.total > 1 ? t("Scanning {n} of {total}", { n: Math.min(b.done + 1, b.total), total: b.total }) : t("Scanning"), () => stopScan());
   const now = H.data.companies.filter((c) => (sc.running || {})[c.id]).map((c) => c.name);
   return h("button", { class: "btn sm", id: "hunt-scan-all",
-    title: now.length ? t("Reading {names}", { names: now.join(", ") }) : sc.last_all ? t("Last scanned {when}", { when: huntWhen(sc.last_all) }) : t("Reads every company's careers sites for open roles; a site with no scan route yet needs the AI to learn it first"),
+    title: now.length ? t("Reading {names}", { names: listOf(now) }) : sc.last_all ? t("Last scanned {when}", { when: huntWhen(sc.last_all) }) : t("Reads every company's careers sites for open roles; a site with no scan route yet needs the AI to learn it first"),
     onclick: () => scanCompanies() }, icon("refresh"), t("Scan all"));
+}
+
+// a cell's first few of many, and a button that shows the rest there: 27 skills in one narrow column made a row as tall
+// as the window (2026-12-29)
+function cellSome(items, max) {
+  if (items.length <= max + 1) return items;
+  const more = h("button", { type: "button", class: "trk-tag cell-more", title: t("Show"), "aria-label": t("and {n} more", { n: items.length - max }),
+    onclick: (e) => { e.stopPropagation(); more.replaceWith(...items.slice(max)); } }, "+" + (items.length - max));
+  return [...items.slice(0, max), more];
+}
+// the first names of a long list in a notice, and the rest once asked for: 14 careers sites pushed the companies' table
+// off the screen (2026-12-29). `open` is kept while the window is open.
+const LONG_OPEN = new Set();
+function longNames(key, names, sep, max = 3) {
+  const open = LONG_OPEN.has(key), cut = names.length > max + 1;
+  const joined = (xs) => (sep ? xs.join(sep) : listOf(xs));
+  return { said: cut && !open ? joined([...names.slice(0, max), t("and {n} more", { n: names.length - max })]) : joined(names),
+    toggle: cut && h("button", { type: "button", class: "linkish nb-all", "aria-expanded": String(open),
+      onclick: () => { if (open) LONG_OPEN.delete(key); else LONG_OPEN.add(key); paintHunt(); } }, open ? t("Show less") : t("Show all")) };
 }
 
 // what the last day's scans brought, and the sites Claude still has to learn once
@@ -1131,7 +1150,7 @@ function scanNews() {
           e.currentTarget.setAttribute("aria-expanded", String(!now));
           e.currentTarget.title = now ? t("Show") : t("Hide");
           store("fold:hunt-today", now ? "1" : null);
-        } }, icon("down"), h("b", null, t("Today")), rows.length > 0 && h("span", { class: "card-n" }, String(rows.length))),
+        } }, icon("down"), h("b", null, t("Today")), rows.length > 0 && h("span", { class: "card-n" }, num(rows.length))),
       h("span", { class: "muted sn-none" }, rows.length || !readToday ? "" : t("nothing new from the last day's scans")),
       h("span", { class: "spacer" }), tracksButton()),
     rows,
@@ -1141,25 +1160,26 @@ function scanNews() {
         const all = c.postings.unrouted || [];
         if (!all.length) return tried ? "" : c.name;
         const us = all.filter((u) => !!(c.postings.tried || {})[u] === tried);
-        return us.length ? t("{company} ({sites})", { company: c.name, sites: us.map(siteName).join(", ") }) : "";
-      }).filter(Boolean).join(t("; "));
-      const first = named(false), again = named(true);
+        return us.length ? t("{company} ({sites})", { company: c.name, sites: listOf(us.map(siteName)) }) : "";
+      }).filter(Boolean);
+      const f = longNames("learn", named(false), t("; ")), g = longNames("again", named(true), t("; "));
+      const first = f.said, again = g.said;
       return h("div", { class: "note-bar" }, icon("sparkle"), h("span", { class: "nb-text" }, [
         first && t("Can't be scanned automatically yet: {sites}. The AI reads each once and records how; after that, scans need no AI.", { sites: first }),
-        again && t("The AI tried these and the scan still can't read them: {sites}.", { sites: again })].filter(Boolean).join(" ")),
+        again && t("The AI tried these and the scan still can't read them: {sites}.", { sites: again })].filter(Boolean).join(" "), " ", f.toggle || g.toggle),
         h("button", { class: "btn sm", "data-ai": aiKey("learn", learn), title: ui.chat.available ? null : missingAgentText(), disabled: !ui.chat.available, onclick: () => askLearn(learn) },
           icon("sparkle"), first ? t("Let AI learn them") : t("Let AI try again")));
     })(),
-    slow.length > 0 && h("div", { class: "note-bar", id: "hunt-browser-routes" }, icon("bolt"), h("span", { class: "nb-text" },
+    slow.length > 0 && (({ said, toggle }) => h("div", { class: "note-bar", id: "hunt-browser-routes" }, icon("bolt"), h("span", { class: "nb-text" },
       t("The scan still opens a browser to read the careers sites of {names}: their recorded routes read the drawn page. Rewritten to call each site's own API, they are read by code alone, with no browser.",
-        { names: slow.map((c) => c.name).join(t(", ")) })),
+        { names: said }), " ", toggle),
       h("button", { class: "btn sm", "data-ai": aiKey("api", slow), title: ui.chat.available ? null : missingAgentText(), disabled: !ui.chat.available, onclick: () => askApi(slow) },
-        icon("sparkle"), t("Let AI switch them to API reads"))),
-    noSites.length > 0 && h("div", { class: "note-bar" }, icon("alert"), h("span", { class: "nb-text" },
-      t("{names}: no careers site known yet.", { names: noSites.map((c) => c.name).join(", ") })),
-      h("button", { class: "btn sm", "data-ai": aiKey("fill", noSites), title: ui.chat.available ? null : missingAgentText(), disabled: !ui.chat.available, onclick: () => askFill(noSites) }, icon("sparkle"), t("Ask AI to find them"))),
-    broke.length > 0 && h("div", { class: "note-bar warn" }, icon("alert"), h("span", { class: "nb-text" },
-      t("{names}: the last scan didn't work; their pages say why.", { names: broke.map((c) => c.name).join(", ") }))));
+        icon("sparkle"), t("Let AI switch them to API reads"))))(longNames("slow", slow.map((c) => c.name), null)),
+    noSites.length > 0 && (({ said, toggle }) => h("div", { class: "note-bar" }, icon("alert"), h("span", { class: "nb-text" },
+      t("{names}: no careers site known yet.", { names: said }), " ", toggle),
+      h("button", { class: "btn sm", "data-ai": aiKey("fill", noSites), title: ui.chat.available ? null : missingAgentText(), disabled: !ui.chat.available, onclick: () => askFill(noSites) }, icon("sparkle"), t("Ask AI to find them"))))(longNames("nosites", noSites.map((c) => c.name), null, 6)),
+    broke.length > 0 && (({ said, toggle }) => h("div", { class: "note-bar warn" }, icon("alert"), h("span", { class: "nb-text" },
+      t("{names}: the last scan didn't work; their pages say why.", { names: said }), " ", toggle)))(longNames("broke", broke.map((c) => c.name), null, 6)));
   return box;
 }
 
@@ -1215,8 +1235,8 @@ function askLearn(cs) {
   // learnt means the scan reads every site by itself now: none left that it can't read
   const check = huntCheck((d) => {
     const left = huntOf(d, ids).filter((c) => (c.postings || {}).needs === "claude");
-    if (!left.length) return { ok: true, say: t("Every careers site of {names} is scanned automatically now", { names: huntOf(d, ids).map((c) => c.name).join(", ") }) };
-    const sites = left.map((c) => ((c.postings.unrouted || []).length ? c.postings.unrouted.map(siteName).join(", ") : c.name)).join(", ");
+    if (!left.length) return { ok: true, say: t("Every careers site of {names} is scanned automatically now", { names: listOf(huntOf(d, ids).map((c) => c.name)) }) };
+    const sites = listOf(left.map((c) => ((c.postings.unrouted || []).length ? listOf(c.postings.unrouted.map(siteName)) : c.name)));
     // kept, so every place says "the AI tried" from now on; whose fault it is the check can't know (思摩尔国际: the AI
     // found the list, the scan didn't know that kind of address), so it says only what is so
     for (const c of left) api("POST", `/api/hunt/companies/${encodeURIComponent(c.id)}/learn-tried`, { sites: c.postings.unrouted || [] }).catch(() => {});
@@ -1228,10 +1248,10 @@ function askLearn(cs) {
   const named = cs.map((c) => [c, c.unrouted || (c.postings || {}).unrouted || []]);
   const ask = named.every(([, u]) => u.length)
     ? t("Learn to read these careers sites, and only these: {sites}. The companies' other sites are scanned automatically already: leave them alone. For each one, first see whether its list is on a recruiting system the scan reads through its API (then give the site that list); only a list no API reads gets a scan route.",
-      { sites: named.map(([c, u]) => t("{company} ({sites})", { company: c.name, sites: u.join(", ") })).join("; ") })
+      { sites: named.map(([c, u]) => t("{company} ({sites})", { company: c.name, sites: listOf(u) })).join("; ") })
     : t("Learn to read the careers sites of {names} that the scan can't read yet (show says which), and only those. For each one, first see whether its list is on a recruiting system the scan reads through its API (then give the site that list); only a list no API reads gets a scan route.",
-      { names: cs.map((c) => c.name).join(", ") });
-  aiRun(aiKey("learn", cs), () => sendChat(ask, { fresh: true, title: t("Learn the careers sites of {names}", { names: cs.map((c) => c.name).join(", ") }) }), check);
+      { names: listOf(cs.map((c) => c.name)) });
+  aiRun(aiKey("learn", cs), () => sendChat(ask, { fresh: true, title: t("Learn the careers sites of {names}", { names: listOf(cs.map((c) => c.name)) }) }), check);
 }
 
 // a read the site's own count says is short: what was read, of how many, and that nothing unread was closed
@@ -1256,15 +1276,15 @@ function askApi(cs) {
   const pages = (c) => (c.postings.browser || []).map((p) => p.why ? t("{page} ({why})", { page: p.url, why: p.why }) : p.url).join("; ");
   const check = huntCheck((d) => {
     const left = huntOf(d, ids).filter((c) => ((c.postings || {}).browser || []).length);
-    if (!left.length) return { ok: true, say: t("The careers sites of {names} are read with no browser now", { names: huntOf(d, ids).map((c) => c.name).join(t(", ")) }) };
-    const names = left.map((c) => c.name).join(t(", "));
+    if (!left.length) return { ok: true, say: t("The careers sites of {names} are read with no browser now", { names: listOf(huntOf(d, ids).map((c) => c.name)) }) };
+    const names = listOf(left.map((c) => c.name));
     return { ok: false, say: t("Still read in the browser: {names}. Its chat says why.", { names }),
       again: t("These pages are still read in the browser: {pages}. Call the API each page gets its list from, or tell me why none can be called.",
         { pages: left.map((c) => `${c.name}: ${pages(c)}`).join("\n") }) };
   }, ids);
   const ask = t("The scan reads these companies' recorded routes in a browser, because their scripts read the drawn page:\n{pages}\nFor each page, find the API the page gets its list from (its network requests) and rewrite the script to call it with fetch, returning {postings, total} from the JSON, with no document, DOMParser, XMLHttpRequest or h.waitFor. Send each route again with scan-route; it says which pages still need the browser. Keep a page reading the drawn page only when no API gives the list (it is in the HTML alone, or every call is signed by the page's code), and say so.",
     { pages: cs.map((c) => `- ${c.name}: ${pages(c)}`).join("\n") });
-  aiRun(aiKey("api", cs), () => sendChat(ask, { fresh: true, title: t("Read {names} with no browser", { names: cs.map((c) => c.name).join(t(", ")) }) }), check);
+  aiRun(aiKey("api", cs), () => sendChat(ask, { fresh: true, title: t("Read {names} with no browser", { names: listOf(cs.map((c) => c.name)) }) }), check);
 }
 
 // a role's track: the one it was put in, else the first its title is in ("" none)
@@ -1306,7 +1326,7 @@ function tracksButton() {
   return h("button", { class: "btn sm ghost trk-btn", id: "hunt-tracks", title: t("The kinds of role you go for, each with the words its titles use"),
     onclick: () => editTracks() }, icon("filter"),
   // in a span: a bare text node in the centred button can't be cut with an ellipsis, so a long name stuck out on both sides
-  h("span", null, trs.length ? t("Tracks: {names}", { names: trs.map(trackName).join(", ") }) : t("Set up your tracks")));
+  h("span", null, trs.length ? t("Tracks: {names}", { names: listOf(trs.map(trackName)) }) : t("Set up your tracks")));
 }
 
 // a track's kinds of company, as toggles grouped by country: the user's countries and the kinds every country has;
@@ -1394,7 +1414,7 @@ function editTracks() {
 function askTracks() {
   const before = JSON.stringify(huntTracks());
   const check = huntCheck(() => anyTracks() && JSON.stringify(huntTracks()) !== before
-    ? { ok: true, say: t("Tracks set up: {names}", { names: huntTracks().map(trackName).join(", ") }) }
+    ? { ok: true, say: t("Tracks set up: {names}", { names: listOf(huntTracks().map(trackName)) }) }
     : { ok: false, say: t("No tracks were saved. Its chat says why."), again: t("Save the tracks with `tracks --stdin` now.") });
   aiRun("tracks", () => sendChat(t("Set up my tracks: one per kind of role I go for, from my resume subsets and what you know about what I want, each with the words real postings use in their titles and the resume subset it goes out with. Then check them against one company's titles and tell me what you set up."),
     { fresh: true, title: t("Set up tracks") }), check);
@@ -1472,7 +1492,7 @@ function pickedPage() {
   const fitKey = (p) => (p.fit ? (p.fit.real ?? p.fit.score) * 1000 + p.fit.score : -1);
   if (byFit) shown.sort((a, b) => fitKey(b) - fitKey(a));
   const seg = (id, label, n) => h("button", { type: "button", class: "trk-seg" + (cur === id ? " on" : ""), "aria-pressed": String(cur === id),
-    onclick: () => { H.ptrack = id; H.plimit2 = 0; paintHunt(); } }, label, h("span", { class: "n" }, String(n)));
+    onclick: () => { H.ptrack = id; H.plimit2 = 0; paintHunt(); } }, h("span", { class: "trk-seg-t" }, label), h("span", { class: "n" }, num(n)));
   const limit = H.plimit2 || 150;
   const row = (p) => h("div", { class: "post-row picked-row", "data-id": p.id },
     byCo[p.company] ? companyLogo(byCo[p.company]) : null,
@@ -1490,8 +1510,8 @@ function pickedPage() {
       : h("button", { class: "btn sm", title: t("Add it to your applications"), onclick: async () => { await applyPosting(p); H.pickedSig = null; } }, icon("plus"), t("Want to apply")));
   const short = d.companies.filter((c) => ((c.postings || {}).scan || {}).short);
   return [head,
+    h("div", { class: "picked-tracks" }, trackBar([trs.length > 1 && seg("", t("All tracks"), m.total), ...trs.map((tr) => seg(tr.id, trackName(tr), m.counts[tr.id] || 0))])),
     h("div", { class: "hunt-tools picked-tools" },
-      trackBar([trs.length > 1 && seg("", t("All tracks"), m.total), ...trs.map((tr) => seg(tr.id, trackName(tr), m.counts[tr.id] || 0))]),
       h("button", { class: "btn ghost", id: "picked-edit-tracks", onclick: () => editTracks() }, icon("pen"), t("Edit tracks")),
       h("span", { class: "spacer" }),
       m.ranked && uiSelect({ id: "picked-sort", value: byFit ? "fit" : "new", cls: "pk-sort", label: t("Order"),
@@ -1502,7 +1522,7 @@ function pickedPage() {
       searchBox("picked-search", H.pq2 || "", t("Search these roles"), (v) => { H.pq2 = v; })),
     rankBar(m, trs),
     short.length > 0 && h("div", { class: "note-bar warn" }, icon("alert"), h("span", { class: "nb-text" },
-      t("Read in part, so roles may be missing here: {names}", { names: short.map((c) => t("{company} ({n} of {all})", { company: c.name, n: c.postings.scan.short[0], all: c.postings.scan.short[1] })).join(", ") }))),
+      t("Read in part, so roles may be missing here: {names}", { names: listOf(short.map((c) => t("{company} ({n} of {all})", { company: c.name, n: c.postings.scan.short[0], all: c.postings.scan.short[1] }))) }))),
     shown.length ? h("div", { class: "post-list picked-list" }, shown.slice(0, limit).map(row),
       shown.length > limit && h("button", { class: "btn sm ghost", onclick: () => { H.plimit2 = limit + 200; paintHunt(); } }, t("Show {n} more", { n: Math.min(200, shown.length - limit) })))
       : h("div", { class: "hunt-empty" }, m.total ? t("Nothing matches") : t("No open role at the companies you follow is in your tracks yet. Scan them, or widen a track's words."))];
@@ -1562,8 +1582,8 @@ function fitTracks(bar, more, open) {
 function fitBadge(p) {
   const f = p.fit;
   if (!f) return null;
-  const tip = [t("Skills its description names that your resume “{name}” names too: {words}", { name: subsetName(subsets().find((x) => x.id === f.subset)) || f.subset, words: f.hit.join(", ") || "—" }),
-    t("Not in your resume: {words}", { words: f.miss.join(", ") || "—" }), ...masteryTip(f)].join("\n");
+  const tip = [t("Skills its description names that your resume “{name}” names too: {words}", { name: subsetName(subsets().find((x) => x.id === f.subset)) || f.subset, words: listOf(f.hit) || "—" }),
+    t("Not in your resume: {words}", { words: listOf(f.miss) || "—" }), ...masteryTip(f)].join("\n");
   const n = f.real ?? f.score;
   return h("span", { class: "pk-fit" + (n >= 60 ? " hi" : n < 30 ? " lo" : ""), title: tip }, fitLabel(f));
 }
@@ -1579,8 +1599,8 @@ function fitLabel(f) {
 // the rules' second number: how much of the description's ask the user really has (the skill levels, resume/skills.py)
 function masteryTip(f) {
   if (f.real == null) return [t("Rate your skills under Skills in the resume, and this also shows how much of it you really have."),
-    (f.unrated || []).length ? t("Not rated yet: {words}", { words: f.unrated.join(", ") }) : ""].filter(Boolean);
-  const list = (xs) => (xs || []).join(", ") || "—";
+    (f.unrated || []).length ? t("Not rated yet: {words}", { words: listOf(f.unrated) }) : ""].filter(Boolean);
+  const list = (xs) => listOf((xs || [])) || "—";
   return [t("Proficient or above: {words}", { words: list(f.have) }), t("Familiar: {words}", { words: list(f.working) }), t("Basic: {words}", { words: list(f.cant) }), (f.unrated || []).length ? t("Not rated yet: {words}", { words: list(f.unrated) }) : ""].filter(Boolean);
 }
 
@@ -1680,7 +1700,7 @@ function postingsCard(v) {
     sc.needs === "sites" && h("p", { class: "muted card-p" }, t("No careers site known yet: ask the AI to fill the company in, or type one below.")),
     (v.held_back || []).length > 0 && open.length > 0 && h("div", { class: "note-bar", id: "company-nature-unknown" }, icon("alert"),
       h("span", { class: "nb-text" }, t("This company's nature isn't filled in yet, so some tracks can't judge its roles: {tracks}.",
-        { tracks: v.held_back.map((id) => { const tr = huntTracks().find((x) => x.id === id); return tr ? trackName(tr) : id; }).join(", ") })),
+        { tracks: listOf(v.held_back.map((id) => { const tr = huntTracks().find((x) => x.id === id); return tr ? trackName(tr) : id; })) })),
       h("button", { class: "btn sm", onclick: () => { const el = $("#company-nature-pick"); if (el) { el.scrollIntoView({ block: "center" }); el.click(); } } },
         t("Fill in its nature"))),
     // read fine and found nothing: say so, or an empty card looks like a scan that never ran
@@ -1826,7 +1846,7 @@ function shortOfText(c) {
 }
 // the sites a scan read nothing of, or only some pages of, by name: "join.huolala.cn wasn't read this time"
 function missedSay(missed) {
-  const of = (w) => Object.entries(missed || {}).filter(([, x]) => x === w).map(([u]) => siteName(u)).join(", ");
+  const of = (w) => listOf(Object.entries(missed || {}).filter(([, x]) => x === w).map(([u]) => siteName(u)));
   return [of("refused") && t("{sites} refused access this time; the next scan tries again", { sites: of("refused") }),
     of("unreached") && t("{sites} didn't connect this time; the next scan tries again", { sites: of("unreached") }),
     of("none") && t("{sites} wasn't read this time", { sites: of("none") }),
@@ -1948,7 +1968,7 @@ function companiesTable() {
         { label: t("Delete this company"), icon: "trash", danger: true,
           onClick: () => deleteCompany(c, d.applications.filter((a) => a.company === c.id).length) }],
       defaults: [{ id: "v1", src: "All companies", name: t("All companies") }, { id: "v2", src: "Map", name: t("Map"), layout: "map" }], repaint: paintHunt,
-      located: companyLocated, pin: pinPlace, sub: (c) => (c.industries || []).map(industryName).join(", ") || c.industry || "",
+      located: companyLocated, pin: pinPlace, sub: (c) => listOf((c.industries || []).map(industryName)) || c.industry || "",
       empty: !d.companies.length
         ? h("div", null, h("div", { class: "t" }, t("No companies yet")), h("p", null, t("Add the companies you're applying to; the AI can tell you about each one.")))
         : t("Nothing matches") }),
@@ -2186,7 +2206,7 @@ function sameCompany(e, name, m, { label, pick }) {
   if (e.status !== 409 || !e.data) return false;
   const { same, close } = e.data;
   const when = (c) => (c.created ? t("added {date}", { date: c.created.slice(0, 10) }) : "");
-  const row = (c) => h("li", null, h("span", { class: "fm-same-name" }, c.name, c.aliases.length ? h("span", { class: "hint" }, " · " + c.aliases.join(", ")) : null),
+  const row = (c) => h("li", null, h("span", { class: "fm-same-name" }, c.name, c.aliases.length ? h("span", { class: "hint" }, " · " + listOf(c.aliases)) : null),
     h("span", { class: "hint" }, when(c)), h("button", { class: "btn sm", type: "button", onclick: () => pick(c) }, label(c)));
   // the main button goes on: "Add anyway" when it may be another company; the company itself when it is that one
   m.notice(h("div", { class: "fm-notice", role: "alert" },
@@ -2220,14 +2240,14 @@ function changeValue(k, v) {
   if (blank(v)) return t("(empty)");
   if (k === "logo_file") return t("a picture");
   if (k === "hq") return placeName(v);
-  if (k === "places") return v.map(placeText).join(", ");
-  if (k === "aliases") return v.join(", ");
+  if (k === "places") return listOf(v.map(placeText));
+  if (k === "aliases") return listOf(v);
   if (k === "sites") return v.map((s) => s.url).join("\n");
   if (k === "about") return v.summary || t("{n} points", { n: (v.points || []).length });
   if (k === "sources") return Object.entries(v).map(([f, u]) => `${t(CHANGE_FIELDS[f] || f)}: ${u}`).join("\n");
   if (k === "status") return huntState(v);
   if (k === "nature") return natureName(v);
-  if (k === "industries") return v.map(industryName).join(", ");
+  if (k === "industries") return listOf(v.map(industryName));
   if (k === "subset") return subsetName(subsets().find((x) => x.id === v)) || v;
   if (k === "platform") return platformName(v);
   if (k === "facts") {
@@ -2275,8 +2295,8 @@ async function historyModal({ target = "", name = "" } = {}) {
             const back = r.restored.filter((k) => !HIDDEN_FIELDS.has(k)).map((k) => t(CHANGE_FIELDS[k] || k));
             const kept = r.kept.filter((k) => !HIDDEN_FIELDS.has(k)).map((k) => t(CHANGE_FIELDS[k] || k));
             toast(r.restored[0] === "*" ? t("Undone: {name} is gone again", { name: e.name })
-              : kept.length ? t("Undone: {back} put back; {kept} changed since, so left as it is", { back: back.join(", ") || "—", kept: kept.join(", ") })
-              : t("Undone: {back} put back", { back: back.join(", ") }));
+              : kept.length ? t("Undone: {back} put back; {kept} changed since, so left as it is", { back: listOf(back) || "—", kept: listOf(kept) })
+              : t("Undone: {back} put back", { back: listOf(back) }));
             await loadHunt({ quiet: true });
           } catch (err) { toast(err.message, { warn: true }); }
           paint();
@@ -2286,7 +2306,7 @@ async function historyModal({ target = "", name = "" } = {}) {
           h("div", { class: "hist-what" }, h("b", null, e.name), h("span", { class: "hist-act" }, t(CHANGE_CMDS[e.cmd] || e.cmd))),
           h("div", { class: "muted hist-meta" }, when, chats[e.chat] ? h("span", { class: "hist-chat", title: chats[e.chat] }, chats[e.chat]) : null),
           keys.length > 0 && h("details", { class: "hist-diff", "data-fold": "hist:" + e.id },
-            h("summary", null, keys.map((k) => t(CHANGE_FIELDS[k] || k)).join(", ")),
+            h("summary", null, icon("chevRight"), h("span", null, listOf(keys.map((k) => t(CHANGE_FIELDS[k] || k))))),
             keys.map((k) => h("div", { class: "hist-field" }, h("div", { class: "hist-k" }, t(CHANGE_FIELDS[k] || k)),
               h("div", { class: "hist-before" + (blank(e.before[k]) ? " is-blank" : "") }, changeValue(k, e.before[k])),
               h("div", { class: "hist-after" + (blank(e.after[k]) ? " is-blank" : "") }, changeValue(k, e.after[k])))))),
@@ -2340,16 +2360,16 @@ function directoryPage() {
     placeholder: t("Search by name, industry or city"), "aria-label": t("Search by name, industry or city"),
     oninput: (e) => directorySet({ q: e.target.value }, { now: false }) }));
   const country = uiSelect({ id: "dir-country", label: t("Country or region"), value: DIR.country, menuWidth: 260, cls: "dir-pick",
-    options: [{ value: "", label: t("All countries and regions"), hint: String(all) },
-      ...d.countries.map((c) => ({ value: c.code, label: c.name, hint: String(c.employers) }))],
+    options: [{ value: "", label: t("All countries and regions"), hint: num(all) },
+      ...d.countries.map((c) => ({ value: c.code, label: c.name, hint: num(c.employers) }))],
     onChange: (v) => directorySet({ country: v }) });
   const industry = uiSelect({ id: "dir-industry", label: t("Industry"), value: DIR.industry, menuWidth: 300, search: true, cls: "dir-pick",
-    options: [{ value: "", label: t("All industries") }, ...d.industries.map(([id, n]) => ({ value: id, label: industryName(id), hint: String(n) })),
+    options: [{ value: "", label: t("All industries") }, ...d.industries.map(([id, n]) => ({ value: id, label: industryName(id), hint: num(n) })),
       ...(DIR.industry && !d.industries.some(([id]) => id === DIR.industry) ? [{ value: DIR.industry, label: industryName(DIR.industry), hint: "0" }] : [])],
     onChange: (v) => directorySet({ industry: v }) });
   const nats = Object.entries(d.natures).sort((a, b) => b[1] - a[1]);
   const nature = uiSelect({ id: "dir-nature", label: t("Nature"), value: DIR.nature, menuWidth: 300, cls: "dir-pick",
-    options: [{ value: "", label: t("All types") }, ...nats.map(([id, n]) => ({ value: id, label: id ? natureName(id) : t("Unclassified"), hint: String(n) }))],
+    options: [{ value: "", label: t("All types") }, ...nats.map(([id, n]) => ({ value: id, label: id ? natureName(id) : t("Unclassified"), hint: num(n) }))],
     onChange: (v) => directorySet({ nature: v }) });
   const careers = h("button", { type: "button", class: "dir-toggle" + (DIR.careers ? " on" : ""), id: "dir-careers", "aria-pressed": String(DIR.careers),
     onclick: () => directorySet({ careers: !DIR.careers }) }, DIR.careers ? icon("check") : null, t("Careers site confirmed"));
@@ -2392,7 +2412,7 @@ function directoryRow(r) {
       busy ? h("span", { class: "spin" }) : icon("plus"), t("Add"));
   return h("div", { class: "dir-row" + (r.added ? " is-added" : ""), role: "listitem", "data-id": r.id },
     h("div", { class: "dir-name" }, companyLogo(r, "", true),
-      h("div", { class: "dir-title" }, h("span", { class: "dir-n" }, r.name), other.length > 0 && h("span", { class: "dir-other", title: other.join(", ") }, other.join(", "))),
+      h("div", { class: "dir-title" }, h("span", { class: "dir-n" }, r.name), other.length > 0 && h("span", { class: "dir-other", title: listOf(other) }, listOf(other))),
       r.intro && h("div", { class: "dir-intro" }, r.intro),
       r.notes && h("div", { class: "dir-notes" }, icon("alert"), h("span", null, r.notes))),
     // columns under their heads; the last three (.dir-place) share one column when the window is narrower
@@ -2401,7 +2421,7 @@ function directoryRow(r) {
         (r.business || r.sub) && h("span", { class: "dir-sub" }, r.business || r.sub)),
       h("div", { class: "dir-cell dir-str" }, strengthCell(r.facts, 4) || h("span", { class: "dir-sub" }, "—")),
       h("div", { class: "dir-place" },
-        h("div", { class: "dir-cell dir-where", title: where.join(", ") }, where.length ? where.join(", ") : "—"),
+        h("div", { class: "dir-cell dir-where", title: listOf(where) }, where.length ? listOf(where) : "—"),
         h("div", { class: "dir-cell dir-nat" }, r.nature ? natureName(r.nature) : t("Unclassified")),
         h("div", { class: "dir-cell dir-site" }, r.campus_site
           ? h("a", { href: r.campus_site, "data-ext": "", title: r.campus_site }, r.system ? t("Careers site ({system})", { system: systemSaid(r.system) }) : t("Careers site"))
@@ -2447,7 +2467,7 @@ function sameCompanyModal(r, close) {
     const rows = close.map((c) => {
       const meta = [...(c.aliases || []).slice(0, 3), c.created ? t("added {date}", { date: c.created.slice(0, 10) }) : ""].filter(Boolean);
       return h("button", { type: "button", class: "same-pick", role: "listitem", "data-company": c.id, onclick: () => end(c) },
-        h("span", { class: "same-text" }, h("span", { class: "same-name" }, c.name), meta.length > 0 && h("span", { class: "same-meta" }, meta.join(", "))),
+        h("span", { class: "same-text" }, h("span", { class: "same-name" }, c.name), meta.length > 0 && h("span", { class: "same-meta" }, listOf(meta))),
         h("span", { class: "same-go" }, t("This company")));
     });
     const other = h("button", { class: "btn primary", onclick: () => end("different") }, t("Add as another company"));
@@ -2801,7 +2821,7 @@ function siteNotes(c, x, unmark) {
   else if ((c.owner_missing || []).includes(x.url)) notes.push(h("div", { class: "co-site-whose warn" }, icon("alert"),
     h("span", null, t("This site is under another domain than the company's, and its relation to the company has not been stated."))));
   if (x.no_list) notes.push(h("details", { class: "co-site-proof", "data-fold": "proof:" + x.url },
-    h("summary", null, t("On {date}, the AI verified that this site provides no job list. View the evidence", { date: x.no_list.at })),
+    h("summary", null, icon("chevRight"), h("span", null, t("On {date}, the AI verified that this site provides no job list. View the evidence", { date: x.no_list.at }))),
     h("div", { class: "co-site-proof-body" }, x.no_list.evidence,
       h("button", { class: "btn sm", onclick: unmark }, t("Withdraw this finding")))));
   return notes.length ? h("div", { class: "co-site-notes" }, notes) : null;
@@ -2889,15 +2909,15 @@ function askRewrite(cs) {
   const ids = cs.map((c) => c.id);
   const check = huntCheck((d) => {
     const left = huntOf(d, ids).filter(wrongLanguage);
-    if (!left.length) return { ok: true, say: t("Rewritten, each in its own language: {names}", { names: huntOf(d, ids).map((c) => c.name).join(", ") }) };
-    const names = left.map((c) => c.name).join(", ");
+    if (!left.length) return { ok: true, say: t("Rewritten, each in its own language: {names}", { names: listOf(huntOf(d, ids).map((c) => c.name)) }) };
+    const names = listOf(left.map((c) => c.name));
     return { ok: false, say: t("Still in another language than theirs: {names}", { names }),
       again: t("These are still described in another language than theirs: {names}. Write each again in its language, with the same facts and sources.", { names }) };
   });
   aiRun(aiKey("rewrite", cs), () => sendChat(cs.length === 1
     ? t("Write what is known about {company} again in {lang}: its business and the About, with the same facts and sources.", { company: cs[0].name, lang: cs[0].research.lang_name })
-    : t("Write what is known about these companies again, each in the language it is described in: their business and the About, with the same facts and sources. {names}", { names: cs.map((c) => c.name).join(", ") }),
-    { fresh: true, title: t("Rewrite {names} in their language", { names: cs.map((c) => c.name).join(", ") }) }), check);
+    : t("Write what is known about these companies again, each in the language it is described in: their business and the About, with the same facts and sources. {names}", { names: listOf(cs.map((c) => c.name)) }),
+    { fresh: true, title: t("Rewrite {names} in their language", { names: listOf(cs.map((c) => c.name)) }) }), check);
 }
 // on a company's page: what is there is in another language than the company is described in
 function languageBar(c) {
@@ -2913,7 +2933,7 @@ function languagesBar(cs) {
   if (!wrong.length) return null;
   return h("div", { class: "note-bar", id: "hunt-languages" }, icon("translate"),
     h("span", { class: "nb-text", title: t("A company is described in the language of where you apply to it, else of its headquarters, when your resume is written in that language; else in English.") },
-      t("Described in another language than theirs: {names}.", { names: wrong.map((c) => c.name).join(", ") })),
+      t("Described in another language than theirs: {names}.", { names: listOf(wrong.map((c) => c.name)) })),
     h("button", { class: "btn sm", "data-ai": aiKey("rewrite", wrong), disabled: !ui.chat.available, onclick: () => askRewrite(wrong) }, icon("sparkle"), t("Ask AI to rewrite them")));
 }
 
@@ -2951,16 +2971,16 @@ function askFill(cs, { adding = false } = {}) {
       const u = unfilled(c);
       // its roles are part of the job: a site the scan still can't read, or no site at all, is not done
       const ps = c.postings || {};
-      return [u.empty.length && t("{company}: still empty: {fields}", { company: c.name, fields: u.empty.join(", ") }),
-        u.unsourced.length && t("{company}: no source for {fields}", { company: c.name, fields: u.unsourced.join(", ") }),
+      return [u.empty.length && t("{company}: still empty: {fields}", { company: c.name, fields: listOf(u.empty) }),
+        u.unsourced.length && t("{company}: no source for {fields}", { company: c.name, fields: listOf(u.unsourced) }),
         ps.needs === "claude" && t("{company}: its roles aren't in: the scan still can't read {sites}",
-          { company: c.name, sites: (ps.unrouted || []).map(siteName).join(", ") || t("a careers site") }),
+          { company: c.name, sites: listOf((ps.unrouted || []).map(siteName)) || t("a careers site") }),
         ps.needs === "sites" && t("{company}: no careers site to bring its roles in from", { company: c.name }),
         // a site under another name with nothing said of whose it is: it may be another company's (2026-11-24)
         (ps.owner_missing || []).length && t("{company}: not said who runs {sites}, under another domain than the company's",
-          { company: c.name, sites: ps.owner_missing.map(siteName).join(", ") })].filter(Boolean);
+          { company: c.name, sites: listOf(ps.owner_missing.map(siteName)) })].filter(Boolean);
     });
-    if (!gaps.length) return { ok: true, say: t("Filled in, each with a source, and its roles brought in: {names}", { names: huntOf(d, ids).map((c) => c.name).join(", ") }) };
+    if (!gaps.length) return { ok: true, say: t("Filled in, each with a source, and its roles brought in: {names}", { names: listOf(huntOf(d, ids).map((c) => c.name)) }) };
     // the proof that a site lists no roles is kept with `no-list`, the only place this check can see it: written in
     // the chat alone, the same request came back (连尚网络, 2026-11-24)
     return { ok: false, say: gaps.join("\n"),
@@ -2969,7 +2989,7 @@ function askFill(cs, { adding = false } = {}) {
   }, ids);
   // one click does the whole company (user, 2026-11-04: "getting a company's information must never take two
   // clicks"): its fields, its careers sites, every site the scan can't read learnt, and its roles brought in
-  const title = adding ? t("Add {company}", { company: cs.map((c) => c.name).join(", ") }) : t("Fill in {names}", { names: cs.map((c) => c.name).join(", ") });
+  const title = adding ? t("Add {company}", { company: listOf(cs.map((c) => c.name)) }) : t("Fill in {names}", { names: listOf(cs.map((c) => c.name)) });
   aiRun(aiKey("fill", cs), async () => {
     let ok = false;
     let fresh = true;   // one new chat for them all: the rest queue in it
@@ -3007,7 +3027,7 @@ async function sendCompany(c, unsent) {
   const lines = [
     st.sent_same ? t("“{name}” goes out as v{n}, as it is now.", { name: label, n: vName(c.subset, st.sent_same) })
       : t("“{name}” is kept as v{n} first, so you'll always know what this site got.", { name: label, n: vNext(c.subset) }),
-    t("{n} role is marked Applied: {roles}.", { n: unsent.length, roles: unsent.map((a) => a.role).join(", ") }, "{n} roles are marked Applied: {roles}."),
+    t("{n} role is marked Applied: {roles}.", { n: unsent.length, roles: listOf(unsent.map((a) => a.role)) }, "{n} roles are marked Applied: {roles}."),
     H.data && H.data.tracker === "career-ops" && t("They also go into {name}'s tracker.", { name: jobsTool().name }),
   ].filter(Boolean);
   if (!(await modal({ title: t("Mark “{company}” as sent?", { company: c.name }), message: h("div", { class: "modal-lines" }, lines.map((l) => h("p", null, l))), ok: t("Mark as sent") }))) return;
@@ -3181,7 +3201,7 @@ function appTrackPick(a) {
   const own = huntTracks().some((tr) => tr.id === a.track);
   const byTitle = own ? [] : (a.tracks || []).map(trackLabel).filter(Boolean);
   return uiSelect({ id: "app-track", label: t("Track"), menuWidth: 280, value: own ? a.track : null,
-    placeholder: byTitle.length ? t("By its title: {names}", { names: byTitle.join(", ") }) : t("In none of your tracks"),
+    placeholder: byTitle.length ? t("By its title: {names}", { names: listOf(byTitle) }) : t("In none of your tracks"),
     options: [...(own ? [{ value: "", label: t("By its title") }] : []), ...huntTracks().map((tr) => ({ value: tr.id, label: trackName(tr) }))],
     onChange: (val) => editApp(a.id, { track: val }) });
 }

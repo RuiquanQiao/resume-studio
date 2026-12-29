@@ -4,7 +4,7 @@ import json
 import pytest
 
 from conftest import calls
-from test_ui import ART, browser_ctx, open_chat_tab, page_all, wait_until  # fixtures for the real, headless UI
+from test_ui import ART, browser_ctx, focus_is, open_chat_tab, page_all, wait_until  # fixtures for the real, headless UI
 
 pytestmark = pytest.mark.e2e
 
@@ -443,14 +443,14 @@ def test_the_chat_by_keyboard_and_for_a_screen_reader(page_all, server, fake_cla
     page.evaluate("openImage('data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=', '截图')")
     assert page.get_attribute(".img-view", "role") == "dialog"
     page.keyboard.press("Tab")
-    assert page.evaluate("document.querySelector('.img-view').contains(document.activeElement)")
+    focus_is(page, "document.querySelector('.img-view').contains(document.activeElement)")
     page.click(".img-view button")
-    assert page.evaluate("document.activeElement.id") == "chat-new"
+    focus_is(page, "document.activeElement.id", "chat-new")
     page.evaluate("() => { modal({ title: '确认？' }); }")
     page.wait_for_selector(".modal")
     for _ in range(4):
         page.keyboard.press("Tab")
-        assert page.evaluate("document.querySelector('.modal').contains(document.activeElement)")
+        focus_is(page, "document.querySelector('.modal').contains(document.activeElement)")
     page.keyboard.press("Escape")
     # floating over the work (a narrow window), Escape puts it away
     page.set_viewport_size({"width": 900, "height": 700})

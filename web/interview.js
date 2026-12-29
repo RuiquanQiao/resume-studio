@@ -33,7 +33,7 @@ const IV = {
 const IV_ORDER = ["intro", "entry", "tech", "behavior", "company", "reverse"];
 const ivCatName = (c) => ({ intro: t("Self-introduction"), entry: t("Your experience"), tech: t("Technical fundamentals"),
   behavior: t("Behavioural questions"), company: t("The company and the role"), reverse: t("Your questions for them") }[c] || c);
-const ivCatHint = (c) => ({ intro: t("The one-minute and three-minute versions, built for this role"),
+const ivCatHint = (c) => ({ intro: ivCur() && ivCur().app ? t("The one-minute and three-minute versions, built for this role") : t("The one-minute and three-minute versions"),
   entry: t("What the interviewer will drill into on each entry of the resume; shared by every application it goes out with"),
   tech: t("The fundamentals the role and your skills invite"), behavior: t("Teamwork, conflict, failure, pressure; answered in STAR order"),
   company: t("Why this company, why this role, what you know of their business"), reverse: t("What you ask at the end") }[c] || "");
@@ -663,7 +663,7 @@ function ivBankList(iv, all) {
       onclick: () => { IV.hidden = !IV.hidden; store("iv-hidden", IV.hidden ? "1" : null); IV.seen.clear(); paintInterview(); } },
     icon(IV.hidden ? "eyeOff" : "eye"), IV.hidden ? t("Show all answers") : t("Hide answers")));
   const groups = IV_ORDER.map((c) => (c === "entry" ? ivEntryGroup(iv) : ivCatGroup(iv, c))).filter(Boolean);
-  return h("div", { class: "iv-bank" }, predict, bar,
+  return h("div", { class: "iv-bank" }, predict, all.length > 0 && bar,
     groups.length ? groups : h("p", { class: "muted iv-none" }, t("No question is marked “{status}”.", { status: ivStatusName(IV.filter) })));
 }
 
@@ -739,7 +739,7 @@ function ivRow(src, path, q) {
     onclick: () => { IV.sel = { src, path }; paintInterview(); } },
   h("span", { class: "iv-dot " + st, role: "img", "aria-label": ivStatusName(st), title: ivStatusName(st) }),
   h("span", { class: "iv-qline" + (text ? "" : " ph") }, text || t("(no question written)")),
-  (q.asked || []).length > 0 && h("span", { class: "iv-asked", title: t("Asked in: {rounds}", { rounds: q.asked.join(", ") }) }, t("Asked")),
+  (q.asked || []).length > 0 && h("span", { class: "iv-asked", title: t("Asked in: {rounds}", { rounds: listOf(q.asked) }) }, t("Asked")),
   n > 0 && h("span", { class: "iv-fn", title: t("{n} follow-up", { n }, "{n} follow-ups") }, `+${n}`));
 }
 

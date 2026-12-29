@@ -1294,7 +1294,7 @@ function langSwitch() {
 // `count`: a number shown beside the title, the way the tabs show theirs.
 function card(title, sub, body, { cls = "", actions = null, fold = "", count = null } = {}) {
   const folded = !!fold && store("fold:" + fold) === "1";
-  const head = [h("h3", null, title), count != null && h("span", { class: "card-n" }, String(count)), sub && h("span", { class: "sub" }, sub)];
+  const head = [h("h3", null, title), count != null && h("span", { class: "card-n" }, typeof count === "number" ? num(count) : String(count)), sub && h("span", { class: "sub" }, sub)];
   const sec = h("section", { class: "card " + cls + (fold ? " card-foldable" : "") + (folded ? " folded" : "") },
     h("div", { class: "card-h" },
       fold ? h("button", { class: "card-fold", "aria-expanded": String(!folded), title: folded ? t("Show") : t("Hide"),
@@ -1381,7 +1381,7 @@ function openMonthPicker(anchor, label, value, pick, { yearOnly = false } = {}) 
         h("button", { type: "button", class: "btn icon sm ghost mp-next", "aria-label": t("Next year"), onclick: () => turn(1) }, icon("chevRight"))),
       grid,
       ...(set || yearOnly ? [h("div", { class: "mp-foot" },
-        yearOnly && h("button", { type: "button", class: "btn sm ghost mp-only", onclick: () => choose(String(year)) }, t("{year} only", { year })),
+        yearOnly && h("button", { type: "button", class: "btn sm ghost mp-only", onclick: () => choose(String(year)) }, t("{year} only", { year: String(year) })),
         set && h("button", { type: "button", class: "btn sm ghost", onclick: () => choose("") }, t("Clear")))] : []));
     if (focusSel) { const f = panel.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
   };
@@ -3391,7 +3391,7 @@ function paperWidthPx() {
 }
 
 function pageWidth() {
-  if (ui.zoom === "fit") return Math.max(240, $("#canvas").clientWidth - 48);
+  if (ui.zoom === "fit") return Math.max(160, $("#canvas").clientWidth - 48);   // the pages' own margins: "fit" never scrolls sideways
   return paperWidthPx() * ui.zoom;
 }
 

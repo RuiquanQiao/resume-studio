@@ -96,7 +96,7 @@ function relTime(epoch) {
   const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto", style: "short" });
   if (d < 60) return rtf.format(-Math.floor(d), "minute");
   if (d < 60 * 24) return rtf.format(-Math.floor(d / 60), "hour");
-  return new Date(epoch * 1000).toLocaleDateString(LOCALE);
+  return dbvYmd(new Date(epoch * 1000));   // as every other plain date in the window: 2026-12-17
 }
 // a narrow window (half a screen, down to the window's 760px): the chat floats over the work instead of taking
 // a column, opened and closed from the same Claude button; the docked choice (W.chat) is kept for a wide window
@@ -1187,7 +1187,7 @@ function stepLabel(s, result) {
     case "select": return [t("Choose {option} in {what}", { option: `“${clipText(s.option, 30)}”`, what })];
     case "press": return [t("Press {key}", { key: s.key })];
     case "scroll": return [t("Scroll the page")];
-    case "upload": return [t("Upload {files}", { files: (s.files || []).join(", ") })];
+    case "upload": return [t("Upload {files}", { files: listOf((s.files || [])) })];
     case "screenshot": return [t("Take a screenshot")];
     case "tabs": return [t("Look at the open tabs")];
     case "tab": return [t("Switch to another tab")];
@@ -1302,7 +1302,7 @@ function suggestionLabel(s) {
     const rules = (s.rules || []).map((r) => r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName).join(", ");
     return where ? t("don't ask again for {rules} ({where})", { rules, where }) : t("don't ask again for {rules}", { rules });
   }
-  if (s.type === "addDirectories") return t("and allow access to {dirs}", { dirs: (s.directories || []).join(", ") });
+  if (s.type === "addDirectories") return t("and allow access to {dirs}", { dirs: listOf((s.directories || [])) });
   if (s.type === "session") return t("and don't ask again in this chat");                       // Codex: for this session
   if (s.type === "rule") return t("don't ask again for {rules}", { rules: (s.rules || []).join(" ") });   // Codex: an exec-policy rule
   if (s.type === "option") return s.label;                                                     // an ACP agent's own wording
@@ -1526,7 +1526,7 @@ function renderQueue() {
   const q = ui.chat.queue || [];
   box.classList.toggle("hidden", !q.length);
   box.replaceChildren(...q.map((item) => h("div", { class: "cq-item" },
-    h("span", { class: "cq-tag" }, t("Queued")), h("span", { class: "cq-text" }, item.msg.text || (item.msg.files || []).map((f) => f.name).join(", ")),
+    h("span", { class: "cq-tag" }, t("Queued")), h("span", { class: "cq-text" }, item.msg.text || listOf((item.msg.files || []).map((f) => f.name))),
     h("button", { type: "button", class: "btn icon sm ghost", title: t("Don't send"), onclick: () => api("DELETE", `/api/chats/${ui.chat.id}/queue/${item.id}`).catch((e) => toast(e.message)) }, icon("x")))));
 }
 

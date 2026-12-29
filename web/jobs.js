@@ -163,7 +163,7 @@ function connectCard(st) {
     })) : null,
     p.state === "error" && h("pre", { class: "connect-err" }, p.error || ""),
     missing.length > 0 && !running && h("div", { class: "note-bar warn" }, icon("alert"), h("span", { class: "nb-text" },
-      t("{tools} not found on this computer. {name} needs git and Node.js 22 or newer.", { tools: missing.join(", "), name: st.tool.name }))),
+      t("{tools} not found on this computer. {name} needs git and Node.js 22 or newer.", { tools: listOf(missing), name: st.tool.name }))),
     h("div", { class: "connect-acts" },
       h("button", { class: "btn primary", "aria-busy": running && "true", disabled: running || missing.length > 0, onclick: installTool }, running ? t("Installing") : t("Install {name}", { name: st.tool.name })),
       h("button", { class: "btn", disabled: running, onclick: useToolFolder }, icon("folderOpen"), t("I already have it…"))),
@@ -175,7 +175,7 @@ function jobsBanners(st) {
   const bad = (st.checks || []).filter((c) => !c.ok);
   if (bad.length) {
     out.push(h("div", { class: "jobs-banner warn" }, icon("alert"),
-      h("span", { class: "nb-text" }, t("{name} changed something Resume Studio reads: {list}. Everything else keeps working.", { name: st.tool.name, list: bad.map((c) => t(CHECK_NAMES[c.id] || c.id)).join(", ") })),
+      h("span", { class: "nb-text" }, t("{name} changed something Resume Studio reads: {list}. Everything else keeps working.", { name: st.tool.name, list: listOf(bad.map((c) => t(CHECK_NAMES[c.id] || c.id))) })),
       h("button", { class: "btn sm", onclick: () => openSettings("jobs") }, t("Details"))));
   }
   const cv = st.cv || {};
@@ -254,7 +254,7 @@ function appRow(a, { inGroup = false } = {}) {
     inGroup ? null : scorePill(a),
     h("span", { class: "e-main" },
       h("span", { class: "e-title" }, inGroup ? a.role || "" : a.company || t("(no company)"),
-        !inGroup && !a.sent && (a.subsets || []).length > 0 && h("span", { class: "has-resume", title: t("Sending: {jobs}", { jobs: a.subsets.map((v) => v.label).join(", ") }) }, icon("file"))),
+        !inGroup && !a.sent && (a.subsets || []).length > 0 && h("span", { class: "has-resume", title: t("Sending: {jobs}", { jobs: listOf(a.subsets.map((v) => v.label)) }) }, icon("file"))),
       inGroup ? null : h("span", { class: "e-meta" }, a.role || "", a.sent && sentChip(a.sent))),
     h("span", { class: "app-side" }, stateChip(a), !inGroup && a.date && h("span", { class: "app-date" }, a.date.slice(5))));
 }

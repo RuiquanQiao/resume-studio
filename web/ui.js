@@ -10,6 +10,10 @@ const $ = (s, root = document) => root.querySelector(s);
 // window.I18N comes from /i18n.js (loaded first): {lang, dict, chosen, system, langs}.
 // Keys are the English text; t("Saved"), t("{n} entry", {n}, "{n} entries") for counts.
 const I18N = window.I18N || { lang: "en", dict: {}, langs: { en: "English" } };
+// a count as the interface's language writes it: 21,726
+const num = (n) => (Number.isInteger(n) && Math.abs(n) >= 1000 ? n.toLocaleString(I18N.lang) : String(n));
+// names side by side: Chinese and Japanese set 、 between them, never a comma
+const listOf = (xs) => xs.join(I18N.lang === "zh" || I18N.lang === "ja" ? "、" : ", ");
 function t(key, vars = {}, other = null) {
   const n = vars.n;
   const hit = I18N.lang !== "en" ? I18N.dict[key] : undefined;
@@ -19,7 +23,7 @@ function t(key, vars = {}, other = null) {
   else s = other != null && n !== 1 ? other : key;
   return s.replace(/\{(\w+)\}/g, (m, k, at) => {
     if (!(k in vars)) return m;
-    let v = String(vars[k]);
+    let v = typeof vars[k] === "number" ? num(vars[k]) : String(vars[k]);
     // Chinese sets a space between Han characters and a Latin word or number ("补齐 English 版")
     if (I18N.lang === "zh" && v) {
       if (HAN.test(s[at - 1] || "") && LATIN.test(v[0])) v = " " + v;

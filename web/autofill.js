@@ -860,7 +860,7 @@ function skillsCard(v, local, base, ref, busy) {
       h("div", { class: "ff" }, h("div", { class: "ff-name" }, t("One per line"), bad && h("span", { class: "ff-unsaved", role: "status" }, t("Not saved")), h("span", { class: "spacer" }),
         h("span", { class: "ff-count" }, t("{n} skill", { n: (local.skills || []).length }, "{n} skills"))), ta),
       ref.skills.length > 0 && h("div", { class: "ff-ref" }, h("span", { class: "ff-k" }, t("In your resume, not here yet:")), " ",
-        h("span", { class: "ffr-v" }, ref.skills.join(", ")),
+        h("span", { class: "ffr-v" }, listOf(ref.skills)),
         h("button", { type: "button", class: "linkish", disabled: busy, onclick: () => editCopy({ op: "add_skills", skills: ref.skills }) }, t("Add them"))))));
 }
 
@@ -1102,7 +1102,7 @@ function siteDialog(s) {
       h("div", { class: "field" }, h("label", { for: "site-notes" }, t("Notes for the AI"),
         h("span", { class: "hint" }, t("Optional: where things are on this site, what to watch out for. The AI reads them every time"))), notes),
       s && !s.preset && h("p", { class: "muted" }, s.learned
-        ? t("The AI learned what this site has when it last read it: {list}.", { list: s.sections.map((x) => t(SECTION_NAMES[x] || x)).join(", ") })
+        ? t("The AI learned what this site has when it last read it: {list}.", { list: listOf(s.sections.map((x) => t(SECTION_NAMES[x] || x))) })
         : t("The AI works out which sections and limits this site has the first time it reads it.")),
       h("div", { class: "acts" },
         s && !co && h("button", { class: "btn danger-soft", onclick: () => { close(); removeSite(s); } }, icon("trash"), t("Remove from the list")),

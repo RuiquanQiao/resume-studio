@@ -43,7 +43,7 @@
   --r: 9px;
   --r-sm: 7px;
   --font: "Noto Sans SC", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
-  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, "Noto Sans SC", ui-monospace, monospace;   /* Han has no monospace face here: the interface's own, never the system's serif */
   /* the type scale: four roles, set by name everywhere (no other size anywhere in the app; tests/e2e/layout_check.js
      fails on any other size on screen, and tests/test_type_scale.py on a size written as a number).
      Pick the role by what the text does, never by "it should look quieter": quieter is colour (--text-2/3), not size.
@@ -92,6 +92,9 @@
 }
 
 * { box-sizing: border-box; }
+/* what has no focus style of its own takes the interface's, never the browser's black ring; a box focused only because it scrolls takes none */
+:where(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+:where(.hunt-scroll, .fill-wrap, .iv-list, .iv-detail, .plan-scroll, .settings-body, .pane):focus-visible { outline: none; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: var(--fs-body)/1.65 var(--font); display: flex; flex-direction: column; overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -456,7 +459,7 @@ body[data-ws="resume"][data-preview="off"][data-chat="off"] .workspace { grid-te
 .ed-acts { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 @container (max-width: 760px) {
   .hunt-wrap .ed-head { flex-wrap: wrap; row-gap: 8px; }
-  .hunt-wrap .ed-head h1 { flex: 1 1 0; }   /* shares its line with the logo and the id */
+  .hunt-wrap .ed-head h1 { flex: 0 1 auto; max-width: calc(100% - 120px); }   /* shares its line with the logo and the id */
   .hunt-wrap .ed-acts { flex-basis: 100%; justify-content: flex-end; }
 }   /* company / role: the role must never be the part cut off */
 .ed-head .id { font: var(--fs-meta) var(--mono); color: var(--text-2); padding: 2px 7px; border-radius: 5px; background: var(--hover); }
@@ -528,6 +531,7 @@ body[data-ws="resume"][data-preview="off"][data-chat="off"] .workspace { grid-te
 .polish-box { display: flex; gap: 8px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .polish-box input { flex: 1; border: 1px solid transparent; border-radius: var(--r-sm); padding: 6px 10px; background: var(--fill); }
 .banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border-radius: var(--r); font-size: var(--fs-body); }
+.banner > svg.i + span { flex: 1 1 140px; min-width: 0; }   /* beside its icon in a narrow page, not under it */
 .banner-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }   /* a notice's answers stay side by side, below its text when there is no room */
 .banner.warn { background: var(--bad-soft); color: var(--bad); }
 .banner.info { background: var(--accent-soft); color: var(--text); }
@@ -549,6 +553,11 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 @container (max-width: 520px) {
   .contacts .lr { grid-template-columns: 96px 1fr 30px; grid-template-areas: "label value del" ". url ."; margin-bottom: 10px; }
   .contacts .lr.job { grid-template-columns: 22px 96px 1fr 30px; grid-template-areas: "check label value del" ". url url ."; }
+}
+/* narrower still (a laptop with chat, outline and preview open) a 160px box cut the e-mail address: each on its own row */
+@container (max-width: 380px) {
+  .contacts .lr { grid-template-columns: minmax(0, 1fr) 30px; grid-template-areas: "label del" "value value" "url url"; gap: 4px 6px; margin-bottom: 14px; }
+  .contacts .lr.job { grid-template-columns: 22px minmax(0, 1fr) 30px; grid-template-areas: "check label del" ". value value" ". url url"; }
 }
 /* sections: likewise, the type switch goes under the title when the editor is narrow */
 .section-rows { container-type: inline-size; }
@@ -588,9 +597,13 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
   .preview-toolbar { gap: 4px; padding: 8px; }
   .preview-toolbar .lbl { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #layout-toggle { width: 30px; padding: 0; }
-  .zoom-label { min-width: 44px; padding: 0 4px; }
+  .preview-toolbar .zoom-label { min-width: 44px; padding: 0 4px; }
 }
-@container (max-width: 480px) { .zoom { display: none; } }
+/* narrow: the template gives up width before the layout button drops to a row of its own */
+@container (max-width: 360px) {
+  .preview-toolbar #tpl-select { width: 96px; flex-basis: 96px; }
+  .pt-end { flex: 1 1 100%; }
+}
 .zoom { display: inline-flex; align-items: center; }
 .zoom-label { min-width: 52px; font-variant-numeric: tabular-nums; }
 /* taller than the pane on a low window: it scrolls by itself rather than pushing the controls out of the pane */
@@ -666,7 +679,12 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .hist-row > .btn, .hist-done { flex-shrink: 0; }
 .hist-done { font-size: var(--fs-meta); padding-top: 4px; }
 .hist-diff { margin-top: 6px; font-size: var(--fs-meta); }
-.hist-diff summary { cursor: pointer; color: var(--text-2); overflow-wrap: anywhere; }
+/* a fold's mark is the interface's chevron, never the browser's triangle */
+:is(.hist-diff, .co-site-proof) > summary { display: flex; align-items: flex-start; gap: 4px; cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+:is(.hist-diff, .co-site-proof) > summary::-webkit-details-marker { display: none; }
+:is(.hist-diff, .co-site-proof) > summary > svg.i { flex: none; width: 13px; height: 13px; margin-top: 4px; color: var(--text-3); transition: transform .15s; }
+:is(.hist-diff, .co-site-proof)[open] > summary > svg.i { transform: rotate(90deg); }
+.hist-diff > summary { color: var(--text-2); }
 .hist-field { display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 6px 0 0; }
 .hist-k { color: var(--text-3); }
 .hist-before, .hist-after { white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--r-sm); padding: 4px 6px; max-height: 160px; overflow-y: auto; }
@@ -1128,7 +1146,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px va
 .inline-confirm { margin-top: 10px; padding: 10px 12px; border-radius: var(--r); border: 1px solid var(--accent); background: var(--accent-soft); font-size: var(--fs-meta); }
 .inline-confirm p { margin: 4px 0 8px !important; }
 .modal.settings { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 88vh; max-height: 88vh; overflow: hidden; }
-.modal.settings .settings-body { min-height: 0; margin-right: -20px; padding-right: 20px; overflow-y: auto; overscroll-behavior: contain; }
+.modal.settings .settings-body { min-height: 0; margin: 0 -20px 0 -4px; padding: 0 20px 0 4px; overflow-y: auto; overscroll-behavior: contain; }
 .modal.settings > .acts { padding-top: 12px; margin-top: 4px; background: var(--panel); }
 
 /* ================================================================ workspaces: Resume | Job search */
@@ -1474,7 +1492,8 @@ mark.w-add { background: color-mix(in srgb, var(--ok) 30%, transparent); }
 .dl-fold:hover { color: var(--accent); background: var(--hover); }
 .fill-foot { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 28px; border-top: 1px solid var(--line); background: var(--panel); }
 .fill-foot .ff-sum { font-weight: 600; }
-@media (max-width: 1100px) { .fill-wrap { --page-pad: 16px; padding: 18px var(--page-pad) 24px; } .fill-foot { padding: 10px 16px; } .fi-body { padding-left: 14px; } .fi-note { margin-left: 14px; } }
+@media (max-width: 720px) { .fill-wrap { --page-pad: 16px; padding: 18px var(--page-pad) 24px; } .fill-foot { padding: 10px 16px; } }   /* the tabs' own edge (.hunt-bar), at every width */
+@media (max-width: 1100px) { .fi-body { padding-left: 14px; } .fi-note { margin-left: 14px; } }
 
 /* ---- a subset's versions: the chip next to the subset picker, the history page, the preview banner */
 .vchip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: var(--fs-meta); white-space: nowrap; cursor: pointer; }
@@ -1578,8 +1597,9 @@ mark.w-add { background: color-mix(in srgb, var(--ok) 30%, transparent); }
 .hunt-wrap { --page-pad: 28px; width: 100%; padding: 16px var(--page-pad) 28px; display: flex; flex-direction: column; gap: 12px; }
 .hunt-wrap.is-page { gap: 0; }
 .hunt-back { align-self: center; }
+.iv-filter .seg button { padding: 0 6px; }
 .hunt-head h1 { margin: 0 0 4px; font-size: var(--fs-title); font-weight: 600; letter-spacing: -.1px; }
-.hunt-head p { margin: 0; color: var(--text-2); font-size: var(--fs-body); line-height: 1.55; max-width: 720px; text-wrap: pretty; }
+.hunt-head p { margin: 0; color: var(--text-2); font-size: var(--fs-body); line-height: 1.55; max-width: 860px; text-wrap: balance; }
 .hunt-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 /* a toolbar's buttons are controls, at the controls' size (14px, 30px high, like the search box beside them), even where
    they are made as .btn.sm for use elsewhere */
@@ -1780,6 +1800,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .dbv-in .c-date.late { color: var(--warn); }
 .dbv-view .c-link { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
 .dbv-view .c-link:hover { text-decoration: underline; }
+:is(.dbv-td.wrap, .dbv-cardprop) .c-link { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }   /* a long address says enough in three lines; its tip has it whole */
+/* a status over two lines breaks in its middle ("需要 / 登录"), not one character short */
+.dbv-td.wrap .dbv-in > :is(.state-chip, .badge, .fs-status) { text-wrap: balance; }
 .htable.dbv tbody tr { cursor: default; }
 /* a long table's rows in blocks (dbvBlocks): a line between one block and the next, as between any two rows; a block
    not drawn yet is one empty row of its height */
@@ -1935,7 +1958,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* the source goes to a line of its own when the operator's text needs the width, never squeezing it */
 .co-site-whose .src-link { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .co-site-proof { color: var(--text-3); min-width: 0; }
-.co-site-proof summary { cursor: pointer; overflow-wrap: anywhere; }
 .co-site-proof-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 4px 0 2px 14px; color: var(--text-2);
   white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .co-site-notes { margin-left: 0; } }
@@ -1945,6 +1967,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* ---- open postings: the scan's news, the open-roles chip, a company's list ---- */
 .role-chip.open-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-2); }
 .role-chip.open-chip svg.i { width: 13px; height: 13px; }
+/* the counts are the point of it: in a narrow column "35 new" goes under "35 open", neither cut to "35 …" */
+.dbv-td.wrap .open-chip { flex-wrap: wrap; height: auto; min-height: 24px; padding: 2px 8px; gap: 2px 6px; }
+.dbv-td.wrap .open-chip :is(.rc-name, .rc-new) { flex: none; overflow: visible; }
 .role-chip .rc-new { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-meta); line-height: 16px; }
 .scan-news { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg);
   background: var(--panel); font-size: var(--fs-body); }
@@ -2000,7 +2025,7 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .planspace { position: relative; display: flex; min-height: 0; min-width: 0; background: var(--panel); }
 .plan-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 .plan-scroll.editing { overflow: hidden; display: flex; }
-.plan-empty .load-failed, .iv-loading .load-failed { max-width: 440px; text-align: center; overflow-wrap: anywhere; }
+.plan-empty > .load-failed, .iv-loading > .load-failed { max-width: 440px; text-align: center; overflow-wrap: anywhere; }
 .load-failed p, .plan-empty .load-failed p { margin: 0 0 6px; }
 .plan-empty { min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
 .plan-empty p { margin: 0 0 6vh; max-width: 440px; text-align: center; font-size: var(--fs-head); line-height: 1.7; color: var(--text-2); text-wrap: balance; }
@@ -2221,6 +2246,9 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .dbv-pin.many .dbv-pindot { min-width: 26px; height: 26px; }
 .dbv-pin.hq .dbv-pindot { background: var(--panel); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 2px var(--panel); }
 .dbv-pinlabel { padding: 1px 6px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--panel) 88%, transparent); font-size: var(--fs-meta); box-shadow: var(--shadow-sm); }
+.dbv-pinlabel.under { visibility: hidden; }   /* another pin is there */
+.dbv-pin:is(:hover, :focus-visible) { z-index: 1; }
+.dbv-pin:is(:hover, :focus-visible) .dbv-pinlabel.under { visibility: visible; }
 .dbv-pin:hover .dbv-pinlabel, .dbv-pin:focus-visible .dbv-pinlabel { background: var(--panel); color: var(--accent); }
 .dbv-mapbtns { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
 .dbv-mapbtns .btn { background: var(--panel); box-shadow: var(--shadow-sm); }
@@ -2300,7 +2328,11 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 /* a cell that wraps its text (a relation column, or wrap turned on): its skills wrap too, none cut off */
 .dbv-td.wrap .trk-tags.c-skills { flex-wrap: wrap; overflow: visible; }
 .dbv-td.wrap .trk-tags.c-skills > .trk-tag { flex: 0 1 auto; min-width: 0; }   /* one longer than the cell is cut with an ellipsis, inside it */
+.dbv-cardprop > .trk-tags.c-skills { flex-wrap: wrap; overflow: visible; }
+.dbv-cardprop > .trk-tags.c-skills > .trk-tag { max-width: 100%; }
 .trk-tags.c-skills > .trk-tag { flex: none; }
+.cell-more { border: 0; font-family: inherit; color: var(--accent); cursor: pointer; }
+.cell-more:hover { background: var(--accent-soft); }
 /* the skills a role's description asks for, on its page: each one taken off with its ×, more typed after them */
 .sk-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sk-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 24px; padding: 0 2px 0 8px; border-radius: 6px; background: var(--hover); color: var(--text); font-size: var(--fs-meta); }
@@ -2376,6 +2408,9 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .trk-segs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 9px; background: var(--hover); border: 1px solid var(--line); max-width: 100%; }
 .trk-seg { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2);
   font: inherit; cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trk-seg-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a long name ends in …, its count stays */
+.trk-seg .n { flex: none; }
+.picked-tracks { display: flex; min-width: 0; }
 .trk-seg:hover { color: var(--text); }
 .trk-seg.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm); }
 .trk-seg .n { font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -2688,7 +2723,6 @@ body[data-ws="interview"][data-chat="off"] .workspace { grid-template-columns: m
 .iv-filter .iv-hide { margin-left: auto; }
 /* a long language in a narrow column: the choices wrap inside their track rather than run past the column */
 .iv-filter .seg { flex-wrap: wrap; max-width: 100%; }
-.iv-filter .seg button { padding: 0 8px; }
 .iv-filter .iv-hide.on { color: var(--accent); }
 .iv-none { padding: 24px 4px; text-align: center; }
 
@@ -2989,7 +3023,8 @@ details.iv-sec[open] > summary .iv-shint { display: none; }
 .ffm-said .linkish { text-align: left; }
 .ffm-val { display: inline-flex; align-items: center; gap: 4px; }
 .ffm-val svg.i { width: 13px; height: 13px; color: var(--text-3); flex: none; }
-.ffm-own { width: 100%; }
+.ffm-own { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--panel); color: var(--text); font: inherit; }
+.ffm-own:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 @container (max-width: 620px) {
   .ffm-head { display: none; }
   .ffm-row { grid-template-columns: 1fr; gap: 6px; }
