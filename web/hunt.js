@@ -3390,36 +3390,33 @@ function timeline(events, apps) {
 let pendingTracker, pendingDaily;
 function trackerField() {
   const name = jobsTool().name;
-  const box = h("div", { class: "field", id: "tracker-settings" });
+  const box = h("div", { class: "set-lines", id: "tracker-settings" });
   const paint = () => keepFocus(box, () => {
     const d = H.data || {};
     const v = pendingTracker || d.tracker || "studio";
     // with career-ops off (Settings → Plugins) there is one tracker, so no choice to show
     const co = jobsOn() && jobsPending.on !== false;
-    box.replaceChildren(...[   // replaceChildren writes false and null as text: they are dropped first
-      h("label", null, t("Applications tracker"), h("span", { class: "hint" }, t("Where the roles you send go; the Applying workspace shows Resume Studio's either way"))),
-      !co && h("p", { class: "settings-note" }, t("Resume Studio's own tracker, next to your data file. Turn on {name} under Plugins to send rows to its tracker too.", { name })),
-      co && uiSeg([{ value: "studio", label: t("Resume Studio") }, { value: "career-ops", label: name }], v, (x) => { pendingTracker = x; paint(); }, { cls: "sm", label: t("Applications tracker") }),
-      co && h("p", { class: "settings-note" }, v === "career-ops"
-        ? (d.career_ops ? t("Roles you mark as sent also get a row in {name}'s tracker (its pipeline, follow-ups and stats see them).", { name })
-          : t("{name} isn't connected yet: roles go into Resume Studio's tracker until it is.", { name }))
-        : t("Everything stays in Resume Studio's own tracker, next to your data file. {name} keeps its own rows.", { name })),
-      (() => { const on = pendingDaily ?? ((d.scan || {}).daily === true);   // off until the user turns it on
-        return h("button", { type: "button", class: "check-row", id: "daily-scan", role: "checkbox", "aria-checked": String(on),
-          onclick: () => { pendingDaily = !on; paint(); } }, h("span", { class: "check" + (on ? " on" : "") }),
-        h("span", null, t("Scan the companies' sites once a day, when the window opens"), h("span", { class: "hint" }, t("by their providers and recorded routes; never AI, so a site with no scan route is left out")))); })()].filter(Boolean));
+    const daily = pendingDaily ?? ((d.scan || {}).daily === true);   // off until the user turns it on
+    box.replaceChildren(
+      setSwitch(daily, () => { pendingDaily = !daily; paint(); settingsSave(); }, t("Scan the companies' sites once a day, when the window opens"),
+        t("by their providers and recorded routes; never AI, so a site with no scan route is left out"), { id: "daily-scan" }),
+      setGroup(t("Applications tracker"), t("Where the roles you send go; the Applying workspace shows Resume Studio's either way"),
+        ...(co ? [radioGroup(t("Applications tracker"), [
+          { value: "studio", label: t("Resume Studio"), note: t("Everything stays in Resume Studio's own tracker, next to your data file. {name} keeps its own rows.", { name }) },
+          { value: "career-ops", label: name, note: d.career_ops ? t("Roles you mark as sent also get a row in {name}'s tracker (its pipeline, follow-ups and stats see them).", { name })
+            : t("{name} isn't connected yet: roles go into Resume Studio's tracker until it is.", { name }) }], v,
+        (x) => { pendingTracker = x; paint(); settingsSave(); }, (o) => [h("span", { class: "set-dot" }), setText(o.label, o.note)], "set-list")]
+          : [h("p", { class: "settings-note" }, t("Resume Studio's own tracker, next to your data file. Turn on {name} under Plugins to send rows to its tracker too.", { name }))])));
   });
   paint();
-  box.repaint = paint;   // Settings → Plugins turning career-ops on or off changes what it offers
   if (!H.data) loadHunt({ quiet: true }).then(paint);
   return box;
 }
-
 async function applyTracker() {
   if (pendingDaily !== undefined) {
     const v = pendingDaily;
     await api("PUT", "/api/hunt/scan-settings", { daily: v });
-    pendingDaily = undefined;
+    if (pendingDaily === v) pendingDaily = undefined;
     if (H.data && H.data.scan) H.data.scan.daily = v;
   }
   if (pendingTracker === undefined) return;
@@ -3428,7 +3425,7 @@ async function applyTracker() {
     const r = await api("PUT", "/api/hunt/settings", { tracker: v });
     if (H.data) H.data.tracker = r.tracker;
   }
-  pendingTracker = undefined;
+  if (pendingTracker === v) pendingTracker = undefined;
 }
 
 

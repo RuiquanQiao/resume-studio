@@ -108,7 +108,7 @@ with the C# compiler that ships with Windows.
     version and pinned on every role.
   - **Platforms**: your online profiles (below).
   - Tell Claude in the chat on the left what happened ("Xinghe 一面过了") and it updates the tables through
-    `scripts/hunt.py`. Settings → Applications tracker can also copy sent roles into career-ops' tracker.
+    `scripts/hunt.py`. Settings → Applying can also copy sent roles into career-ops' tracker.
     The design and where it is going: [docs/JOB_HUNT.md](docs/JOB_HUNT.md).
 - **Plan (Ctrl+4)**: one document you work out with Claude, so what you sort out together outlasts the chat:
   where you stand, the easiest way forward, and your progress against what you set yourself. It has no

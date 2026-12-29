@@ -38,6 +38,13 @@ WEB = ROOT / "web"
 LOCAL = ROOT / ".local"   # this computer's app preferences (git-ignored); scripts/_bootstrap.py reads it too
 
 
+# what Settings → Appearance offers (web/looks.js draws it, web/looks.css and style.css hold the values); the first of
+# each is what the window wears until something is picked
+LOOKS = {"look": ("notion", "linear", "pi", "things", "studio"),
+         "theme": ("system", "light", "dark", "sepia", "mint"),
+         "text": ("md", "sm", "lg")}
+
+
 @dataclass
 class Instance:
     app: App          # the app the HTTP server was bound to; after a switch it forwards to the new one
@@ -267,8 +274,13 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
         """Loaded in the page's <head>: in the window with its own title bar, the header keeps room on its
         right for the minimize / maximize / close buttons before anything is drawn."""
         on = bool(inst.titlebar.get("on"))
-        return TextResponse("document.documentElement.classList.toggle('own-titlebar', %s);\n"
-                            % ("true" if on else "false"), "application/javascript")
+        return TextResponse("document.documentElement.classList.toggle('own-titlebar', %s);\nwindow.LOOK = %s;\n"
+                            % ("true" if on else "false", json.dumps(looks())), "application/javascript")
+
+    def looks() -> dict:
+        """The style, light or dark, and the text size (Settings → Appearance); what the file has wrong is the default."""
+        kept = prefs.load()
+        return {k: kept[k] if kept.get(k) in allowed else allowed[0] for k, allowed in LOOKS.items()}
 
     @app.route("PUT", "/api/prefs")
     def set_prefs(req):
@@ -280,8 +292,24 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
             i18n.set_lang(prefs.ui_lang())
         if "ai_new_chat" in b:
             prefs.save(ai_new_chat=bool(b["ai_new_chat"]))
-        return {"ui_lang": i18n.current(), "chosen": prefs.load().get("ui_lang"),
+        picked = {k: b[k] for k in LOOKS if k in b}
+        if any(v not in LOOKS[k] for k, v in picked.items()):
+            raise HttpError(400, "unknown look")
+        if picked:
+            prefs.save(**picked)
+        return {"ui_lang": i18n.current(), "chosen": prefs.load().get("ui_lang"), **looks(),
                 "ai_new_chat": prefs.load().get("ai_new_chat") is not False}
+
+    @app.route("POST", "/api/window-colors")
+    def window_colors(req):
+        """The window's own buttons are painted by Windows' side of it (native/TitleBar.cs): in the header's colours,
+        whichever style the page wears. `bg` and `fg` are 0xRRGGBB. In a browser there are none to paint."""
+        b = req.json() or {}
+        fn: Callable | None = inst.titlebar.get("colors")
+        if fn and all(isinstance(b.get(k), int) and 0 <= b[k] <= 0xFFFFFF for k in ("bg", "fg")):
+            fn(b["bg"], b["fg"])
+            return {"ok": True}
+        return {"ok": False}
 
     @app.route("POST", "/api/focus")
     def focus(req):

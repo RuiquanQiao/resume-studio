@@ -37,7 +37,7 @@ python "<skill>/scripts/studio.py" --window
   it again is safe.
 - A missing data file is created as an empty skeleton in the computer's language (resume language and
   default section titles). For another file add `--data <absolute path>`; it applies to this run only.
-  In the window, Settings → Data file shows the file and opens or starts another one (remembered).
+  In the window, Settings → Data shows the file and opens or starts another one (remembered).
 - Without a desktop (or when the user asks for the browser) drop `--window`: it opens in the browser
   and prints `UI running at http://...`.
 - Every dependency lives in `<skill>/.venv` and pip's cache in `<skill>/.cache`; the first run creates
@@ -429,7 +429,7 @@ python scripts/hunt.py apply P12                          # the user goes for po
   an order of preference (志愿, `order` 1, 2, …). `sent <company>` keeps the company's subset as a version
   (unless it already is one) and pins `{subset, n}` on every role there not sent yet. Submitting on the site
   is always the user's own click; mark it sent only when they say so.
-- **Which tracker**: Settings → Applications tracker. With career-ops chosen, roles marked sent also get a
+- **Which tracker**: Settings → Applying → Applications tracker. With career-ops chosen, roles marked sent also get a
   row in its tracker through its own path (`reserve-report-num.mjs`, a headed TSV per row in
   `batch/tracker-additions/`, `merge-tracker.mjs`); the Applying workspace shows Resume Studio's either way.
 - Never delete a company or an application yourself: that is the user's, in the window.

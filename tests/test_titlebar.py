@@ -179,3 +179,16 @@ def test_the_page_says_when_its_first_screen_is_drawn():
     js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     main = js[js.index("(async function main()"):]
     assert main.index('"/api/drawn"') > main.index("initWorkspaces();")
+
+
+def test_the_window_buttons_wear_the_headers_colours(server):
+    """Settings → Appearance: the page says which colours its header has; Windows' side paints the buttons in them."""
+    assert server.req("POST", "/api/window-colors", {"bg": 0, "fg": 1})[1] == {"ok": False}        # in a browser
+    bar = TB.Detached()
+    server.inst.titlebar["colors"] = lambda bg, fg: bar.SetColors(bg, fg)
+    try:
+        assert server.req("POST", "/api/window-colors", {"bg": 0xF6F0DF, "fg": 0x33291A})[1] == {"ok": True}
+        assert {0xF6F0DF, 0x33291A} <= {bar.TestColor(i) for i in range(5)}
+        assert server.req("POST", "/api/window-colors", {"bg": "red", "fg": -1})[1] == {"ok": False}
+    finally:
+        server.inst.titlebar.clear()

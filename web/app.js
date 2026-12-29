@@ -2187,70 +2187,9 @@ function openLangMenu(anchor) {
   ], { align: "end", focusFirst: true });
 }
 
-// App preferences belong to this computer (<skill>/.local/prefs.json), not to the resume, so they
-// live behind the gear in the top bar (Ctrl+,) instead of on a resume page.
-let closeSettings = () => {};
-// a language picked in Settings waits for "Done" (Escape or a click outside drop it)
-let pendingUiLang, uiLangSaved = false;
-async function applyUiLang() {
-  if (pendingUiLang !== undefined) {
-    const code = pendingUiLang;
-    if (code !== (I18N.chosen || null)) { await api("PUT", "/api/prefs", { ui_lang: code }); uiLangSaved = true; }
-    pendingUiLang = undefined;
-  }
-  return uiLangSaved;   // saved but not shown yet: the page still has to reload
-}
-function openSettings(section = null) {
-  const root = $("#modal-root");
-  if (root.firstChild) return;
-  pendingUiLang = undefined;
-  const done = async () => {
-    try { await applyAgentSetting(); await applyAiNewChat(); await applyJobsSettings(); await applyTracker(); await applyPlugins(); } catch (e) { toast(t("Save failed: {error}", { error: e.message })); return; }
-    try { if (await applyUiLang()) { await saveDraft(); await ivFlushAll(); location.reload(); return; } }
-    catch (e) { toast(t("Save failed: {error}", { error: e.message })); return; }
-    close();
-  };
-  const close = () => {
-    for (const k of Object.keys(jobsPending)) delete jobsPending[k];
-    pendingTracker = undefined; pendingDaily = undefined; pendingPlugins = {};
-    pendingUiLang = undefined; pendingAgentSetting = undefined; pendingAiNewChat = undefined; closeSettings = () => {}; root.replaceChildren(); document.removeEventListener("keydown", onKey); $("#settings-btn").focus(); };
-  closeSettings = close;
-  // bubble phase: an open dropdown takes Escape first (it stops the event in the capture phase)
-  // a plugin's own page goes back to the list first, as its Back button does
-  const onKey = (e) => { if (e.key !== "Escape") return; const sub = $(".settings-sub", root); if (sub && sub.back) sub.back(); else close(); };
-  document.addEventListener("keydown", onKey);
-  root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close()) },
-    h("div", { class: "modal settings", role: "dialog", "aria-modal": "true", "aria-label": t("Settings") },
-      // a plugin's own page takes the place of this list (web/plugins.js openPluginPage)
-      h("div", { class: "settings-body" }, h("div", { class: "settings-main" },
-      h("h3", null, t("Settings")),
-      h("p", null, t("These belong to this computer, not to your resume.")),
-      agentSettingsField(),
-      aiNewChatField(),
-      h("div", { class: "field" }, h("label", null, t("App language"), h("span", { class: "hint" }, t("The language of this window; it follows your computer unless you pick one"))), uiLangPicker()),
-      h("div", { class: "field" }, h("label", null, t("Data file"), h("span", { class: "hint" }, t("Your resume is this file; companies, applications, the plan and chats are in the resume-studio-data folder next to it. The window opens it next time too"))),
-        h("div", { class: "data-path" }, S.data_path),
-        h("div", { class: "row wrap" },
-          h("button", { class: "btn sm", onclick: () => api("POST", "/api/reveal", { path: S.data_path }) }, icon("external"), t("Show in the file manager")),
-          h("button", { class: "btn sm", onclick: () => changeDataFile("open") }, icon("folderOpen"), t("Open another…")),
-          h("button", { class: "btn sm", onclick: () => changeDataFile("new") }, icon("plus"), t("New…"))),
-        h("div", { class: "row wrap" },
-          h("button", { class: "btn sm", onclick: exportData }, icon("download"), t("Export all as a zip…")),
-          h("button", { class: "btn sm", onclick: () => changeDataFile("move") }, icon("folder"), t("Move to another folder…")))),
-      trackerField(),
-      pluginsSettingsField())),
-      h("div", { class: "acts" }, h("button", { class: "btn primary", onclick: done }, t("Done"))))));
-  setTimeout(() => {
-    if (section === "jobs") openPluginPage("career-ops");
-    else $(".modal .select", root)?.focus();   // the dialog may be drawn anew or closed by then (a slow machine)
-  }, 0);
-}
-
 // Work on another data file in this same window. Chats and history live next to each file, so
 // they switch too; a reply Claude is still writing would be cut off, hence the question first.
 async function changeDataFile(mode) {
-  // the reload below would drop a language picked a moment ago in the same dialog
-  try { await applyUiLang(); } catch (e) { toast(t("Save failed: {error}", { error: e.message })); return; }
   if (ui.chat.running) {
     closeSettings();
     if (!(await modal({ title: t("Switch data file?"), message: t("The AI is still working in the chat. Switching files stops it."), ok: t("Switch"), danger: true }))) return;
@@ -2275,16 +2214,6 @@ async function exportData() {
   try { r = await api("POST", "/api/data-export"); }
   catch (e) { toast(e.message); return; }
   if (r.path) toast(t("Exported {n} files to {path}", { n: r.files, path: r.path }), { ms: 6000 });
-}
-
-// The window's own language: the computer's unless the user picks one; "Done" reloads the page to apply it.
-function uiLangPicker() {
-  const sys = I18N.langs[I18N.system] || I18N.system;
-  const sel = uiSelect({ cls: "field-select", label: t("App language"), menuWidth: 260, value: I18N.chosen || null,
-    options: [{ value: null, label: t("Follow the computer ({lang})", { lang: sys }) },
-      ...Object.entries(I18N.langs).map(([code, name]) => ({ value: code, label: name, hint: code }))],
-    onChange: (code) => { pendingUiLang = code; } });
-  return sel.el;
 }
 
 function sectionsForm() {
@@ -3549,7 +3478,7 @@ function wire() {
   $("#tpl-slot").replaceWith(ui.w.tpl.el);
   $("#layout-toggle").prepend(icon("sliders"));
   $("#settings-btn").append(icon("settings"));
-  $("#settings-btn").onclick = openSettings;
+  $("#settings-btn").onclick = () => openSettings();
   $("#layout-toggle").onclick = () => { ui.layoutOpen = !ui.layoutOpen; store("layoutOpen", ui.layoutOpen ? "1" : "0"); renderPreviewToolbar(); };
   $("#zoom-in").append(icon("zoomIn"));
   $("#zoom-out").append(icon("zoomOut"));
@@ -3646,8 +3575,11 @@ function cannotOpen(why) {
   // the first screen is drawn: the window, hidden until now, shows (resume/app.py /api/drawn). What loads next
   // (jobs, chats, the preview) waits until it is on screen: that work keeps Python busy, and a window shown
   // meanwhile drew its title bar late (2026-11-11)
+  await tellWindowColors();   // before it shows, or its buttons would change colour in sight
   await api("POST", "/api/drawn").catch(() => {});
   await onScreen();
+  const reopen = store("settingsAt");   // another language was picked there a moment ago (settings.js speak)
+  if (reopen) { store("settingsAt", null); openSettings(reopen); }
   if (!onResume) select("profile");
   const connected = connect();
   const chats = loadChats().catch(() => {});

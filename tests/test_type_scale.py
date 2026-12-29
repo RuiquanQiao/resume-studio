@@ -78,7 +78,7 @@ def _light(hex_: str) -> float:
 def test_the_status_colours_can_be_read_on_their_own_ground():
     """"Short", "1 line" and the red Delete were 3 to 4.2 : 1 on their tinted chips in the light theme."""
     css = (WEB / "style.css").read_text(encoding="utf-8")
-    themes = [_root_block(css), css.split("@media (prefers-color-scheme: dark)", 1)[1]]
+    themes = [_root_block(css), css.split('[data-theme="dark"] {', 1)[1]]
     for theme in themes:
         for name in ("ok", "bad", "warn", "violet"):
             ink, ground = (re.search(rf"--{n}:\s*(#[0-9a-f]{{6}})", theme).group(1) for n in (name, name + "-soft"))

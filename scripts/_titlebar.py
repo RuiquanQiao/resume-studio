@@ -58,6 +58,8 @@ def attach(window, on: dict, log=None) -> None:
 
             browser.load_url = load_with_regions
             bar.Install()
+            if hasattr(bar, "SetColors"):   # the page's header colours (resume/app.py /api/window-colors)
+                on["colors"] = lambda bg, fg: bar.SetColors(bg, fg)
             form.webview.ZoomFactorChanged += zoomed
             state["bar"] = bar
             on["on"] = True

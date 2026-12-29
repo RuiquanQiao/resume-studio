@@ -127,50 +127,51 @@ function agentOf(id = chatAgentId()) {
 function agentIconName(id) {
   return ({ claude: "agentClaude", codex: "agentCodex", qwen: "agentQwen", pi: "agentPi", dsh: "agentDeepSeek" })[id] || "chat";
 }
+// Settings → AI assistant: every agent in sight, with what it still needs before it can be used
 function agentSettingsField() {
-  const chosen = chatAgentId();
-  const select = uiSelect({ cls: "field-select agent-provider-select", label: t("Agent provider"), value: chosen, menuWidth: 420,
-    options: agentList().map((a) => ({
-      value: a.id, label: a.name, short: a.name,
-      mark: () => { const mark = icon(agentIconName(a.id)); mark.classList.add("agent-mark"); return mark; },
-      desc: !a.installed ? t("Install: {cmd}", { cmd: a.install }) : a.signed_in === false ? a.login : a.account || "",
-      hint: !a.installed ? t("Not installed") : a.signed_in === false ? t("Not signed in") : "",
-      hintClass: !a.installed || a.signed_in === false ? "warn" : "",
-    })),
-    onChange: (id) => { pendingAgentSetting = id; },
-  });
-  pendingAgentSetting = undefined;
-  return h("div", { class: "field" }, h("label", null, t("Agent provider"), h("span", { class: "hint" }, t("The agent used for new chats and this chat when it is empty"))), select.el);
+  const box = h("section", { class: "set-group", id: "agent-settings" });
+  const paint = () => keepFocus(box, () => box.replaceChildren(
+    setText(t("Agent provider"), t("The agent used for new chats and this chat when it is empty")),
+    radioGroup(t("Agent provider"), agentList().map((a) => ({ ...a, value: a.id })), pendingAgentSetting || chatAgentId(),
+      (id) => { pendingAgentSetting = agentOf(id).installed ? id : undefined; if (!pendingAgentSetting) pickAgent(agentOf(id)); else { paint(); settingsSave(); } },
+      (a) => {
+        const lacks = !a.installed ? t("Not installed") : a.signed_in === false ? t("Not signed in") : "";
+        const how = !a.installed ? t("Install: {cmd}", { cmd: a.install }) : a.signed_in === false ? a.login : a.account || "";
+        const mark = icon(agentIconName(a.id));
+        mark.classList.add("agent-mark");
+        return [h("span", { class: "set-dot" }), mark, h("span", { class: "set-text" }, h("span", { class: "set-label" }, a.name), how && h("span", { class: "hint" }, how)),
+          lacks && h("span", { class: "chip warn" }, lacks)];
+      }, "set-list")));
+  paint();
+  return box;
 }
-// whether a button that asks the AI starts a new chat (aiNewChat); saved on Done, like the rest of Settings
+// whether a button that asks the AI starts a new chat (aiNewChat)
 let pendingAiNewChat;
 function aiNewChatField() {
-  pendingAiNewChat = undefined;
-  const box = h("div", { class: "field", id: "ai-new-chat" });
+  const box = h("div", { class: "set-lines", id: "ai-new-chat" });
   const paint = () => keepFocus(box, () => {
     const on = pendingAiNewChat ?? aiNewChat();
-    box.replaceChildren(h("button", { type: "button", class: "check-row", role: "checkbox", "aria-checked": String(on),
-      onclick: () => { pendingAiNewChat = !on; paint(); } }, h("span", { class: "check" + (on ? " on" : "") }),
-    h("span", null, t("Buttons that ask the AI start a new chat"),
-      h("span", { class: "hint" }, t("A new chat starts small, so each button uses less of your plan than going on in a long chat. Off: buttons go on in the chat that is open")))));
+    box.replaceChildren(setSwitch(on, () => { pendingAiNewChat = !on; paint(); settingsSave(); }, t("Buttons that ask the AI start a new chat"),
+      t("A new chat starts small, so each button uses less of your plan than going on in a long chat. Off: buttons go on in the chat that is open")));
   });
   paint();
   return box;
 }
 async function applyAiNewChat() {
   if (pendingAiNewChat === undefined) return;
-  const v = pendingAiNewChat;   // like every pick in Settings, let go only once it is saved: refused, Done sends it again
+  const v = pendingAiNewChat;
   if (v !== aiNewChat()) {
     const r = await api("PUT", "/api/prefs", { ai_new_chat: v });
     if (S && S.claude) S.claude.ai_new_chat = r.ai_new_chat;
   }
-  pendingAiNewChat = undefined;
+  if (pendingAiNewChat === v) pendingAiNewChat = undefined;   // flipped again meanwhile: that one is still to go
 }
 let pendingAgentSetting;
 async function applyAgentSetting() {
-  if (!pendingAgentSetting) return;
-  await pickAgent(agentOf(pendingAgentSetting));
-  pendingAgentSetting = undefined;
+  const id = pendingAgentSetting;
+  if (!id) return;
+  await pickAgent(agentOf(id));
+  if (pendingAgentSetting === id) pendingAgentSetting = undefined;
 }
 function agentShortOf(chatId) {
   const c = ui.chat.list.find((x) => x.id === chatId);

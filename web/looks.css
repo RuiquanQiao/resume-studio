@@ -1,0 +1,155 @@
+/* The styles of the interface (Settings → Appearance; web/looks.js). `studio` is style.css itself; the others set the
+   same names. Pi, Notion, Linear and Things take the values measured for CertAIn on those products' public pages
+   (2026-12-29), darkened where a small text would fall under 4.5:1.
+
+   Written against the attributes alone, never `html[…]`: the samples in Settings are boxes with their own data-look
+   inside a page wearing another. For the same reason a rule for real controls names real controls only, which no
+   sample contains. A style never changes a size, a gap inside a page, or any data. */
+@font-face { font-family: "Inter"; src: url("fonts/inter/inter-latin-ext-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Inter"; src: url("fonts/inter/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* ---------- what follows from a style's own few colours ---------- */
+[data-look]:not([data-look="studio"]), [data-look][data-theme="sepia"], [data-look][data-theme="mint"] {
+  --bg: var(--panel);
+  --fill: var(--panel-2);
+  --fill-2: var(--panel);
+  --tint: color-mix(in srgb, var(--text) 6%, transparent);
+  --tint-2: color-mix(in srgb, var(--text) 10%, transparent);
+  --track: color-mix(in srgb, var(--text) 6%, transparent);
+  --line-strong: color-mix(in srgb, var(--text) 14%, var(--line));
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--text));
+  --accent-fill: var(--accent);
+  --accent-fill-hover: color-mix(in srgb, var(--accent-fill) 86%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, var(--panel));
+  --accent-ring: color-mix(in srgb, var(--accent) 26%, transparent);
+  --canvas: var(--panel-2);
+  --side: var(--panel-2);        /* the chat's column */
+  --title-weight: 600;
+  --title-spacing: -.1px;
+}
+[data-look="notion"], [data-look="linear"] { --font: "Inter", "Noto Sans SC", "Segoe UI", "PingFang SC", system-ui, sans-serif; }
+
+[data-look]:not([data-look="studio"])[data-theme="dark"] { --accent-fill-hover: color-mix(in srgb, var(--accent-fill) 88%, #000); }   /* white is read on it */
+
+/* ---------- Pi (pi.dev): neutral paper, hairlines, almost square, black buttons, one muted blue ---------- */
+[data-look="pi"] { --r-lg: 3px; --r: 3px; --r-sm: 3px; --r-cap: 3px; --r-pill: 3px; }
+[data-look="pi"][data-theme="light"] {
+  --panel: #fcfcfc; --panel-2: #f5f5f5; --hover: #eeeeee; --line: #e2e2e2;
+  --text: #111111; --text-2: #4f4f4f; --text-3: #666666;
+  --accent: #2a6581; --accent-fill: #111111; --accent-fill-hover: #333333; --on-accent: #fcfcfc;
+  --title-weight: 500; --title-spacing: -.3px; --side: #fcfcfc;
+  --field-line: #d4d4d4; --fill: #fcfcfc;
+  --shadow-sm: none; --shadow: none; --shadow-lg: 0 6px 20px rgba(0, 0, 0, .12); --paper-shadow: 0 0 0 1px #e2e2e2;
+}
+[data-look="pi"][data-theme="dark"] {
+  --panel: #1b1b1b; --panel-2: #232323; --hover: #2e2e2e; --line: #353535;
+  --text: #f6f6f6; --text-2: #b8b8b8; --text-3: #a0a0a0;
+  --accent: #78b5d4; --accent-fill: #f6f6f6; --accent-fill-hover: #dcdcdc; --on-accent: #161616;
+  --title-weight: 500; --title-spacing: -.3px; --side: #1b1b1b; --canvas: #161616;
+  --field-line: #454545; --fill: #1b1b1b;
+  --shadow-sm: none; --shadow: none; --shadow-lg: 0 6px 20px rgba(0, 0, 0, .5); --paper-shadow: none;
+}
+
+/* ---------- Notion: white page, warm greys, bold titles ---------- */
+[data-look="notion"] { --r-lg: 10px; --r: 8px; --r-sm: 6px; }
+[data-look="notion"][data-theme="light"] {
+  --panel: #ffffff; --panel-2: #f9f8f7; --hover: #efeeec; --line: #e9e8e6;
+  --text: #2c2c2b; --text-2: #5f5d59; --text-3: #6d6b67;
+  --accent: #1a68b8; --title-weight: 700; --title-spacing: -.3px;
+  --shadow-lg: 0 14px 34px rgba(25, 23, 17, .13), 0 2px 6px rgba(25, 23, 17, .06); --paper-shadow: 0 1px 3px rgba(25, 23, 17, .09), 0 6px 18px rgba(25, 23, 17, .06);
+}
+[data-look="notion"][data-theme="dark"] {
+  --panel: #191919; --panel-2: #202020; --hover: #2c2c2c; --line: #2f2f2e;
+  --text: #e3e2e0; --text-2: #b0aeaa; --text-3: #9b9a97;
+  --accent: #5a9fe0; --accent-fill: #2272c3; --title-weight: 700; --title-spacing: -.3px;
+}
+
+/* ---------- Linear: tight, cool, thin outlines, pill tabs, violet ---------- */
+[data-look="linear"] { --r-lg: 10px; --r: 8px; --r-sm: 6px; }
+[data-look="linear"][data-theme="light"] {
+  --panel: #ffffff; --panel-2: #f9f8f9; --hover: #f0eff1; --line: #e9e7e9;
+  --text: #282a30; --text-2: #595962; --text-3: #6b6a73;
+  --accent: #5460cb; --title-spacing: -.4px; --side: #ffffff;
+  --field-line: #dedce0; --fill: #ffffff;
+  --shadow-sm: 0 1px 1px rgba(0, 0, 0, .05); --shadow: 0 1px 2px rgba(0, 0, 0, .05); --shadow-lg: 0 8px 28px rgba(20, 20, 40, .14); --paper-shadow: 0 0 0 1px #e9e7e9, 0 4px 14px rgba(20, 20, 40, .05);
+}
+[data-look="linear"][data-theme="dark"] {
+  --panel: #101112; --panel-2: #17181a; --hover: #212226; --line: #232529;
+  --text: #f7f8f8; --text-2: #a5a9b2; --text-3: #8a8f98;
+  --accent: #8f90ff; --accent-fill: #5e6ad2; --title-spacing: -.4px; --side: #101112;
+  --field-line: #2e3036; --fill: #17181a; --canvas: #0b0c0d;
+  --shadow-sm: none; --shadow: none; --shadow-lg: 0 10px 32px rgba(0, 0, 0, .6); --paper-shadow: none;
+}
+
+/* ---------- Things: white, airy, round, soft blue ---------- */
+[data-look="things"] { --r-lg: 14px; --r: 10px; --r-sm: 8px; }
+[data-look="things"][data-theme="light"] {
+  --panel: #ffffff; --panel-2: #f4f5f6; --hover: #eaebed; --line: #e8e9ea;
+  --text: #25292e; --text-2: #535960; --text-3: #60656c;
+  --accent: #1766b0; --accent-fill: #1c6fbd; --title-weight: 700;
+  --shadow-lg: 0 20px 50px rgba(30, 50, 80, .18); --paper-shadow: 0 1px 3px rgba(30, 50, 80, .08), 0 12px 32px rgba(30, 50, 80, .09);
+}
+[data-look="things"][data-theme="dark"] {
+  --panel: #212326; --panel-2: #292c30; --hover: #33373c; --line: #34383d;
+  --text: #eceef0; --text-2: #b7bbc1; --text-3: #a3a8af;
+  --accent: #6cb3f5; --accent-fill: #1f73bf; --title-weight: 700; --canvas: #1b1d1f;
+}
+
+/* ---------- warm yellow and pale green: grounds that glare less, the same in every style ---------- */
+[data-look][data-theme="sepia"] {
+  --panel: #f9f4e6; --panel-2: #f1ead6; --hover: #e9e0c8; --line: #e0d6b9;
+  --text: #3b2f1c; --text-2: #5f5135; --text-3: #6a5b3d;
+  --accent: #865609; --accent-fill: #8a5a0f; --on-accent: #fff;
+  --ok: #2c6a2f; --ok-soft: #e2ebcf; --bad: #ad2a1c; --bad-soft: #f6dfd0; --warn: #84500a; --warn-soft: #f3e2bb; --violet: #6a429c; --violet-soft: #ebe0e6;
+  --fact: #f5ebcd; --fact-line: #dfcd97; --fact-title: #7a5200;
+  --fill-2: #fdfaf0; --field-line: transparent; --side: var(--panel-2);
+  --shadow-lg: 0 18px 44px rgba(70, 50, 10, .2); --paper-shadow: 0 1px 3px rgba(70, 50, 10, .1), 0 8px 24px rgba(70, 50, 10, .08);
+  color-scheme: light;
+}
+[data-look][data-theme="mint"] {
+  --panel: #f0f6ee; --panel-2: #e4eee1; --hover: #d9e6d5; --line: #cfdecb;
+  --text: #1f2e1a; --text-2: #44563f; --text-3: #4f624a;
+  --accent: #246b2d; --accent-fill: #27732f; --on-accent: #fff;
+  --ok: #1d6a30; --ok-soft: #d3ebd3; --bad: #ab2a22; --bad-soft: #f3dfd8; --warn: #7a5000; --warn-soft: #efe8c4; --violet: #5f45a0; --violet-soft: #e2e1ee;
+  --fact: #ecf0d3; --fact-line: #cfd7a2; --fact-title: #665500;
+  --fill-2: #f9fcf8; --field-line: transparent; --side: var(--panel-2);
+  --shadow-lg: 0 18px 44px rgba(20, 50, 15, .18); --paper-shadow: 0 1px 3px rgba(20, 50, 15, .1), 0 8px 24px rgba(20, 50, 15, .07);
+  color-scheme: light;
+}
+[data-look="studio"]:is([data-theme="sepia"], [data-theme="mint"]) { --bg: var(--hover); --side: var(--panel); }
+[data-look="pi"]:is([data-theme="sepia"], [data-theme="mint"]), [data-look="linear"]:is([data-theme="sepia"], [data-theme="mint"]) { --field-line: var(--line-strong); }
+
+/* ---------- the layout: studio's panels float on a grey window; the others lie flat, a hairline between them ---------- */
+:root:not([data-look="studio"]) .topbar { border-bottom: 1px solid var(--line); }
+:root:not([data-look="studio"]) .workspace { padding: 0; }
+:root:not([data-look="studio"]) .workspace > .pane { border-radius: 0; }
+:root:not([data-look="studio"]) .gutter:not(:hover, .drag)::after { background: var(--line); }
+:root:not([data-look="studio"]) .workspace > .pane.left { --panel: var(--side); }
+/* on a grey column what is raised is white, and the other way round */
+:root:is([data-look="notion"], [data-look="things"])[data-theme="light"] .workspace > .pane.left { --panel-2: #fff; --fill: #fff; }
+@media (max-width: 1099px) { :root:not([data-look="studio"]) .workspace > .pane.left { top: 0; bottom: 0; left: 0; border-right: 1px solid var(--line); } }
+:root:not([data-look="studio"]) :is(.ed-head, .fh-text, .hunt-head, .plan-doc) h1 { font-weight: var(--title-weight); letter-spacing: var(--title-spacing); }
+
+/* the workspaces in the top bar */
+:root:not([data-look="studio"]) .ws-switch { padding: 0; background: transparent; }
+:root:not([data-look="studio"]) .ws-btn { height: 30px; border-radius: var(--r-sm); }
+:root:not([data-look="studio"]) .ws-btn:hover { background: var(--hover); }
+:root:not([data-look="studio"]) .ws-btn.on { background: var(--hover); box-shadow: none; }
+:root[data-look="linear"] .ws-switch { gap: 5px; }
+:root[data-look="linear"] .ws-btn { height: 28px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root[data-look="linear"] .ws-btn.on { box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root[data-look="things"] .ws-btn.on { background: var(--accent-soft); color: var(--accent); }
+/* Pi: plain words; the one you are on is darker and underlined */
+:root[data-look="pi"] .ws-btn { position: relative; }
+:root[data-look="pi"] .ws-btn:is(:hover, .on) { background: transparent; }
+:root[data-look="pi"] .ws-btn.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 1px; height: 1px; background: var(--text); }
+
+/* buttons at rest: an outline where the style draws lines rather than fills */
+:root:is([data-look="pi"], [data-look="linear"], [data-look="notion"]) .btn:not(.primary, .ghost, .danger-soft, :focus-visible) { border-color: var(--line-strong); background: transparent; }
+:root:is([data-look="pi"], [data-look="linear"], [data-look="notion"]) .btn:not(.primary, .ghost, .danger-soft):hover { background: var(--hover); }
+:root:is([data-look="pi"], [data-look="linear"]) .card:not(.doc-card .card, .doc-card) { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* a style, light or dark picked: every part changes in the same frame (looks.js wearLook) */
+.changing-look, .changing-look *, .changing-look *::before, .changing-look *::after { transition: none !important; }

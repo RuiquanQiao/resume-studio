@@ -47,6 +47,12 @@ namespace ResumeStudio
         const int BG = 0, FG = 1, FG_OFF = 2, HOVER = 3, DOWN = 4;
         static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
 
+        static Color Rgb(int v) { return C((v >> 16) & 255, (v >> 8) & 255, v & 255); }
+        static Color Mix(Color a, Color b, double k)
+        {
+            return C((int)Math.Round(a.R + (b.R - a.R) * k), (int)Math.Round(a.G + (b.G - a.G) * k), (int)Math.Round(a.B + (b.B - a.B) * k));
+        }
+
         // ---- geometry (pure, so the tests cover it) ----------------------------------------------------------
 
         // client-pixel rectangles of min, max and close, flush with the top-right corner: as tall as the header
@@ -107,7 +113,8 @@ namespace ResumeStudio
 
         readonly Form form;
         readonly Control view;   // the WebView2 control, docked to fill the form
-        Color[] colors;
+        volatile Color[] colors;
+        volatile bool told;      // the page said its colours: they no longer follow Windows' light or dark by themselves
         readonly string iconFont;
         int hover = -1, down = -1;
         bool active = true, tracking;
@@ -139,6 +146,17 @@ namespace ResumeStudio
         }
 
         public static TitleBar Detached() { return new TitleBar(); }
+
+        // the header's ground and text, as the page wears them (0xRRGGBB); called from any thread
+        public void SetColors(int bg, int fg)
+        {
+            Color b = Rgb(bg), f = Rgb(fg);
+            told = true;
+            colors = new[] { b, f, Mix(b, f, 0.42), Mix(b, f, 0.095), Mix(b, f, 0.15) };
+            if (form == null || !form.IsHandleCreated) return;
+            form.BeginInvoke((MethodInvoker)delegate { form.BackColor = colors[BG]; Repaint(); });
+        }
+        public int TestColor(int i) { return colors[i].ToArgb() & 0xFFFFFF; }
 
         public void Install()
         {
@@ -378,7 +396,7 @@ namespace ResumeStudio
                     Reshape();
                     return;
                 case WM_SETTINGCHANGE:
-                    if (m.LParam != IntPtr.Zero && Marshal.PtrToStringUni(m.LParam) == "ImmersiveColorSet")
+                    if (m.LParam != IntPtr.Zero && Marshal.PtrToStringUni(m.LParam) == "ImmersiveColorSet" && !told)
                     {
                         colors = SystemDark() ? Dark : Light;
                         if (form != null) form.BackColor = colors[BG];

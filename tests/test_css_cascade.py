@@ -39,12 +39,12 @@ def dead_rules(css: str) -> list[str]:
 
 def test_no_narrow_rule_is_overridden_by_a_later_plain_one():
     assert dead_rules("@media (max-width: 9px) { .a { top: 0; } }\n.a { top: 1px; }")   # it can tell
-    for f in ("style.css", "chat.css"):
+    for f in ("style.css", "chat.css", "looks.css"):
         assert not dead_rules((WEB / f).read_text(encoding="utf-8")), f
 
 
 def test_no_fold_shows_the_browsers_own_triangle():
     """Every <summary> the window draws has its own mark: the browser's is hidden for it."""
-    css = "".join((WEB / f).read_text(encoding="utf-8") for f in ("style.css", "chat.css"))
+    css = "".join((WEB / f).read_text(encoding="utf-8") for f in ("style.css", "chat.css", "looks.css"))
     for cls in ("fact-fold", "hist-diff", "co-site-proof", "post-closed", "iv-sec", "iv-basis", "rep-sec", "thought", "tool-group"):
         assert re.search(re.escape(cls) + r"[^{}]*summary[^{}]*::-webkit-details-marker\s*\{\s*display: none", css), cls

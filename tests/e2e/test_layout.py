@@ -811,7 +811,14 @@ STATES = [
     State("resume, a deleted subset's versions", js("() => select('versions', 'RES-TECH-EN')"), ["#editor .banner.info"],
           prepare=lambda c: (keep_version(c), c.server.req("DELETE", "/api/subsets/RES-TECH-EN"))),
     State("resume, the layout panel", click("#layout-toggle"), ["#layout-panel:not(.hidden)"]),
-    State("resume, the settings dialog", js("() => openSettings()"), [".modal"]),
+    *[State(f"settings, {at}", then(js(f"() => openSettings('{at}')"), wait(f".settings-main[data-page={at}]")), [f".settings-main {part}"])
+      for at, part in (("look", ".lk-grid"), ("apply", "#daily-scan"), ("data", ".data-path"))],
+    State("settings, largest text", js("() => { paintLook({ text: 'lg', look: 'things' }); openSettings('look'); }"), [".settings-main .lk-grid"]),
+    # the other states wear the first style; these wear each of the rest, one of them with the largest text
+    *[State(f"{ws}, in the style {look}", then(js(f"() => {{ paintLook({{ look: '{look}', text: '{text}' }}); setWorkspace('{ws}'); }}"), wait(shown)), [shown],
+            prepare=companies)
+      for look, text in (("linear", "md"), ("pi", "md"), ("things", "lg"), ("studio", "md"))
+      for ws, shown in (("resume", ".entry"), ("fill", "#fillspace .dbv"))],
     # ---- the chat
     State("chat, a reply with steps", then(say("帮我看看这一条"), wait(".msg-ai .md strong")), ["#chat-log .msg-ai"]),
     State("chat, an error", then(say("FAIL 试试"), wait(".msg-error")), ["#chat-log .msg-error"]),
@@ -842,8 +849,8 @@ STATES = [
             // the agents load once the window is on screen (app.js onScreen), a moment after the page
             while (!(ui.claude && ui.claude.agents)) await new Promise((r) => setTimeout(r, 50));
             ui.claude.agents = ui.claude.agents.map((a) => a.id === "pi" ? { ...a, installed: false } : a.id === "qwen" ? { ...a, signed_in: false } : a);
-            openSettings(); }"""), click(".modal .agent-provider-select"), wait(".listbox .lb-hint.warn")),
-          [".listbox .lb-hint.warn", ".listbox .lb-desc"]),
+            openSettings("ai"); }"""), wait("#agent-settings .chip.warn")),
+          ["#agent-settings .chip.warn", "#ai-new-chat .set-switch"]),
     # a chat on Codex whose sign-in ran out: the reply says how to sign in again
     # (after startup: a chat loaded by startup once replaced these messages under load, 2026-11-12)
     State("chat, another agent signed out", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started"), js("""async () => {
@@ -1117,10 +1124,9 @@ STATES = [
           then(js("() => { PW.col['phd-applications'] = 'programs'; }"), plugin_ws("phd-applications", "programs"),
                click("#pluginspace .dbv-title >> nth=0"), click("#pluginspace .plugin-relbtn[data-key=university]"), wait(".plugin-relpick .lb-empty")),
           [".plugin-relpick .lb-empty"], prepare=phd_one_programme),
-    State("plugins, in Settings", then(js("() => openSettings()"), wait("#plugins-settings .plugin-row"),
-          js("() => document.querySelector('#plugins-settings').scrollIntoView()")), ["#plugins-settings .plugin-row .check-row"],
+    State("plugins, in Settings", then(js("() => openSettings('plugins')"), wait("#plugins-settings .plugin-row")), ["#plugins-settings .plugin-row .set-switch"],
           prepare=plugin_records),
-    State("plugins, the market while it can't be reached", then(js("() => openSettings()"), click("#plugin-market-open"),
+    State("plugins, the market while it can't be reached", then(js("() => openSettings('plugins')"), click("#plugin-market-open"),
           wait(".modal.market .market-row")), [".modal.market .market-row", ".modal.market .fs-status.warn"], prepare=plugin_records),
 ]
 
@@ -1242,6 +1248,13 @@ def test_many_plugins_keep_room_to_drag_the_window(win, server):
         fitted(win)
         settle(win)
         problems += win.evaluate(MANY_PLUGINS)
+        if w == 1100:   # each style and text size has letters of another width: the bar is fitted again as one is picked
+            plugins = win.evaluate("() => PL.list.length")
+            for look, text in (("linear", "lg"), ("pi", "md"), ("things", "lg"), ("studio", "lg"), ("notion", "md")):
+                win.evaluate("([look, text]) => { PL.list = PL.list.filter((p) => !p.id.startsWith('many-')); wearLook({ look, text }); }", [look, text])
+                problems += [f"{look} {text}: {p}" for p in win.evaluate(MANY_PLUGINS)]
+                assert win.evaluate("() => PL.list.length") == plugins
+            win.evaluate("() => { PL.list = PL.list.filter((p) => !p.id.startsWith('many-')); }")
     assert not problems, "\n" + "\n".join(problems)
 
 

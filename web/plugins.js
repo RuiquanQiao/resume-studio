@@ -10,7 +10,7 @@ const PL = { list: [], records: {}, loaded: false, order: (() => {   // order: t
 // a plugin's {lang: text} label in the window's language, else English, else any
 const L = (x) => !x ? "" : typeof x === "string" ? x : x[I18N.lang] || x.en || Object.values(x)[0] || "";
 const PCHIP = { gray: "s-plain", blue: "pc-blue", green: "pc-green", yellow: "pc-yellow", orange: "pc-orange", red: "pc-red", purple: "pc-purple" };
-let pendingPlugins = {};   // Settings: switches flipped, applied on Done
+let pendingPlugins = {};   // Settings: switches flipped and on their way to the server
 
 async function loadPlugins() {
   try {
@@ -150,7 +150,7 @@ function initWsDrag(sw = $("#ws-switch")) {
       // the button follows the pointer; the one it passes the middle of trades places with it, sliding over
       const box = sw.getBoundingClientRect();
       const left = Math.max(box.left, Math.min(box.right - b.offsetWidth, ev.clientX - grab));
-      const mid = left + b.offsetWidth / 2;
+      const mid = ev.clientX - grab + b.offsetWidth / 2;   // where it is pulled to, past the ends too: the first and last places are reached whatever the widths
       const others = shown();
       const before = others.find((x) => { const r = x.getBoundingClientRect(); return mid < r.left + r.width / 2; }) || sw.querySelector(".ws-more");
       if (b.nextElementSibling !== before) {
@@ -209,6 +209,7 @@ function fitWsSwitch() {
   if (!bar || !sw) return;
   const btns = [...sw.querySelectorAll(".plugin-ws")];
   const more = sw.querySelector(".ws-more");
+  bar.classList.remove("ws-icons");
   for (const b of btns) b.classList.remove("hidden");
   if (more) more.classList.add("hidden");
   for (let i = btns.length - 1; i >= 0 && topbarRoom(bar) < DRAG_ROOM; i--) {
@@ -216,14 +217,17 @@ function fitWsSwitch() {
     btns[i].classList.add("hidden");
     if (more) more.classList.remove("hidden");
   }
+  // still short (a wider letter, a larger text size, a longer language): only the workspace on screen keeps its name
+  if (topbarRoom(bar) < DRAG_ROOM) bar.classList.add("ws-icons");
 }
 window.addEventListener("resize", () => fitWsSwitch());
+document.fonts.addEventListener("loadingdone", () => fitWsSwitch());   // measured in the letters it is drawn in
 
 function openMoreWorkspaces(anchor) {
   const hidden = [...$("#ws-switch").querySelectorAll(".plugin-ws.hidden")];
   openMenu(anchor, [
     ...hidden.map((b) => ({ label: b.querySelector(".lbl").textContent, onClick: () => setWorkspace(b.dataset.ws) })),
-    { label: t("Manage plugins…"), icon: "settings", onClick: () => { openSettings(); setTimeout(() => { const s = $("#plugins-settings"); if (s) s.scrollIntoView({ block: "start" }); }, 0); } },
+    { label: t("Manage plugins…"), icon: "settings", onClick: () => { openSettings("plugins"); } },
   ], { focusFirst: true });
 }
 
@@ -520,57 +524,45 @@ function pluginWelcome() {
 
 // ================================================================ Settings → Plugins
 function pluginsSettingsField() {
-  pendingPlugins = {};
-  const box = h("div", { class: "field", id: "plugins-settings" });
+  const box = h("section", { class: "set-group", id: "plugins-settings" });
   const paint = () => keepFocus(box, paintNow);
   const paintNow = () => {
     // each plugin: its switch, and a gear that opens its own page of settings (openPluginPage); career-ops first
     const gear = (id, name) => h("button", { type: "button", class: "btn icon ghost plugin-gear", "data-open": id,
       title: t("{name} settings", { name }), "aria-label": t("{name} settings", { name }), onclick: () => openPluginPage(id) }, icon("settings"));
-    const co = h("div", { class: "plugin-row", "data-plugin": "career-ops" },
-      coSwitch(paint, jobsTool().name, h("span", { class: "hint" }, t("Evaluates job postings, scores how well they fit your resume and keeps a tracker of your applications, in its own interface (a workspace in the top bar). Turning it off keeps its folder, evaluations and tracker.")),
-        h("span", { class: "plugin-meta" }, [t("Comes with Resume Studio"), t("Open source (MIT) by santifer")].join(" · "))),
-      gear("career-ops", jobsTool().name));
+    const co = h("div", { class: "plugin-row", "data-plugin": "career-ops" }, gear("career-ops", jobsTool().name),
+      coSwitch(paint, jobsTool().name, t("Evaluates job postings, scores how well they fit your resume and keeps a tracker of your applications, in its own interface (a workspace in the top bar). Turning it off keeps its folder, evaluations and tracker."),
+        h("span", { class: "plugin-meta" }, [t("Comes with Resume Studio"), t("Open source (MIT) by santifer")].join(" · "))));
     const rows = [co, ...PL.list.map((p) => {
       if (!p.manifest) return h("div", { class: "plugin-row bad" }, h("span", { class: "fs-status bad" }, icon("alert"), t("{name} doesn't load: {why}", { name: p.id, why: p.error })));
       const m = p.manifest;
-      return h("div", { class: "plugin-row", "data-plugin": p.id },
-        pluginSwitch(p, paint, L(m.name), h("span", { class: "hint" }, L(m.description)), h("span", { class: "plugin-meta" }, pluginMeta(p))),
-        gear(p.id, L(m.name)));
+      return h("div", { class: "plugin-row", "data-plugin": p.id }, gear(p.id, L(m.name)),
+        pluginSwitch(p, paint, L(m.name), L(m.description), h("span", { class: "plugin-meta" }, pluginMeta(p))));
     })];
     box.replaceChildren(
-      h("label", null, t("Plugins"), h("span", { class: "hint" }, t("Optional workspaces, each with its own place in the top bar: career-ops, talent programmes, civil service exams, PhDs… Turning one off keeps its records."))),
-      h("div", { class: "plugin-list" }, rows),
-      h("div", { class: "row wrap" }, h("button", { class: "btn sm", id: "plugin-market-open", onclick: () => openMarket(paint) }, icon("download"), t("Browse the plugin market"))));
+      h("div", { class: "set-row" }, h("span", { class: "hint" }, t("Optional workspaces, each with its own place in the top bar: career-ops, talent programmes, civil service exams, PhDs… Turning one off keeps its records.")),
+        h("div", { class: "set-control" }, h("button", { class: "btn", id: "plugin-market-open", onclick: () => openMarket(paint) }, icon("download"), t("Browse the plugin market")))),
+      h("div", { class: "plugin-list" }, rows));
   };
   paint();
-  box.repaint = paint;   // a plugin's page changed a switch: the list shows it on the way back
   return box;
 }
 
 const pluginMeta = (p) => [`v${p.manifest.version}`, p.source === "bundled" ? t("Comes with Resume Studio") : p.manifest.author,
   p.source === "market" && t("From the plugin market")].filter(Boolean).join(" · ");
 
-// a plugin's switch (saved on Done, like the rest of Settings), as a row with its name and `extra` under it
+// a plugin's switch, as a row with its name and what follows it
 function pluginSwitch(p, repaint, label, ...extra) {
   const on = pendingPlugins[p.id] ?? p.on;
-  return h("button", { type: "button", class: "check-row", role: "checkbox", "aria-checked": String(on),
-    onclick: () => { pendingPlugins[p.id] = !on; repaint(); } },
-  h("span", { class: "check" + (on ? " on" : "") }), h("span", null, label, ...extra));
+  return setSwitch(on, () => { pendingPlugins[p.id] = !on; repaint(); settingsSave(); }, label, extra);
 }
 function coSwitch(repaint, label, ...extra) {
   const on = jobsPending.on ?? jobsOn();
-  return h("button", { type: "button", class: "check-row", role: "checkbox", "aria-checked": String(on),
-    onclick: () => {
-      if (on === jobsOn()) jobsPending.on = !on; else delete jobsPending.on;
-      repaint(); paintJobsSettings();
-      const tb = $("#tracker-settings"); if (tb && tb.repaint) tb.repaint();
-    } },
-  h("span", { class: "check" + (on ? " on" : "") }), h("span", null, label, ...extra));
+  return setSwitch(on, () => { jobsPending.on = !on; repaint(); settingsSave(); }, label, extra);
 }
 
 // ---- a plugin's own page, inside the Settings dialog: the list steps aside, Back brings it back where it was
-// (as macOS System Settings and VS Code's extension pages do). What is changed here is saved on Done too.
+// (as macOS System Settings and VS Code's extension pages do). What is changed here is saved at once too.
 function openPluginPage(id) {
   const body = $(".modal.settings .settings-body");
   const main = body && body.querySelector(".settings-main");
@@ -582,22 +574,21 @@ function openPluginPage(id) {
   const back = () => {
     sub.remove();
     main.classList.remove("hidden");
-    const list = $("#plugins-settings");
-    if (list && list.repaint) list.repaint();
-    const tb = $("#tracker-settings"); if (tb && tb.repaint) tb.repaint();
+    repaintSettings();
     body.scrollTop = scroll;
-    const g = list && list.querySelector(`.plugin-gear[data-open="${CSS.escape(id)}"]`);
+    const g = main.querySelector(`.plugin-gear[data-open="${CSS.escape(id)}"]`);
     if (g) g.focus();
   };
-  const head = () => h("button", { type: "button", class: "btn sm ghost settings-back", onclick: back }, icon("chevLeft"), t("Settings"));
+  const head = () => h("button", { type: "button", class: "btn sm ghost settings-back", onclick: back }, icon("chevLeft"), t("Plugins"));
   sub.back = back;
   // replaceChildren writes false and null as text: they are dropped first
   const draw = () => keepFocus(sub, () => sub.replaceChildren(head(), ...pluginPage(id, draw).filter(Boolean)));
+  sub.draw = draw;
   draw();
   main.classList.add("hidden");
   body.append(sub);
   body.scrollTop = 0;
-  const first = sub.querySelector(".check-row");
+  const first = sub.querySelector(".set-switch");
   if (first) first.focus();
 }
 
@@ -606,9 +597,9 @@ function pluginPage(id, repaint) {
     return [
       h("h3", null, jobsTool().name),
       h("p", null, t("Evaluates job postings, scores how well they fit your resume and keeps a tracker of your applications, in its own interface (a workspace in the top bar). Turning it off keeps its folder, evaluations and tracker.")),
-      h("div", { class: "field" }, coSwitch(repaint, t("Turn on"), h("span", { class: "hint" }, [t("Comes with Resume Studio"), t("Open source (MIT) by santifer")].join(" · ")))),
+      coSwitch(repaint, t("Turn on"), [t("Comes with Resume Studio"), t("Open source (MIT) by santifer")].join(" · ")),
       jobsOn() && jobsPending.on !== false ? jobsSettingsSection()
-        : h("p", { class: "settings-note", id: "jobs-off-note" }, t("Turn it on and press Done: its version, checks and the CV it reads then show here.")),
+        : h("p", { class: "settings-note", id: "jobs-off-note" }, t("Turn it on to see its version, its checks and the CV it reads.")),
     ];
   }
   const p = PL.list.find((x) => x.id === id);
@@ -618,7 +609,7 @@ function pluginPage(id, repaint) {
   return [
     h("h3", null, L(m.name)),
     h("p", null, L(m.description)),
-    h("div", { class: "field" }, pluginSwitch(p, repaint, t("Turn on"), h("span", { class: "hint" }, t("A workspace of its own in the top bar. Turning it off keeps its records.")))),
+    pluginSwitch(p, repaint, t("Turn on"), t("A workspace of its own in the top bar. Turning it off keeps its records.")),
     h("div", { class: "field" }, h("label", null, t("Its tables"), h("span", { class: "hint" }, t("Kept in your data folder, with the rest of your data"))),
       h("div", { class: "plugin-tables" }, m.collections.map((c) => h("div", { class: "plugin-table", "data-collection": c.id },
         h("span", { class: "plugin-table-name" }, L(c.name)),
@@ -633,10 +624,12 @@ function pluginPage(id, repaint) {
 }
 
 async function applyPlugins() {
-  const changes = Object.entries(pendingPlugins).filter(([id, on]) => (PL.list.find((p) => p.id === id) || {}).on !== on);
+  const picked = { ...pendingPlugins };
+  const changes = Object.entries(picked).filter(([id, on]) => (PL.list.find((p) => p.id === id) || {}).on !== on);
   for (const [id, on] of changes) await api("PUT", `/api/plugins/${id}`, { on });
-  pendingPlugins = {};   // once all are saved: refused halfway, Done sends them again
-  if (changes.length) { await loadPlugins(); pluginsChanged(); }
+  if (changes.length) await loadPlugins();
+  for (const id of Object.keys(picked)) if (pendingPlugins[id] === picked[id]) delete pendingPlugins[id];   // flipped again meanwhile: still to go
+  if (changes.length) pluginsChanged();
 }
 
 async function uninstallPlugin(p, repaint) {

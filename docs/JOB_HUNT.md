@@ -968,7 +968,7 @@ company".
 
 ### career-ops stays
 
-- **Settings → Applications tracker: Resume Studio | career-ops.** Resume Studio's is the default for new
+- **Settings → Applying → Applications tracker: Resume Studio | career-ops.** Resume Studio's is the default for new
   data files; existing ones keep career-ops until the user switches.
 - The Job search workspace (career-ops' own web UI) is unchanged and still there either way.
 - With Resume Studio's tracker chosen, sign-ups and applications stay in `resume-studio-data/hunt/`, and "Copy to

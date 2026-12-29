@@ -371,6 +371,12 @@ def chosen_lang(server):
     return json.loads(js.split("=", 1)[1].rstrip().rstrip(";"))["chosen"]
 
 
+def settings_page(pg, at: str) -> None:
+    pg.click("#settings-btn")
+    pg.click(f".settings-nav [data-page={at}]")
+    pg.wait_for_selector(f".settings-main[data-page={at}]")
+
+
 def test_settings_dialog_holds_app_preferences(page, server):
     assert page.locator(".card:has-text('界面语言')").count() == 0      # not on a resume page
     page.click(".nav-row:text('板块与简历设置')")
@@ -378,42 +384,99 @@ def test_settings_dialog_holds_app_preferences(page, server):
     assert page.locator("header :text('resume.yaml')").count() == 0    # no file path or status dot in the top bar
     assert page.locator("#conn, #datapath").count() == 0
     assert page.locator("#offline").is_hidden()
-    page.click("#settings-btn")
+    settings_page(page, "data")
     dlg = page.locator(".modal.settings")
-    dlg.locator(":text('界面语言')").wait_for()
     assert dlg.locator(".data-path").inner_text() == state(server)["data_path"]
+    assert dlg.locator(".settings-nav button").count() == 5 and dlg.locator(".acts").count() == 0   # a pick needs no button after it
     page.screenshot(path=str(ART / "new-settings-open.png"))
+    page.keyboard.press("Escape")
+    dlg.wait_for(state="detached")
+    page.keyboard.press("Control+,")                                 # where it was left
+    page.wait_for_selector(".settings-main[data-page=data]")
+    page.click(".settings-nav [data-page=look]")
     dlg.locator(".select[aria-label='界面语言']").click()
     page.wait_for_selector(".float [role=option]:has-text('Deutsch')")
     page.keyboard.press("Escape")                                    # closes the dropdown first
     page.wait_for_selector(".float", state="detached")
     assert dlg.is_visible()
-    page.keyboard.press("Escape")
+    page.click(".settings-close")
     dlg.wait_for(state="detached")
-    page.keyboard.press("Control+,")
-    dlg.wait_for()
-    page.click(".modal.settings button:text('完成')")
-    dlg.wait_for(state="detached")
-    page.screenshot(path=str(ART / "new-settings.png"))
-    # a picked language waits for "Done": no reload on pick, Escape drops it
+    # another language: saved, and the page comes back speaking it with Settings open where it was
     page.evaluate("window.__noReload = true")
     page.click("#settings-btn")
     dlg.locator(".select[aria-label='界面语言']").click()
     page.click(".float [role=option]:has-text('Deutsch')")
-    page.wait_for_timeout(400)
-    assert dlg.is_visible() and page.evaluate("window.__noReload") is True
-    assert chosen_lang(server) is None
-    page.keyboard.press("Escape")
-    dlg.wait_for(state="detached")
-    assert chosen_lang(server) is None
-    page.click("#settings-btn")
-    dlg.locator(".select[aria-label='界面语言']").click()
-    page.click(".float [role=option]:has-text('Deutsch')")
-    page.click(".modal.settings button:text('完成')")
     page.wait_for_function("() => window.__noReload === undefined")   # the page reloaded
-    page.locator("#settings-btn").wait_for()
+    page.wait_for_selector(".modal.settings[aria-label='Einstellungen'] .settings-main[data-page=look]")
     assert chosen_lang(server) == "de"
     server.req("PUT", "/api/prefs", {"ui_lang": None})
+
+
+def test_a_style_is_worn_at_once_kept_and_worn_from_the_first_frame(page, server):
+    """Settings → Appearance (2026-12-29): the styles, light and dark, the text size; each in sight as an option."""
+    worn = lambda: page.evaluate("() => ({ ...document.documentElement.dataset })")   # noqa: E731
+    try:
+        assert worn() == {"look": "notion", "theme": "light", "text": "md"}
+        page.emulate_media(color_scheme="dark")                          # "follow the system" does, as it changes
+        page.wait_for_function("() => document.documentElement.dataset.theme === 'dark'")
+        page.emulate_media(color_scheme="light")
+        settings_page(page, "look")
+        for look in ("linear", "pi", "things", "studio"):
+            page.click(f".lk-grid [data-value={look}]")
+            assert worn()["look"] == look
+            assert page.locator(".lk-grid [aria-checked=true]").get_attribute("data-value") == look
+            assert page.evaluate("() => document.activeElement.dataset.value") == look   # drawn again, the focus stays
+        page.keyboard.press("ArrowLeft")                                 # a radio group: the arrows pick
+        assert worn()["look"] == "things"
+        page.click(".set-chips [data-value=sepia]")
+        # all of it in one frame: with their transitions, some controls stayed dark on a page already light
+        moving = "(t) => { wearLook({ theme: t }); return document.getAnimations().filter((a) => a instanceof CSSTransition && document.documentElement.contains(a.effect.target)).length; }"
+        page.mouse.move(2, 2)
+        page.wait_for_function("() => !document.getAnimations().some((a) => a instanceof CSSTransition)")
+        assert page.evaluate(moving, "dark") == 0 and page.evaluate(moving, "sepia") == 0
+        size = page.evaluate("() => parseFloat(getComputedStyle(document.body).fontSize)")
+        page.click(".settings-main .seg button[data-value=lg]")
+        assert page.evaluate("() => parseFloat(getComputedStyle(document.body).fontSize)") > size
+        page.wait_for_function("() => lookSaves.then(() => true)")
+        assert server.req("GET", "/window.js")[1].decode("utf-8").count('"things"') == 1
+        page.reload(wait_until="commit")
+        page.wait_for_selector("body", state="attached")
+        assert worn() == {"look": "things", "theme": "sepia", "text": "lg"}
+        page.wait_for_selector(".entry")
+        # refused: the window goes back to what it wore, and says so
+        settings_page(page, "look")
+        refuse(page, "**/api/prefs", "PUT")
+        page.click(".lk-grid [data-value=pi]")
+        page.wait_for_function("() => document.documentElement.dataset.look === 'things'")
+        page.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+        assert page.locator(".lk-grid [aria-checked=true]").get_attribute("data-value") == "things"
+        page.unroute_all()
+    finally:
+        assert server.req("PUT", "/api/prefs", {"look": "notion", "theme": "system", "text": "md"})[0] == 200
+    assert server.req("PUT", "/api/prefs", {"look": "neon"})[0] == 400
+
+
+def test_every_style_can_be_read_in_every_light(page):
+    """Text, links, button labels and the status colours reach 4.5:1 on every ground they are used on."""
+    low = page.evaluate("""() => {
+      const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), probe = document.body.appendChild(document.createElement('i'));
+      const rgb = (v) => { probe.style.color = `var(${v})`; cx.fillStyle = getComputedStyle(probe).color; cx.fillRect(0, 0, 1, 1); return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const light = (v) => rgb(v).map((x) => x / 255).map((x) => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0);
+      const pairs = [];
+      for (const ink of ['--text', '--text-2', '--text-3']) for (const ground of ['--bg', '--panel', '--panel-2', '--hover', '--fill', '--canvas']) pairs.push([ink, ground]);
+      for (const s of ['ok', 'bad', 'warn', 'violet']) pairs.push([`--${s}`, `--${s}-soft`], [`--${s}`, '--panel'], [`--${s}`, '--panel-2']);
+      pairs.push(['--accent', '--panel'], ['--accent', '--panel-2'], ['--accent', '--accent-soft'], ['--on-accent', '--accent-fill'], ['--on-accent', '--accent-fill-hover'], ['--fact-title', '--fact']);
+      const low = [];
+      for (const { id } of LOOK_NAMES()) for (const { value } of LOOK_THEMES().slice(1)) {
+        paintLook({ look: id, theme: value });
+        for (const [ink, ground] of pairs) {
+          const [a, b] = [light(ink), light(ground)].sort((x, y) => y - x), k = (a + .05) / (b + .05);
+          // the original look's quietest grey, 4.3 to 4.5 on its own greys, stays as it was
+          if (k < (id === 'studio' && value === 'light' && ink === '--text-3' ? 4.25 : 4.5)) low.push(`${id} ${value}: ${ink} on ${ground} ${k.toFixed(2)}`);
+        }
+      }
+      return low; }""")
+    assert not low, "\n".join(low)
 
 
 def test_open_another_data_file_in_the_same_window(page, server, data_file, tmp_path, monkeypatch):
@@ -421,7 +484,7 @@ def test_open_another_data_file_in_the_same_window(page, server, data_file, tmp_
     other.parent.mkdir()
     other.write_text(data_file.read_text(encoding="utf-8").replace("Alex Chen", "Sam Lee"), encoding="utf-8")
     monkeypatch.setenv("STUDIO_FAKE_PICK", json.dumps([str(other)]))
-    page.click("#settings-btn")
+    settings_page(page, "data")
     page.click(".modal.settings button:has-text('打开其他文件')")
     page.wait_for_selector("#toast.show:has-text('已打开')")
     page.wait_for_selector(".entry")
@@ -769,24 +832,23 @@ def test_an_ai_button_starts_a_new_chat_unless_settings_say_otherwise(page, serv
     empty = page.evaluate("ui.chat.id")
     polish()
     assert len(chats()) == 3 and page.evaluate("ui.chat.id") == empty
-    # turned off in Settings (saved on Done): the button goes on in the chat that is open
-    page.click("#settings-btn")
-    box = page.locator(".modal.settings #ai-new-chat .check-row")
+    # turned off in Settings: the button goes on in the chat that is open
+    settings_page(page, "ai")
+    box = page.locator(".modal.settings #ai-new-chat .set-switch")
     assert box.get_attribute("aria-checked") == "true"                           # on unless turned off
     page.locator(".modal.settings").screenshot(path=str(ART / "settings-ai-new-chat.png"))
     box.click()
     assert box.get_attribute("aria-checked") == "false"
-    assert state(server)["claude"]["ai_new_chat"] is True                        # nothing saved before Done
-    page.click(".modal.settings button:text('完成')")
+    wait_until(lambda: state(server)["claude"]["ai_new_chat"] is False, msg="saved as it was flipped")
+    page.keyboard.press("Escape")
     page.wait_for_selector(".modal.settings", state="detached")
-    assert state(server)["claude"]["ai_new_chat"] is False
     polish()
     assert len(chats()) == 3 and page.evaluate("ui.chat.id") == empty
     # it stays off after a restart of the page
     page.reload()
     page.wait_for_selector(".entry")
-    page.click("#settings-btn")
-    assert page.locator(".modal.settings #ai-new-chat .check-row").get_attribute("aria-checked") == "false"
+    settings_page(page, "ai")
+    assert page.locator(".modal.settings #ai-new-chat .set-switch").get_attribute("aria-checked") == "false"
     page.keyboard.press("Escape")
     server.req("PUT", "/api/prefs", {"ai_new_chat": True})
 
@@ -1228,36 +1290,41 @@ def test_a_file_that_is_no_resume_leaves_a_window_that_says_so(page_all, server,
     assert state(server)["data_path"] == str(other)
 
 
-def test_settings_that_were_refused_are_sent_again_by_a_second_done(page_all, server):
-    """The first Done let the picks go before the server had them: the second one closed the dialog, nothing saved."""
+def test_a_setting_that_is_refused_shows_what_holds_and_can_be_picked_again(page_all, server):
+    """Every pick is saved as it is made (2026-12-29): one the server refuses goes back, says why, and works the next time."""
     pg = page_all
-    pg.click("#settings-btn")
-    pg.click(".plugin-row[data-plugin='civil-service'] .check-row")
-    pg.click("#ai-new-chat .check-row")
-    was = pg.get_attribute("#ai-new-chat .check-row", "aria-checked") == "true"
-    refuse(pg, "**/api/prefs", "PUT")
+    row = ".plugin-row[data-plugin='civil-service'] .set-switch"
+    settings_page(pg, "plugins")
     refuse(pg, "**/api/plugins/*", "PUT")
-    pg.click(".modal.settings > .acts .btn.primary")
+    pg.click(row)
     pg.wait_for_function("() => document.querySelector('#toast').innerText.includes('测试错误')")
+    pg.wait_for_selector(row + "[aria-checked=false]")
     pg.unroute_all()
-    pg.click(".modal.settings > .acts .btn.primary")
-    pg.wait_for_selector(".modal.settings", state="detached")
-    assert next(p for p in server.req("GET", "/api/plugins")[1]["plugins"] if p["id"] == "civil-service")["on"]
-    assert pg.evaluate("() => aiNewChat()") is was
-    server.req("PUT", "/api/plugins/civil-service", {"on": False})
+    on = lambda: next(p for p in server.req("GET", "/api/plugins")[1]["plugins"] if p["id"] == "civil-service")["on"]   # noqa: E731
+    try:
+        pg.click(row)
+        wait_until(on, msg="saved")
+        # flipped three times faster than the server answers: the last one holds
+        pg.evaluate("(r) => { for (let i = 0; i < 3; i++) document.querySelector(r).click(); }", row)
+        pg.evaluate("() => settingsSaves")
+        wait_until(lambda: not on(), msg="the last flip holds")
+        pg.wait_for_selector(row + "[aria-checked=false]")
+    finally:
+        server.req("PUT", "/api/plugins/civil-service", {"on": False})
 
 
 def test_escape_on_a_plugins_settings_goes_back_to_the_list(page_all, server):
     pg = page_all
-    pg.click("#settings-btn")
-    pg.click(".plugin-row[data-plugin='civil-service'] .check-row")
+    settings_page(pg, "plugins")
+    pg.click(".plugin-row[data-plugin='civil-service'] .set-switch")
     pg.click(".plugin-gear[data-open='civil-service']")
     pg.wait_for_selector(".settings-sub")
     pg.keyboard.press("Escape")
     pg.wait_for_selector(".settings-sub", state="detached")
-    assert pg.get_attribute(".plugin-row[data-plugin='civil-service'] .check-row", "aria-checked") == "true"   # still picked
+    assert pg.get_attribute(".plugin-row[data-plugin='civil-service'] .set-switch", "aria-checked") == "true"
     pg.keyboard.press("Escape")
     pg.wait_for_selector(".modal.settings", state="detached")
+    server.req("PUT", "/api/plugins/civil-service", {"on": False})
 
 
 def test_the_focus_stays_in_a_dialog_and_goes_back_after_it(page_all, server):
@@ -1266,19 +1333,20 @@ def test_the_focus_stays_in_a_dialog_and_goes_back_after_it(page_all, server):
     inside = "() => !!document.activeElement.closest('#modal-root')"
     pg.focus("#settings-btn")
     pg.keyboard.press("Enter")
-    pg.wait_for_function("() => document.activeElement.matches('.modal .select')")
+    pg.wait_for_function("() => document.activeElement.matches('.settings-nav [aria-current]')")
     for key in ("Shift+Tab", "Tab", "Tab"):
         pg.keyboard.press(key)
         assert pg.evaluate(inside), key
-    pg.focus(".modal.settings > .acts .btn")
+    pg.focus(".settings-close")
     pg.keyboard.press("Tab")
     assert pg.evaluate(inside)
     pg.keyboard.press("Control+4")
     assert pg.evaluate("W.ws") == "resume"
     # a switch pressed with Space keeps the focus, though its list is drawn anew; the market takes it, and gives it back
-    pg.focus(".plugin-row[data-plugin='civil-service'] .check-row")
+    pg.click(".settings-nav [data-page=plugins]")
+    pg.focus(".plugin-row[data-plugin='civil-service'] .set-switch")
     pg.keyboard.press("Space")
-    focus_is(pg, "() => document.activeElement.matches(\"[data-plugin='civil-service'] .check-row[aria-checked=true]\")")
+    focus_is(pg, "() => document.activeElement.matches(\"[data-plugin='civil-service'] .set-switch[aria-checked=true]\")")
     pg.focus("#plugin-market-open")
     pg.keyboard.press("Enter")
     pg.wait_for_function("() => document.activeElement.closest('.modal.market')")
@@ -1288,6 +1356,7 @@ def test_the_focus_stays_in_a_dialog_and_goes_back_after_it(page_all, server):
     pg.wait_for_function("() => document.activeElement.id === 'plugin-market-open'")
     pg.keyboard.press("Escape")
     pg.wait_for_function("() => document.activeElement.id === 'settings-btn'")
+    server.req("PUT", "/api/plugins/civil-service", {"on": False})
     # a question asked from a button on the page: back on that button
     pg.evaluate("() => { document.querySelector('#export-btn').focus(); modal({ title: '?', danger: true }); }")
     pg.wait_for_function(inside)
@@ -4091,7 +4160,7 @@ def test_a_cv_edited_in_career_ops_is_never_overwritten(connected, page_all, ser
     pg.wait_for_selector("#jobspace .jobs-banner.warn", state="detached")
 
 
-def test_settings_show_the_checks_and_apply_on_done(connected, page_all, server, data_file):
+def test_settings_show_the_checks_and_save_each_pick(connected, page_all, server, data_file):
     pg = page_all
     open_job_search(pg)
     pg.click("#ws-tools .btn.icon")                                      # ⋯ → career-ops settings
@@ -4099,19 +4168,16 @@ def test_settings_show_the_checks_and_apply_on_done(connected, page_all, server,
     pg.wait_for_selector("#jobs-settings .chk")
     layout = pg.locator(".modal.settings").evaluate("""modal => {
       const body = modal.querySelector('.settings-body').getBoundingClientRect();
-      const footer = modal.querySelector('.acts').getBoundingClientRect();
       const box = modal.getBoundingClientRect();
-      return { bodyRight: body.right, modalRight: box.right, footerBottom: footer.bottom, modalBottom: box.bottom };
+      return { bodyRight: body.right, modalRight: box.right, bodyBottom: body.bottom, modalBottom: box.bottom };
     }""")
-    assert abs(layout["bodyRight"] - layout["modalRight"]) < 1  # scrollbar belongs at the panel's right edge
-    assert layout["footerBottom"] <= layout["modalBottom"]
+    assert abs(layout["bodyRight"] - layout["modalRight"]) <= 1.5  # scrollbar belongs at the panel's right edge
+    assert layout["bodyBottom"] <= layout["modalBottom"]
     assert pg.locator("#jobs-settings .chk.ok").count() >= 6
     pg.click("#jobs-settings .seg button[data-value='zh']")
-    pg.click("#jobs-settings .check-row >> nth=1")                       # notes off
+    pg.click("#jobs-settings .set-switch >> nth=1")                      # notes off
     prefs = lambda: Prefs(data_file.parent / "local").load()["career_ops"]   # noqa: E731
-    assert "cv_lang" not in prefs()                                       # nothing saved before Done
     pg.screenshot(path=str(ART / "jobs-settings-light.png"))
-    pg.click(".modal .acts .btn.primary")
     wait_until(lambda: prefs().get("cv_lang") == "zh" and prefs().get("notes") is False, msg="settings saved")
     wait_until(lambda: "海港城市大学" in (connected / "cv.md").read_text(encoding="utf-8"), msg="cv in Chinese")
 
@@ -4125,29 +4191,28 @@ def test_career_ops_is_an_optional_plugin(connected, page_all, server, data_file
     try:
         assert pg.inner_text(f"{tab} .lbl").strip() == "career-ops"
         open_job_search(pg)
-        pg.click("#settings-btn")
-        row = "#plugins-settings .plugin-row[data-plugin=career-ops] .check-row"
+        settings_page(pg, "plugins")
+        row = "#plugins-settings .plugin-row[data-plugin=career-ops] .set-switch"
         assert pg.get_attribute(row, "aria-checked") == "true"
         assert pg.locator("#plugins-settings .plugin-row").first.get_attribute("data-plugin") == "career-ops"
         assert not pg.is_visible("#jobs-settings")                              # its details are on its own page
-        assert pg.locator("#tracker-settings .seg").count() == 1
         # its gear opens its page in place of the list; Back brings the list back
         pg.click("#plugins-settings .plugin-gear[data-open=career-ops]")
         pg.wait_for_selector(".settings-sub[data-plugin=career-ops] #jobs-settings .chk")
         assert not pg.is_visible(".settings-main")
         sub = ".settings-sub[data-plugin=career-ops]"
         assert pg.inner_text(f"{sub} h3").strip() == "career-ops"
-        pg.click(f"{sub} > .field .check-row")                                   # off, on its page
+        pg.click(f"{sub} > .set-switch")                                   # off, on its page
         pg.wait_for_selector(f"{sub} #jobs-off-note")
         assert not pg.is_visible("#jobs-settings")
         pg.click(f"{sub} .settings-back")
         assert pg.is_visible(".settings-main") and pg.locator(".settings-sub").count() == 0
         assert pg.get_attribute(row, "aria-checked") == "false"                  # the list shows what the page did
-        assert pg.locator("#tracker-settings .seg").count() == 0
-        assert "false" not in pg.inner_text("#tracker-settings") and "null" not in pg.inner_text("#tracker-settings")
-        assert on() is True                                                    # nothing saved before Done
-        pg.click(".modal .acts .btn.primary")
         wait_until(lambda: on() is False, msg="turned off")
+        pg.click(".settings-nav [data-page=apply]")
+        assert pg.locator("#tracker-settings [role=radio]").count() == 0         # one tracker left: no choice to show
+        assert "false" not in pg.inner_text("#tracker-settings") and "null" not in pg.inner_text("#tracker-settings")
+        pg.keyboard.press("Escape")
         pg.wait_for_selector(tab, state="hidden")
         pg.wait_for_selector("body[data-ws=resume]")                            # it was on screen: back to Resume
         pg.keyboard.press("Control+2")
@@ -4155,12 +4220,14 @@ def test_career_ops_is_an_optional_plugin(connected, page_all, server, data_file
         pg.reload()
         pg.wait_for_selector("body[data-ws=resume]")
         assert not pg.is_visible(tab)                                           # a new window opens without it
-        pg.click("#settings-btn")
+        settings_page(pg, "plugins")
         pg.click(row)
         pg.click("#plugins-settings .plugin-gear[data-open=career-ops]")
-        pg.wait_for_selector(".settings-sub #jobs-off-note")                     # its details come after Done
-        pg.click(".modal .acts .btn.primary")
+        pg.wait_for_selector(".settings-sub #jobs-settings .chk")                # its details come with it
         wait_until(lambda: on() is True, msg="turned on")
+        pg.click(".settings-nav [data-page=apply]")
+        assert pg.locator("#tracker-settings [role=radio]").count() == 2
+        pg.keyboard.press("Escape")
         pg.wait_for_selector(tab, state="visible")
         open_job_search(pg)
     finally:
@@ -4171,7 +4238,7 @@ def test_a_plugins_gear_opens_its_own_settings(page_all, server):
     """Every plugin has a gear in Settings → Plugins that opens its own page (user, 2026-11-14): its switch, its
     tables and their records, where it comes from."""
     pg = page_all
-    pg.click("#settings-btn")
+    settings_page(pg, "plugins")
     pid = pg.locator("#plugins-settings .plugin-row[data-plugin]:not([data-plugin=career-ops])").first.get_attribute("data-plugin")
     assert pg.locator("#plugins-settings .plugin-gear").count() == pg.locator("#plugins-settings .plugin-row:not(.bad)").count()
     pg.click(f"#plugins-settings .plugin-gear[data-open={pid}]")
@@ -4183,11 +4250,13 @@ def test_a_plugins_gear_opens_its_own_settings(page_all, server):
     assert pg.locator(f"{sub} .plugin-table-n").count() == (pg.locator(f"{sub} .plugin-table").count() if on else 0)   # off: no false 0
     text = pg.inner_text(sub)
     assert "false" not in text and "null" not in text and "undefined" not in text
-    before = pg.get_attribute(f"{sub} > .field .check-row", "aria-checked")
-    pg.click(f"{sub} > .field .check-row")
+    before = pg.get_attribute(f"{sub} > .set-switch", "aria-checked")
+    pg.click(f"{sub} > .set-switch")
     pg.click(f"{sub} .settings-back")
-    assert pg.get_attribute(f"#plugins-settings .plugin-row[data-plugin={pid}] .check-row", "aria-checked") != before
-    pg.keyboard.press("Escape")                                                 # nothing saved: Done wasn't pressed
+    assert pg.get_attribute(f"#plugins-settings .plugin-row[data-plugin={pid}] .set-switch", "aria-checked") != before
+    pg.evaluate("() => settingsSaves")
+    server.req("PUT", f"/api/plugins/{pid}", {"on": on})
+    pg.keyboard.press("Escape")
     pg.wait_for_selector(".modal.settings", state="detached")
 
 

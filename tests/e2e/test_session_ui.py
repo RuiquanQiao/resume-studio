@@ -403,6 +403,7 @@ def test_quiet_text_in_the_chat_is_readable(page_all, server, fake_claude):
     page.mouse.move(2, 2)
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
+        page.wait_for_function("(s) => document.documentElement.dataset.theme === s", arg=scheme)
         page.wait_for_function("() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)")
         low = page.evaluate("""() => {
           const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });

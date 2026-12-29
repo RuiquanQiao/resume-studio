@@ -568,7 +568,7 @@ function postingLink(v) {
 }
 
 // ================================================================ Settings: the tool's section
-const jobsPending = {};   // cv_lang / notes / sync picked in Settings, saved on Done
+const jobsPending = {};   // cv_lang / notes / sync picked in Settings and on their way to the server
 function jobsSettingsSection() {
   const wrap = h("div", { id: "jobs-settings", class: "field jobs-settings" });
   paintJobsSettings(wrap);
@@ -604,8 +604,7 @@ function paintJobsSettingsNow(el) {
   const s = { ...st.settings, ...jobsPending };
   const resumeLangs = langs();
   const cvLang = s.cv_lang && resumeLangs.includes(s.cv_lang) ? s.cv_lang : (resumeLangs.includes("en") ? "en" : resumeLangs[0]);
-  const checkRow = (key, text) => h("button", { type: "button", class: "check-row", role: "checkbox", "aria-checked": String(!!s[key]),
-    onclick: () => { jobsPending[key] = !s[key]; paintJobsSettings(); } }, h("span", { class: "check" + (s[key] ? " on" : "") }), text);
+  const checkRow = (key, text) => setSwitch(s[key], () => { jobsPending[key] = !s[key]; paintJobsSettings(); settingsSave(); }, text);
   el.replaceChildren(...[h("div", { class: "sub-label" }, t("Its folder")),
     h("div", { class: "data-path" }, st.root),
     h("div", { class: "row wrap" },
@@ -634,7 +633,7 @@ function paintJobsSettingsNow(el) {
     checkRow("sync", t("Write cv.md from my library (never over changes made in {name})", { name })),
     checkRow("notes", t("Also share my fact layer (notes) as proof points")),
     resumeLangs.length > 1 && h("div", { class: "row" }, h("span", { class: "muted", style: "font-size:var(--fs-meta)" }, t("Language")),
-      uiSeg(resumeLangs.map((l) => ({ value: l, label: langShort(l), tip: langName(l) })), cvLang, (v) => { jobsPending.cv_lang = v; paintJobsSettings(); }, { cls: "sm", label: t("Language") }))]
+      uiSeg(resumeLangs.map((l) => ({ value: l, label: langShort(l), tip: langName(l) })), cvLang, (v) => { jobsPending.cv_lang = v; paintJobsSettings(); settingsSave(); }, { cls: "sm", label: t("Language") }))]
     .filter(Boolean));
 }
 
