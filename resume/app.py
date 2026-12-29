@@ -30,7 +30,7 @@ from interview import api as interview_api
 
 from . import api, datafolder, prompts, storage, turncheck
 from .evidence import EvidenceTracker
-from .render.fonts import catalog as font_catalog
+from .render import fonts
 from .service import Studio
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,6 +60,7 @@ class Instance:
     switched: dict = field(default_factory=dict)
     titlebar: dict = field(default_factory=dict)   # {"on": True} once the window's header row is its title bar
     ready: dict = field(default_factory=dict)      # {"fn": callable} — the page has drawn: show the window
+    asked: dict = field(default_factory=dict)      # {"fn": callable(step)} — how far the page has come (core/startlog.py)
     window: bool = False
     prefs: i18n.Prefs | None = None
     jobtool: JobTool | None = None             # the job-posting tool (per computer, survives data switches)
@@ -156,8 +157,14 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
     (focus, pickers) and the switch through `inst`, which outlives any one data file."""
     studio = Studio(data_path)
     studio.ensure_file()
-    # the installed-font scan (a kpsewhich call) is part of the first page of state: run it while the window loads
-    threading.Thread(target=font_catalog, name="fonts", daemon=True).start()
+    # the installed fonts are part of the first page of state: read while the window loads, asked anew once it is up
+    def look_for_fonts() -> None:
+        fonts.catalog()
+        if inst.window:
+            startgate.wait()
+            fonts.refresh()
+
+    threading.Thread(target=look_for_fonts, name="fonts", daemon=True).start()
     # what each installed agent offers (models, effort, modes, account): cached, refreshed at every start
     hub = AgentHub(studio.data_dir, studio.store.cache_dir)
     chats = ChatRunner(app.bus, ChatStore(studio.store.state_dir / "chats"), cwd=studio.data_dir, hub=hub)
@@ -313,6 +320,8 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
         """Loaded in the page's <head>: in the window with its own title bar, the header keeps room on its
         right for the minimize / maximize / close buttons before anything is drawn."""
         on = bool(inst.titlebar.get("on"))
+        if inst.asked.get("fn"):
+            inst.asked["fn"]("page asked for")
         return TextResponse("document.documentElement.classList.toggle('own-titlebar', %s);\nwindow.LOOK = %s;\n"
                             % ("true" if on else "false", json.dumps(looks())), "application/javascript")
 

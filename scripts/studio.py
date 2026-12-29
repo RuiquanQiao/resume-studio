@@ -141,17 +141,39 @@ def load_window_parts() -> None:
         pass
 
 
+def wait_for_last_window(profile: Path, limit: float = 6.0) -> bool:
+    """A window opened right after the last one closed: that one's browser is still letting go of the profile (longer
+    on a busy computer), and a new one starting on it now joined the one going away and never drew: the window came
+    after 40 s (2026-12-30). Chromium holds `lockfile` open for as long as it uses the profile."""
+    import time
+    lock, end = profile / "EBWebView" / "lockfile", time.monotonic() + limit
+    while True:
+        try:
+            lock.unlink()
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.05)
+
+
 def main() -> None:
     args = parse_args()
     reexec_in_venv(windowed=args.window, detach=args.window)
     if args.window:
+        from core.boost import Boost
+        boost = Boost()
+        boost.start()       # until the window shows
         threading.Thread(target=load_window_parts, name="window-parts", daemon=True).start()
 
-    from core import places, startgate
+    from core import places, startgate, startlog
     from core.server import running_instance
     from resume.app import create_app
     from resume.service import Studio
 
+    startlog.mark("code loaded")
     data = resolve_data(args.data)
     if not args.data and not os.environ.get("RESUME_STUDIO_DATA"):
         data = settle()
@@ -167,12 +189,15 @@ def main() -> None:
         print(f"  already running: {url}")
         print(f"  UI running at {url}")
         if not args.no_browser:
+            if args.window:
+                boost.stop()
             splash_done()   # the launcher hands the foreground over, so the open window can come to front
             focus_existing(url)
         return
 
     if args.window:
         startgate.hold()    # what nobody looks at in the first second waits until the window shows
+    startlog.mark("data found")
     existed = probe.store.exists()
     inst = create_app(data, window=args.window, prefs_dir=local)
     if not existed:
@@ -207,8 +232,10 @@ def main() -> None:
         inst.app.serve(port=args.port, open_browser=not args.no_browser, on_ready=write_state, on_exit=cleanup)
         return
 
+    startlog.mark("data read")
     import webview
 
+    startlog.mark("window parts loaded")
     set_app_id()
     httpd, url = inst.app.start_background(port=args.port)
     write_state(url)
@@ -227,8 +254,12 @@ def main() -> None:
     def reveal() -> None:
         if not revealed.acquire(blocking=False):
             return
+        startlog.mark("page drawn")
         splash_done()
         window.show()
+        startlog.mark("window shown")
+        startlog.finish(local)
+        boost.stop()
 
     def reveal_after(seconds: float) -> None:
         t = threading.Timer(seconds, reveal)
@@ -283,8 +314,20 @@ def main() -> None:
                                          file_types=yaml if kind == "yaml" else ()) or []
 
     inst.dialog["fn"] = pick
+    if os.name == "nt":
+        # the page is hidden until it has drawn, and Chromium runs a hidden page at the lowest priority and in
+        # Windows' efficiency mode: with the processor busy it got no turn and the start took 20 s and more
+        # (2026-12-30). The variable stands in for the arguments pywebview sets, so its own is repeated here
+        more = "--disable-features=ElasticOverscroll --disable-renderer-backgrounding"
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"{os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '')} {more}".strip()
+    window.events.before_show += lambda: startlog.mark("window made")
+    inst.asked["fn"] = startlog.mark
+    startlog.mark("window asked for")
     try:
         # WebView2's profile (localStorage etc.) with the rest of this computer's part
+        if not wait_for_last_window(local / "webview"):
+            startlog.mark("the last window's browser is still there")
+        boost.follow()
         webview.start(private_mode=False, storage_path=str(local / "webview"), icon=str(ICON))
     finally:
         httpd.stop()

@@ -8,12 +8,15 @@ are loaded by family name and only offered when their file is actually installed
 from __future__ import annotations
 
 import functools
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from core import places
 
 
 def _files(stem: str, ext: str, r: str, b: str | None, i: str | None, bi: str | None) -> dict:
@@ -123,19 +126,64 @@ def _sys_font_dirs() -> list[Path]:
             Path("/usr/share/fonts/truetype/msttcorefonts"), Path.home() / ".local/share/fonts"]
 
 
+def _tex_key(kpse: str) -> list:
+    """What the last answer was for: this TeX, its list of files as it stands, and the fonts asked about."""
+    exe = Path(kpse)
+    lists = [p / "texmf-dist" / "ls-R" for p in exe.parents[1:4]] + [p / "texmf-local" / "ls-R" for p in exe.parents[1:5]]
+    return [kpse, *[p.stat().st_mtime_ns for p in (exe, *lists) if p.is_file()], *[f["tex"] for f in LATIN + CJK if "tex" in f]]
+
+
+def _kept_file() -> Path:
+    return places.local_home() / "tex-fonts.json"
+
+
+def _kept_tex(kpse: str) -> list[str] | None:
+    """The answer of an earlier start. Asking TeX anew held the first screen for 0.3 s, and for 7 s with the
+    processor busy (2026-12-30); `refresh` asks once the window is up."""
+    try:
+        kept = json.loads(_kept_file().read_text(encoding="utf-8"))
+        return kept["fonts"] if kept["key"] == _tex_key(kpse) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _scan_tex(kpse: str) -> list[str] | None:
+    """Ask TeX which of the catalogue's fonts it has, and keep the answer; None when it doesn't answer."""
+    tex = [f for f in LATIN + CJK if "tex" in f]
+    try:
+        key = _tex_key(kpse)
+        out = subprocess.run([kpse, *[f["tex"] for f in tex]], capture_output=True, text=True, timeout=20,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout   # no console flash under the window
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = {Path(line.strip()).name.lower() for line in out.splitlines() if line.strip()}
+    names = [f["name"] for f in tex if f["tex"].lower() in found]
+    try:
+        path = _kept_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(f"{path.name}.{os.getpid()}")
+        part.write_text(json.dumps({"key": key, "fonts": names}), encoding="utf-8")
+        os.replace(part, path)
+    except OSError:
+        pass
+    return names
+
+
+def refresh() -> None:
+    """A font installed since the last start in a way its key doesn't show is still found by this one."""
+    kpse = shutil.which("kpsewhich")
+    if not kpse:
+        return
+    before = _kept_tex(kpse)
+    if _scan_tex(kpse) not in (None, before):
+        _available.cache_clear()
+
+
 @functools.lru_cache(maxsize=1)
 def _available() -> frozenset[str]:
-    names = set()
-    tex = [f for f in LATIN + CJK if "tex" in f]
     kpse = shutil.which("kpsewhich")
-    if kpse:
-        try:
-            out = subprocess.run([kpse, *[f["tex"] for f in tex]], capture_output=True, text=True, timeout=20,
-                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout   # no console flash under the window
-            found = {Path(line.strip()).name.lower() for line in out.splitlines() if line.strip()}
-            names |= {f["name"] for f in tex if f["tex"].lower() in found}
-        except (OSError, subprocess.SubprocessError):
-            pass
+    kept = _kept_tex(kpse) if kpse else ()
+    names = set((_scan_tex(kpse) if kept is None else kept) or ())
     present = set()
     for d in _sys_font_dirs():
         try:

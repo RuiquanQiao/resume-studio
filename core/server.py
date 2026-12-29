@@ -57,7 +57,16 @@ class Request:
 
 # file types from Python's own table, never the Windows registry: reading the registry made the first file the
 # window asked for wait 0.4 s on every start (2026-11-13), and a registry can call .js text/plain
-MIME = mimetypes.MimeTypes()
+def _own_types() -> mimetypes.MimeTypes:
+    """MimeTypes() itself reads the registry while the module isn't set up yet, 0.33 s of every start: it is told it is."""
+    had, mimetypes.inited = mimetypes.inited, True
+    try:
+        return mimetypes.MimeTypes()
+    finally:
+        mimetypes.inited = had
+
+
+MIME = _own_types()
 for _ext, _type in ((".woff2", "font/woff2"), (".woff", "font/woff"), (".ttf", "font/ttf"), (".otf", "font/otf"),
                    (".avif", "image/avif"), (".mjs", "text/javascript"), (".map", "application/json")):
     MIME.add_type(_type, _ext)

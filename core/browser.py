@@ -42,6 +42,10 @@ class BrowserError(Exception):
     """Something the caller (and the user) should read."""
 
 
+class ClosedAtStart(BrowserError):
+    """The browser just started is gone before it opened its port."""
+
+
 class UserHasControl(BrowserError):
     """A command on a tab that is the user's now (they took it over, or they are signing in): core/handoff.py.
     A BrowserError, so every caller that handles one stops cleanly (a recipe replay reports the change failed);
@@ -583,7 +587,13 @@ class ManagedBrowser:
                     self._wait_free(profile, timeout=15)
                     self._launch(exe, profile, window)
                     started = True
-                    port = self._wait_port(port_file)
+                    try:
+                        port = self._wait_port(port_file)
+                    except ClosedAtStart:
+                        # it handed over to the one still closing and went with it (CI, 2026-12-29): that one is gone now
+                        self._wait_free(profile, timeout=15)
+                        self._launch(exe, profile, window)
+                        port = self._wait_port(port_file)
                     self.shown = window
                 else:   # one left open by an earlier run: shown unless it is a windowless one
                     # (Edge names itself "Edg/…" either way; the user agent says HeadlessChrome)
@@ -683,7 +693,7 @@ class ManagedBrowser:
             if self.proc and self.proc.poll() is not None and not port_file.exists():
                 gone = gone or time.time()
                 if time.time() - gone > 10:
-                    raise BrowserError(f"{NAMES.get(self.kind, 'The browser')} closed right after starting (see {self.log}).")
+                    raise ClosedAtStart(f"{NAMES.get(self.kind, 'The browser')} closed right after starting (see {self.log}).")
             time.sleep(0.2)
         raise BrowserError(f"{NAMES.get(self.kind, 'The browser')} didn't open its debugging port in time (see {self.log}).")
 

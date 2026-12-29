@@ -83,3 +83,25 @@ def test_a_stale_port_taken_by_something_else_reads_as_no_browser(tmp_path):
         assert b._live_port(port_file) is None
     finally:
         srv.close()
+
+
+@pytest.mark.parametrize("closes, starts", [(1, 2), (2, 2)])
+def test_a_browser_that_handed_over_to_one_still_closing_is_started_once_more(monkeypatch, tmp_path, closes, starts):
+    """CI, 2026-12-29: the one just closed was still going; the new one gave its address to it and exited."""
+    b = ManagedBrowser(tmp_path / "browser", tmp_path / "browser.log")
+    launched = []
+    monkeypatch.setattr(browser_mod, "find_browser", lambda prefer: ("msedge", "msedge.exe"))
+    monkeypatch.setattr(b, "_live_port", lambda f: None)
+    monkeypatch.setattr(b, "_wait_free", lambda profile, timeout=0: True)
+    monkeypatch.setattr(b, "_launch", lambda *a: launched.append(a))
+
+    def port(_f):
+        if len(launched) <= closes:
+            raise browser_mod.ClosedAtStart("Microsoft Edge closed right after starting")
+        return 9222
+
+    monkeypatch.setattr(b, "_wait_port", port)
+    monkeypatch.setattr(b, "_connect", lambda p: (_ for _ in ()).throw(BrowserError("connected")))   # far enough
+    with pytest.raises(BrowserError, match="connected" if closes < starts else "closed right after starting"):
+        b.ensure()
+    assert len(launched) == starts

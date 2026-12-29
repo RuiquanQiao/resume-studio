@@ -224,6 +224,8 @@ def evidence(states: dict):
 
 def conflict(pg, c):
     open_entry(pg, "EXP-002")
+    # listening already: once connected the page saves what it holds, and nothing conflicted (CI, 2026-12-29)
+    pg.wait_for_function("() => ui.events && ui.events.readyState === 1", timeout=60000)
     # unsaved here, and staying so: on a slow computer the save was made before the change on disk, and nothing conflicted
     pg.fill("#active input[data-key=location]", "Harbour City")
     pg.evaluate("() => { for (const ed of ui.eds.values()) clearTimeout(ed.timer); }")
