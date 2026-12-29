@@ -2370,7 +2370,8 @@ function directoryPage() {
     DIR.error ? failed() : shown.length
       ? h("div", { class: "dir-list", id: "dir-list" },
         h("div", { class: "dir-row dir-head", "aria-hidden": "true" }, h("div", null, t("Company")),
-          h("div", { class: "dir-facts" }, h("div", null, t("Industry")), h("div", null, t("Strength")), h("div", null, t("Headquarters and cities")), h("div", null, t("Nature")), h("div", null, t("Careers site"))),
+          h("div", { class: "dir-facts" }, h("div", null, t("Industry")), h("div", null, t("Strength")),
+            h("div", { class: "dir-place" }, h("div", null, t("Headquarters and cities")), h("div", null, t("Nature")), h("div", null, t("Careers site")))),
           h("div", null)),
         h("div", { role: "list" }, shown.map(directoryRow)))
       : h("div", { class: "dir-none", id: "dir-none" }, h("div", { class: "t" }, t("No matching employers")),
@@ -2394,16 +2395,17 @@ function directoryRow(r) {
       h("div", { class: "dir-title" }, h("span", { class: "dir-n" }, r.name), other.length > 0 && h("span", { class: "dir-other", title: other.join(", ") }, other.join(", "))),
       r.intro && h("div", { class: "dir-intro" }, r.intro),
       r.notes && h("div", { class: "dir-notes" }, icon("alert"), h("span", null, r.notes))),
-    // side by side in columns when there is room; one wrapped line of facts under the name when there isn't
+    // columns under their heads; the last three (.dir-place) share one column when the window is narrower
     h("div", { class: "dir-facts" },
       h("div", { class: "dir-cell dir-ind" }, (r.industries || []).length ? industryChips(r.industries) : h("span", null, r.industry || "—"),
         (r.business || r.sub) && h("span", { class: "dir-sub" }, r.business || r.sub)),
       h("div", { class: "dir-cell dir-str" }, strengthCell(r.facts, 4) || h("span", { class: "dir-sub" }, "—")),
-      h("div", { class: "dir-cell dir-where", title: where.join(", ") }, where.length ? where.join(", ") : "—"),
-      h("div", { class: "dir-cell dir-nat" }, r.nature ? natureName(r.nature) : t("Unclassified")),
-      h("div", { class: "dir-cell dir-site" }, r.campus_site
-        ? h("a", { href: r.campus_site, "data-ext": "", title: r.campus_site }, r.system ? t("Careers site ({system})", { system: systemSaid(r.system) }) : t("Careers site"))
-        : r.website ? h("a", { href: r.website, "data-ext": "", class: "dir-home", title: r.website }, t("Homepage")) : h("span", { class: "dir-sub" }, "—"))),
+      h("div", { class: "dir-place" },
+        h("div", { class: "dir-cell dir-where", title: where.join(", ") }, where.length ? where.join(", ") : "—"),
+        h("div", { class: "dir-cell dir-nat" }, r.nature ? natureName(r.nature) : t("Unclassified")),
+        h("div", { class: "dir-cell dir-site" }, r.campus_site
+          ? h("a", { href: r.campus_site, "data-ext": "", title: r.campus_site }, r.system ? t("Careers site ({system})", { system: systemSaid(r.system) }) : t("Careers site"))
+          : r.website ? h("a", { href: r.website, "data-ext": "", class: "dir-home", title: r.website }, t("Homepage")) : h("span", { class: "dir-sub" }, "—")))),
     h("div", { class: "dir-act" }, act));
 }
 

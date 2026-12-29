@@ -2584,7 +2584,7 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
   font-size: var(--fs-body); }
 .dir-row + .dir-row, [role="list"] > .dir-row:first-child { border-top: 1px solid var(--line); }
 .dir-row:not(.dir-head):hover { background: var(--hover); }
-.dir-head { padding-top: 9px; padding-bottom: 9px; background: var(--panel-2); color: var(--text-3); font-size: var(--fs-meta); font-weight: 600; }
+.dir-head { padding-top: 9px; padding-bottom: 9px; background: var(--panel-2); color: var(--text-3); font-size: var(--fs-meta); font-weight: 600; text-wrap: balance; }
 .dir-facts { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .75fr) minmax(0, .85fr); gap: 16px; align-items: center; min-width: 0; }
 /* the logo stands beside the name and the note under it; a row with none keeps the slot, so the names line up */
 .dir-name { min-width: 0; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: center; }
@@ -2625,12 +2625,28 @@ body.skx-dragging, body.skx-dragging * { cursor: grabbing !important; user-selec
 .load-failed { padding: 12px 2px; background: none; }
 .load-failed .btn { margin-top: 12px; }
 .dir-more { display: flex; justify-content: center; padding: 4px 0 8px; }
-/* narrow: the facts go under the name as one wrapped line, and the column heads go */
-@container (max-width: 1180px) {
-  .dir-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+/* place, nature and careers site: a column each when wide, one column of three lines when narrower */
+.dir-place { display: contents; }
+/* a window not maximised keeps the table, its columns closer (.dir-list asks its page, .dir-row asks the list: the same width) */
+@container (max-width: 1240px) {
+  .dir-list { grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) auto; }
+  .dir-row, .dir-facts { gap: 12px; }
+  .dir-facts { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, .8fr) minmax(0, .5fr) minmax(0, 1.05fr); }
+}
+@container (max-width: 1100px) {
+  .dir-list { grid-template-columns: minmax(0, 2.2fr) minmax(0, 4fr) auto; }
+  .dir-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .85fr); }
+  .dir-place { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .dir-head .dir-place { flex-flow: row wrap; gap: 0 4px; }
+  .dir-head .dir-place > :not(:last-child)::after { content: " /"; }
+}
+/* too narrow for columns (a wide chat, a small window): the facts go under the name, on its left edge, and the heads go */
+@container (max-width: 680px) {
+  .dir-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
   .dir-head { display: none; }
   [role="list"] > .dir-row:first-child { border-top: 0; }
-  .dir-row > .dir-facts { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .dir-row > .dir-facts { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px 14px; padding-left: 36px; }
+  .dir-place { display: contents; }
   .dir-facts .dir-cell { font-size: var(--fs-meta); display: block; }
   .dir-facts .dir-ind { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; flex-basis: 100%; }
   .dir-facts .dir-str { flex-basis: 100%; }

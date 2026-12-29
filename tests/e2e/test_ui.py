@@ -5599,10 +5599,13 @@ def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all
     pg.wait_for_function("() => DIR.rows.length && DIR.rows[0].name === 'Commonwealth Bank'")
     assert pg.evaluate("() => document.activeElement.id") == "dir-search"   # typing goes on in the box
     row = pg.locator("#dir-list [role=list] .dir-row").first
+    # every notice said, not the one up now: the fake agent answers at once, and its own notice replaces this one
+    pg.evaluate("""() => { window.SAID = []; const el = document.querySelector('#toast');
+      new MutationObserver(() => window.SAID.push(el.innerText)).observe(el, { childList: true }); }""")
     row.locator(".dir-add").click()
     row.locator(".dir-added").wait_for()
     assert row.locator(".dir-added").inner_text() == "已添加"
-    assert "已将CommonwealthBank添加至公司列表" in pg.inner_text("#toast").replace(" ", "")
+    assert "已将CommonwealthBank添加至公司列表" in "".join(pg.evaluate("() => window.SAID")).replace(" ", "")
     # 2026-12-22: it was left half empty (no introduction, size or strength). The AI is asked at once to fill it in,
     # as for a company added by hand, with no second click
     pg.wait_for_function("() => ui.chat.messages.some((m) => /刚添加的公司 Commonwealth Bank/.test(JSON.stringify(m)))")
@@ -5615,6 +5618,31 @@ def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all
     assert "暂无匹配的公司" in pg.inner_text("#dir-none")
     pg.click(".hunt-back")
     pg.wait_for_selector(".dbv-view[data-table=companies] tbody tr:has-text('Commonwealth Bank')")
+
+
+def test_the_directory_stays_a_table_in_a_window_not_maximised(page_all, server):
+    """2026-12-29: below about 1600px the heads went and every fact piled up under the name, left of it. The heads
+    stay down to a 1200px window with the chat open, each over its own column; narrower, the facts start at the name."""
+    pg = page_all
+    pg.keyboard.press("Control+3")
+    pg.click(".hunt-tab[data-tab=companies]")
+    pg.click("#hunt-directory")
+    pg.wait_for_selector("#dir-list [role=list] .dir-row")
+    lefts = """() => { const x = (e) => Math.round(e.getBoundingClientRect().left);
+      const heads = [...document.querySelectorAll('.dir-head .dir-facts > div:not(.dir-place), .dir-head .dir-place > :first-child')].map(x);
+      return [...document.querySelectorAll('#dir-list [role=list] .dir-row')].every((r) =>
+        ['.dir-ind', '.dir-str', '.dir-where'].every((c, i) => Math.abs(x(r.querySelector(c)) - heads[i]) <= 1)); }"""
+    for w in (1200, 1366, 1440, 1536, 1600, 1920):
+        pg.set_viewport_size({"width": w, "height": 860})
+        rest(0.3)
+        assert pg.locator(".dir-head").is_visible(), w
+        assert pg.evaluate(lefts), w
+        assert pg.evaluate("() => { const l = document.querySelector('#dir-list'); return l.scrollWidth <= l.clientWidth; }"), w
+    pg.set_viewport_size({"width": 1100, "height": 860})
+    rest(0.3)
+    assert not pg.locator(".dir-head").is_visible()
+    assert pg.evaluate("""() => { const r = document.querySelector('#dir-list [role=list] .dir-row'), x = (s) => r.querySelector(s).getBoundingClientRect().left;
+      return Math.abs(x('.dir-ind') - x('.dir-n')) <= 1; }""")
 
 
 def test_the_directory_counts_hides_and_is_told_which_company_a_close_name_is(page_all, server):
