@@ -3140,5 +3140,6 @@
  "System tools": "システムツール",
  "The breakdown can't be read right now": "現在、内訳を読み込めません",
  "Tools loaded on demand": "必要時に読み込むツール",
- "MCP server instructions": "MCP サーバーの説明"
+ "MCP server instructions": "MCP サーバーの説明",
+ "The data file can't be read at the moment, so the content from the last time it was read is shown.": "現在データファイルを読み込めないため、前回読み込んだ内容を表示しています。"
 }

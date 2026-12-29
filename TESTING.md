@@ -32,6 +32,9 @@ screenshots, text and state, and the server's chats and threads, in `tests/artif
 full suite in the folder being edited: the tests read the working files, so its result matches no version; when a
 local full run is needed, run it on a commit checked out in a separate `git worktree` under `.cache/`.
 
+At the first intermittent test, run several copies side by side and fix all they find in one go, by cause, instead of
+one per push: `gh workflow run tests.yml -f copies="[1,2,3,4]"` (each copy's logs: `test-logs`, `test-logs-2`, …).
+
 | Layer | File | Covers |
 | --- | --- | --- |
 | Data | `tests/test_store_model.py` | partial writes keep comments/style, conflicts, history, id renames, fact layer never reaches a view; a file from before schema 2 (`versions:`) is read as `subsets` and rewritten at startup in place, comments kept, numbering going on from its `JOB-` ids |

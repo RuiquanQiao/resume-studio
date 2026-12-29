@@ -1288,6 +1288,24 @@ def test_boxes_of_the_plan_ticked_quickly_all_stay(page_all, server):
     pg.wait_for_function("() => document.querySelectorAll('#planspace li.task > .check.on').length === 5")
 
 
+def test_a_file_broken_while_the_window_is_open_is_said_and_the_window_follows_once_it_is_mended(page_all, server, data_file):
+    """The window went on showing the old content without a word (found by an intermittent CI failure, 2026-12-30)."""
+    pg = page_all
+    pg.wait_for_function("() => ui.started && ui.events.readyState === 1")
+    good = data_file.read_text(encoding="utf-8")
+    data_file.write_text("- 1\n- 2\n", encoding="utf-8")
+    pg.wait_for_selector("#unreadable:not(.hidden)")
+    assert "目前无法读取数据文件" in pg.inner_text("#unreadable")
+    assert pg.locator(".entry").count()                                   # what was read last stays
+    pg.click("#unreadable .btn")                                          # still broken: it stays, and nothing fails unseen
+    rest(1)
+    assert pg.locator("#unreadable").is_visible()
+    pg.screenshot(path=str(ART / "data-file-unreadable.png"))
+    data_file.write_text(good, encoding="utf-8")                          # put back exactly as it was
+    pg.wait_for_selector("#unreadable", state="hidden")
+    assert data_file.read_text(encoding="utf-8") == good
+
+
 def test_a_file_that_is_no_resume_leaves_a_window_that_says_so(page_all, server, data_file, tmp_path, monkeypatch):
     """A blank window, on every start after too: the first look at the file had no way to fail."""
     pg = page_all

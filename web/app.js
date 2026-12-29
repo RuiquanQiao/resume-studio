@@ -333,6 +333,20 @@ function entryMeta(e) {
 // ================================================================ data sync
 // One request at a time, asked again when something changed meanwhile: two in flight could answer in the wrong
 // order, and the older one then stayed on screen until the next change (CI, 2026-12-22).
+// The data file couldn't be read again (broken by hand, or by another program): the window kept showing the resume as
+// it was and said nothing. Asked once more a moment later first: the file may only have been half written.
+function unreadable(e) {
+  const bar = $("#unreadable");
+  clearTimeout(ui.readAgain);
+  if (!e) { ui.unread = 0; bar.classList.add("hidden"); return; }
+  if (!e.status) return;   // the background service is gone: the other strip says so
+  ui.unread = (ui.unread || 0) + 1;
+  if (ui.unread === 1) { ui.readAgain = setTimeout(refresh, 800); return; }
+  bar.replaceChildren(icon("alert"), h("span", null, t("The data file can't be read at the moment, so the content from the last time it was read is shown.") + " " + e.message),
+    h("button", { class: "btn sm", onclick: () => refresh() }, t("Try again")));
+  bar.classList.remove("hidden");
+}
+
 function refresh() {
   if (ui.saving) { ui.refreshAfterSave = true; return Promise.resolve(); }
   if (ui.refreshing) { ui.refreshAgain = true; return ui.refreshing; }
@@ -340,7 +354,9 @@ function refresh() {
     do {
       ui.refreshAgain = false;
       const n = ui.stateN;
-      const s = await api("GET", "/api/state");
+      let s;
+      try { s = await api("GET", "/api/state"); } catch (e) { unreadable(e); continue; }
+      unreadable(null);
       // a save answered while this was on its way: this one may be from before it
       if (ui.stateN !== n && S && s.digest !== S.digest) { ui.refreshAgain = true; continue; }
       applyState(s);
@@ -3448,7 +3464,7 @@ function connect() {
     fillAfterResumeChange();   // what each online profile should say
     const d = JSON.parse(m.data);
     huntAfterResumeChange(d.digest);   // the matching roles' scores, worked out from the resume as it is now
-    if (S && d.digest === S.digest) return;
+    if (S && d.digest === S.digest && !ui.unread) return;   // put back as it was: the strip goes
     refresh();
   });
   es.addEventListener("evidence", () => checkEvidence(true));
@@ -3546,6 +3562,11 @@ function cannotOpen(why) {
         h("button", { class: "btn primary", onclick: () => changeDataFile("open") }, t("Open another…"))))));
   api("POST", "/api/drawn").catch(() => {});
 }
+
+// a click whose request the server refused, and nothing said so: its reason is shown rather than nothing at all
+window.addEventListener("unhandledrejection", (ev) => {
+  if (ev.reason && ev.reason.status && ev.reason.message) toast(ev.reason.message, { warn: true, ms: 5000 });
+});
 
 (async function main() {
   ui.zoom = store("zoom") && store("zoom") !== "fit" ? parseFloat(store("zoom")) : "fit";

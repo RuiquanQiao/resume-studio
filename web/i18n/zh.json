@@ -3140,5 +3140,6 @@
  "System tools": "系统工具",
  "The breakdown can't be read right now": "暂时无法读取明细",
  "Tools loaded on demand": "按需加载的工具",
- "MCP server instructions": "MCP 服务器说明"
+ "MCP server instructions": "MCP 服务器说明",
+ "The data file can't be read at the moment, so the content from the last time it was read is shown.": "目前无法读取数据文件，当前显示的是上次读取的内容。"
 }

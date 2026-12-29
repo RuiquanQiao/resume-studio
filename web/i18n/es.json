@@ -3380,5 +3380,6 @@
  "System tools": "Herramientas del sistema",
  "The breakdown can't be read right now": "No se puede leer el desglose en este momento",
  "Tools loaded on demand": "Herramientas cargadas bajo demanda",
- "MCP server instructions": "Instrucciones de servidores MCP"
+ "MCP server instructions": "Instrucciones de servidores MCP",
+ "The data file can't be read at the moment, so the content from the last time it was read is shown.": "El archivo de datos no se puede leer en este momento; se muestra el contenido de la última lectura."
 }

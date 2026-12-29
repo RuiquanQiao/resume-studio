@@ -5,15 +5,25 @@ name: tests
 on:
   push:
     branches: [main]
+  # started by hand, several copies side by side: every intermittent test found at once, not one per push
+  # (gh workflow run tests.yml -f copies="[1,2,3,4]")
   workflow_dispatch:
+    inputs:
+      copies:
+        description: "Copies of the suite to run side by side"
+        default: "[1]"
 
 # a newer push supersedes a run still going: only the latest code's result matters
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: ${{ fromJSON(inputs.copies || '[1]') }}
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -72,7 +82,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-logs
+          name: test-logs${{ matrix.copy != 1 && format('-{0}', matrix.copy) || '' }}
           path: |
             .cache/check/
             tests/artifacts/

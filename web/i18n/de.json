@@ -3380,5 +3380,6 @@
  "System tools": "Systemwerkzeuge",
  "The breakdown can't be read right now": "Die Aufschlüsselung kann derzeit nicht gelesen werden",
  "Tools loaded on demand": "Bei Bedarf geladene Werkzeuge",
- "MCP server instructions": "MCP-Serveranweisungen"
+ "MCP server instructions": "MCP-Serveranweisungen",
+ "The data file can't be read at the moment, so the content from the last time it was read is shown.": "Die Datendatei kann derzeit nicht gelesen werden. Angezeigt wird der zuletzt gelesene Inhalt."
 }

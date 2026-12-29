@@ -3140,5 +3140,6 @@
  "System tools": "시스템 도구",
  "The breakdown can't be read right now": "현재 세부 내역을 읽을 수 없습니다",
  "Tools loaded on demand": "필요 시 불러오는 도구",
- "MCP server instructions": "MCP 서버 안내"
+ "MCP server instructions": "MCP 서버 안내",
+ "The data file can't be read at the moment, so the content from the last time it was read is shown.": "현재 데이터 파일을 읽을 수 없어 마지막으로 읽은 내용을 표시하고 있습니다."
 }
