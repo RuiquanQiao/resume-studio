@@ -3126,5 +3126,19 @@
  "Used on this computer only; not part of an export": "このコンピューターでのみ使用され、書き出しには含まれません",
  "Window state": "ウィンドウの状態",
  "Your data": "ユーザーデータ",
- "{path} is not empty; pick another folder.": "{path} は空ではありません。別のフォルダーを選択してください。"
+ "{path} is not empty; pick another folder.": "{path} は空ではありません。別のフォルダーを選択してください。",
+ "Compact context: the conversation so far is replaced by a summary": "コンテキストを圧縮：これまでの会話を要約に置き換えます",
+ "Custom agents": "カスタムエージェント",
+ "Free space": "空き",
+ "MCP tools": "MCP ツール",
+ "Memory files": "メモリファイル",
+ "Messages": "メッセージ",
+ "Not counted: a tool's description is loaded only when it is used": "使用量に含まれません：ツールの説明は使用時にのみ読み込まれます",
+ "Reading the breakdown…": "内訳を読み込み中…",
+ "Reserved for compacting": "圧縮用に確保",
+ "System prompt": "システムプロンプト",
+ "System tools": "システムツール",
+ "The breakdown can't be read right now": "現在、内訳を読み込めません",
+ "Tools loaded on demand": "必要時に読み込むツール",
+ "MCP server instructions": "MCP サーバーの説明"
 }

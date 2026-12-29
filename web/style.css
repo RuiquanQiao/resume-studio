@@ -157,7 +157,12 @@ kbd { font: var(--fs-meta) var(--mono); padding: 1px 5px; border: 1px solid var(
 .own-titlebar .topbar { padding-right: calc(var(--caption-w, 138px) + 6px); -webkit-app-region: drag; app-region: drag; }
 /* only the controls keep the mouse; every gap between them, inside any group, moves the window */
 .own-titlebar .topbar :is(button, a, input, select, textarea, label, [contenteditable], [role=button], [role=tab], [role=combobox], [role=menu], .select, .bchip, .vchip),
-.own-titlebar :is(.modal-back, .float, .tip, .chat-quote, .toast) { -webkit-app-region: no-drag; app-region: no-drag; }
+.own-titlebar .bar-shield { -webkit-app-region: no-drag; app-region: no-drag; }
+/* Never on a panel, a dialog or anything else that scrolls: the property reaches every box inside and `none` does
+   not take it back, and each box is reported to the window by its place. A list of 49 rows reported 370, all anew
+   at each step of a scroll, and the wheel waited 65-99 ms for the window to take them in (measured in the real
+   window, 2026-12-30). A panel that covers part of the header lays one .bar-shield over that part (ui.js). */
+.bar-shield { position: fixed; z-index: 119; }
 /* a narrow window keeps the logo and drops the name, so the row still fits beside the buttons */
 /* icon only: the label leaves the screen, not the button, so a screen reader still says it (here and below) */
 @media (max-width: 1399px) { .own-titlebar .ws-tools .btn.ghost:has(> svg) > .lbl { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
@@ -166,7 +171,8 @@ kbd { font: var(--fs-meta) var(--mono); padding: 1px 5px; border: 1px solid var(
 .logo { width: 24px; height: 24px; border-radius: min(7px, var(--r-cap)); background: linear-gradient(135deg, var(--accent), #8b5cf6); position: relative; box-shadow: var(--shadow-sm); }
 .logo::after { content: ""; position: absolute; inset: 6px 7px; border-radius: 2px; background: rgba(255,255,255,.92); box-shadow: inset 0 3px 0 -1px rgba(61,90,254,.55), inset 0 7px 0 -5px rgba(61,90,254,.35); }
 .subset-switch { display: flex; align-items: center; gap: 4px; position: relative; padding-left: 14px; min-width: 0; }
-.subset-switch .select { width: 260px; flex: 0 1 260px; min-width: 150px; font-weight: 500; }   /* gives way first when the row is tight */
+.topbar .select { font-weight: 500; }   /* what a workspace is on: the same weight in all of them */
+.subset-switch .select { width: 260px; flex: 0 1 260px; min-width: 150px; }   /* gives way first when the row is tight */
 /* then the version chip, to an ellipsis (its tip says the rest); the menu button never gives way. Without this a
    tight row (German at 1280, Chinese at 800) pushed the menu button out past the group (CI, 2026-12-15) */
 /* its floor is its label's (3.5em) with the icon, gap, padding and border: below it the label stuck out of the
@@ -822,6 +828,7 @@ tr:hover .linkish.co-setup, .linkish.co-setup:focus-visible { color: var(--accen
 .tp-t.near:not(.on) { background: var(--hover); }
 .time-pop .mp-foot { margin-top: 0; }
 .pick-field { flex: none; }
+.float:is(.listbox, .sel-search) { max-width: min(360px, calc(100vw - 16px)); }   /* a longer name takes a second line */
 .listbox, .menu { display: flex; flex-direction: column; gap: 1px; }
 .lb-group, .menu-head { padding: 8px 10px 3px 10px; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); }
 .lb-opt, .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: min(6px, var(--r-cap));
@@ -2950,7 +2957,7 @@ body[data-ws="interview"][data-chat="off"] .workspace { grid-template-columns: m
 /* the top bar */
 /* a narrow window or a long language: both choosers give way, each cut short with an ellipsis, the menu button stays */
 /* one picker for the interview: a narrow window cuts its label short, the menu button stays */
-.ws-tools .select.iv-pick { flex: 0 1 380px; min-width: 120px; }
+.ws-tools .select.iv-pick { flex: 0 1 260px; min-width: 120px; }   /* as wide as the resume's own selector */
 .ws-tools #iv-more { flex: none; }
 .select.iv-pick .sel-mark { display: inline-flex; margin-right: 6px; }
 .select.iv-pick .sel-mark svg.i { width: var(--ic-sm); height: var(--ic-sm); color: var(--text-3); }

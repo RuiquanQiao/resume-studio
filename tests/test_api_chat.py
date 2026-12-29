@@ -188,6 +188,18 @@ def test_claude_info_lists_models_efforts_and_commands(server):
     assert info["account"]["plan"] == "Claude Pro" and r["modes"] == ["default", "acceptEdits", "plan", "auto"]
 
 
+def test_more_models_are_listed_by_name_whichever_way_claude_code_says_it():
+    """2026-12-30: 2.1.288 moved the name out of the description, and "More models" listed three "Best for everyday,
+    complex tasks"."""
+    from core.claude_info import normalize
+    new = {"value": "claude-opus-4-8", "resolvedModel": "claude-opus-4-8", "displayName": "Opus 4.8", "description": "Best for everyday, complex tasks"}
+    old = {"value": "claude-opus-4-7", "resolvedModel": "claude-opus-4-7", "displayName": "Opus", "description": "Opus 4.7 · Best for everyday, complex tasks"}
+    bare = {"value": "claude-opus-4-6", "resolvedModel": "claude-opus-4-6", "displayName": "Opus", "description": "Opus 4.6"}
+    more = normalize({"models": [new, old, bare]})["more_models"]
+    assert [m["name"] for m in more] == ["Opus 4.8", "Opus 4.7", "Opus 4.6"]
+    assert [m["desc"] for m in more[:2]] == ["Best for everyday, complex tasks"] * 2
+
+
 def test_following_claude_code_names_the_model_its_settings_pick(server, tmp_path, monkeypatch):
     """Claude Code's answer names its built-in default; a model set in its settings is what runs, so the label says that."""
     (tmp_path / "cfg").mkdir()
@@ -490,7 +502,7 @@ def test_fork_tasks_context_and_slash_command(server, fake_claude):
     r = server.req("GET", f"/api/chats/{cid}")[1]
     assert r["chat"]["tasks"] == [{"id": "1", "subject": "读取数据", "active": "", "status": "completed"},
                                   {"id": "2", "subject": "改写要点", "active": "", "status": "pending"}]
-    assert r["chat"]["context"] == {"used": 40130, "model": "fake-model", "window": 200000}
+    assert r["chat"]["context"]["used"] == 47000 and r["chat"]["context"]["model"] == "fake-model" and r["chat"]["context"]["window"] == 200000
     assert server.req("GET", "/api/claude")[1]["limits"]["windows"]["seven_day"]["utilization"] == 0.34
     # a report that names no window shows the agent's own read instead of an empty card (2026-11-17, Codex at its limit)
     agent = server.req("GET", "/api/claude")[1]["agent"]
@@ -532,14 +544,68 @@ def test_fork_tasks_context_and_slash_command(server, fake_claude):
     last = server.req("GET", f"/api/chats/{cid}")[1]["messages"][-1]
     assert [b["text"] for b in last["blocks"] if b["type"] == "text"] == ["## Context Usage\n\n**Tokens:** 40k / 200k (20%)"]
 
-    # /compact: the new size is unknown until the next reply, never a window with no use
+    # /compact: the stream says only the size before it; Claude Code's own count, asked right after, says the new one
     _send(server, cid, "/compact")
     server.wait_idle(cid)
     ctx = server.req("GET", f"/api/chats/{cid}")[1]["chat"]["context"]
-    assert ctx["used"] is None and ctx["compacted"] and ctx["window"] == 200000
+    assert ctx["used"] == 47000 and ctx["window"] == 200000 and not ctx.get("compacted")
+
+
+def test_a_claude_code_that_cannot_count_its_context_still_gives_the_total(server, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_OLD", "1")
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    _send(server, cid, "hello")
+    server.wait_idle(cid)
+    context = lambda: server.req("GET", f"/api/chats/{cid}")[1]["chat"]["context"]   # noqa: E731
+    assert context() == {"used": 40130, "model": "fake-model", "window": 200000}
+    # /compact: the new size is unknown until the next reply, never a window with no use
+    _send(server, cid, "/compact")
+    server.wait_idle(cid)
+    assert context()["used"] is None and context()["compacted"] and context()["window"] == 200000
     _send(server, cid, "after compact")
     server.wait_idle(cid)
-    assert server.req("GET", f"/api/chats/{cid}")[1]["chat"]["context"] == {"used": 40130, "model": "fake-model", "window": 200000}
+    assert context() == {"used": 40130, "model": "fake-model", "window": 200000}
+    assert server.req("GET", f"/api/chats/{cid}/context")[0] == 502
+
+
+def test_what_fills_the_context_is_asked_outside_the_conversation(server, fake_claude):
+    """2026-12-30: "Details" sent /context into the chat, which answered with a page of tables. Claude Code tells it
+    over its control channel: after every reply, and when asked, with no message sent and nothing kept."""
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    _send(server, cid, "hello")
+    server.wait_idle(cid)
+    chat = server.req("GET", f"/api/chats/{cid}")[1]
+    ctx = chat["chat"]["context"]
+    assert ctx["used"] == 47000 and {p["name"]: p["tokens"] for p in ctx["parts"]}["Messages"] == 18100
+    assert [p["kind"] for p in ctx["parts"]].count("deferred") == 1 and ctx["memory"][0]["path"].endswith("CLAUDE.md")
+    said = len(calls(fake_claude))
+    server.req("PUT", f"/api/chats/{cid}", {"model": "opus"})
+    code, r = server.req("GET", f"/api/chats/{cid}/context")          # another model since: counted for that one
+    assert code == 200 and r["context"]["for"] == "opus" and r["context"]["used"] == 47000
+    after = server.req("GET", f"/api/chats/{cid}")[1]
+    assert after["messages"] == chat["messages"] and after["chat"]["session_id"] == chat["chat"]["session_id"]
+    assert len(calls(fake_claude)) == said                             # no message reached Claude Code
+    # while a reply is on its way it is asked of that very process
+    _send(server, cid, "SLOW please")
+    time.sleep(0.5)
+    code, r = server.req("GET", f"/api/chats/{cid}/context")
+    assert code == 200 and r["context"]["used"] == 47000 and server.req("GET", f"/api/chats/{cid}")[1]["running"]
+    server.req("POST", f"/api/chats/{cid}/cancel")
+    server.wait_idle(cid)
+    assert server.req("GET", "/api/chats/nope/context")[0] == 404
+
+
+def test_asking_for_the_context_writes_nothing(server, fake_claude, monkeypatch):
+    from core import claude_info
+    cid = server.req("POST", "/api/chats")[1]["id"]
+    _send(server, cid, "hello")
+    server.wait_idle(cid)
+    sid = server.req("GET", f"/api/chats/{cid}")[1]["chat"]["session_id"]
+    seen = []
+    monkeypatch.setattr(claude_info, "control", lambda cmd, cwd, timeout, request, env=None: seen.append((cmd, request)) or {})
+    assert server.req("GET", f"/api/chats/{cid}/context")[1] == {"context": None}
+    cmd, request = seen[0]
+    assert "--no-session-persistence" in cmd and cmd[cmd.index("--resume") + 1] == sid and request == {"subtype": "get_context_usage"}
 
 
 def test_chat_error_cancel_and_busy(server, fake_claude):

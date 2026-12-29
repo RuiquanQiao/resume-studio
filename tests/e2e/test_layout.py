@@ -102,6 +102,17 @@ def look(pg, where, scrolled=False):
     found = pg.evaluate(CHECK, {"skip": list(SKIP)})
     if scrolled:
         found += pg.evaluate(SCROLLED, {"skip": list(SKIP)})
+    # `app-region` reaches every box inside what has it, and the window is told each one's place anew whenever it moves:
+    # on anything that scrolls, the wheel waits for that (65-99 ms a step, 2026-12-30; .bar-shield in style.css)
+    found += pg.evaluate("""() => { const root = document.documentElement, had = root.classList.contains("own-titlebar"), out = new Map();
+        root.classList.add("own-titlebar");
+        for (const e of document.querySelectorAll("body *")) {
+          if (e.closest(".topbar, .bar-shield") || getComputedStyle(e).appRegion === "none") continue;
+          const top = e.closest(".float, [aria-modal=true], .toast, .tip") || e;
+          out.set(top, (out.get(top) || 0) + 1);
+        }
+        if (!had) root.classList.remove("own-titlebar");
+        return [...out].map(([e, n]) => ({ kind: "scrolls slowly", el: e.className || e.tagName, detail: `${n} boxes reported to the window as part of its title bar` })); }""")
     # a falsy part handed to replaceChildren/append shows as the word itself (the date panel's "null", 2026-12-17)
     found += pg.evaluate("""() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         for (let n; (n = w.nextNode());) {
@@ -858,8 +869,11 @@ STATES = [
             const now = Date.now() / 1000;
             ui.claude = { ...ui.claude, info: { ...ui.claude.info, account: { plan: 'Claude Max 20x', email: 'a.rather.long.name@students.example.edu' } },
               limits: { windows: { five_hour: { utilization: 0.42, resetsAt: now + 7200 }, seven_day: { utilization: 0.93, resetsAt: now + 300000 } } } };
-            ui.chat.meta = { ...(ui.chat.meta || {}), context: { used: 160000, window: 1000000 } };
-            openContextPanel(); }""")), [".float.cx-pop .cx-acts .menu-item", ".float.cx-pop .cx-foot"]),
+            ui.chat.meta = { ...(ui.chat.meta || {}), context: { used: 160000, window: 1000000, for: (ui.chat.meta || {}).model_choice ?? null,
+              parts: [["System prompt", 6561, "used"], ["System tools", 22036, "used"], ["MCP tools", 18000, "used"], ["Custom agents", 420, "used"], ["Memory files", 18628, "used"],
+                ["Skills", 2395, "used"], ["Messages", 91960, "used"], ["System tools (deferred)", 20365, "deferred"], ["Autocompact buffer", 33000, "buffer"], ["Free space", 807000, "free"]]
+                .map(([name, tokens, kind]) => ({ name, tokens, kind })) } };
+            openContextPanel(); }""")), [".float.cx-pop .cx-part", ".float.cx-pop .cx-foot"]),
     State("chat, its actions", then(say("你好"), wait("#chat-more:not([disabled])"), lambda pg, c: pg.click("#chat-more")), [".float.menu .menu-item.danger"]),
     State("chat, a long list searched", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started"), js("""() => {
             ui.chat.list = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, title: "第 " + i + " 段对话，" + "名称较长时完整换行显示".repeat(3), updated: Date.now() / 1000 - 9e5 * i, session_id: "x", agent: i % 2 ? "codex" : "claude" }));
@@ -1212,6 +1226,26 @@ async () => {
   return out;
 }
 """
+
+
+def test_a_panel_over_the_header_does_not_move_the_window(win, server):
+    """The part of the header an open list lies over is not a place to move the window by; it goes with the list."""
+    open_window(win, server, "zh")
+    win.evaluate("() => { document.documentElement.classList.add('own-titlebar'); document.querySelector('#subset-select').click(); }")
+    win.wait_for_selector(".float.in")
+    win.wait_for_function("() => getComputedStyle(document.querySelector('.float')).transform === 'none'")
+    got = win.evaluate("""() => { const bar = document.querySelector('.topbar').getBoundingClientRect(), p = document.querySelector('.float').getBoundingClientRect(), s = document.querySelector('.bar-shield');
+        const r = s && s.getBoundingClientRect();
+        return { over: bar.bottom - p.top, shield: r && [r.left - p.left, r.width - p.width, r.top - p.top, r.bottom - bar.bottom], region: s && getComputedStyle(s).appRegion }; }""")
+    if got["over"] > 0:
+        assert got["region"] == "no-drag" and all(abs(x) < 1 for x in got["shield"]), got
+    else:
+        assert got["shield"] is None, got
+    # one pushed further up covers more
+    win.evaluate("() => { const f = Float.cur; f.panel.style.top = '12px'; shieldBar(f.panel); }")
+    assert win.evaluate("() => Math.round(document.querySelector('.bar-shield').getBoundingClientRect().top)") >= 12
+    win.keyboard.press("Escape")
+    assert win.locator(".bar-shield").count() == 0
 
 
 def test_every_empty_spot_of_the_header_moves_the_window(win, server):

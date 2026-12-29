@@ -83,7 +83,10 @@ def normalize(raw: dict) -> dict:
 
     more: list[dict] = []
     for resolved, m in by_resolved.items():
+        # "Opus 4.8 · Best for…" in older versions; the name in displayName and only what it is good for here since 2.1.288
         name, *parts = [p.strip() for p in str(m.get("description") or "").split(" · ")]
+        if m.get("displayName") and not parts and name != model_name(resolved):
+            name, parts = str(m["displayName"]), [name] if name else []
         more.append({"value": m["value"], "name": name or model_name(resolved), "resolved": resolved,
                      "desc": ", ".join(p for p in parts if p != CREDITS) or f"Claude Code alias {m['value']}",
                      "tag": CREDITS if CREDITS in parts else None,
@@ -174,15 +177,31 @@ def configured_model(cwd: Path) -> str | None:
     return None
 
 
+def context_shape(r: dict) -> dict | None:
+    """Claude Code's `get_context_usage` answer, as the chat's card shows it: what fills the context, part by part."""
+    window, used = r.get("rawMaxTokens") or r.get("maxTokens"), r.get("totalTokens")
+    if not window or not isinstance(used, (int, float)):
+        return None
+    parts = [{"name": str(c["name"]), "tokens": int(c.get("tokens") or 0), "kind": c.get("kind") or ("deferred" if c.get("isDeferred") else "used")}
+             for c in r.get("categories") or [] if c.get("name") and c.get("tokens")]
+    memory = [{"path": str(f["path"]), "tokens": int(f.get("tokens") or 0)} for f in (r.get("memoryFiles") or [])[:12] if f.get("path")]
+    return {"used": int(used), "window": int(window), "parts": parts, "memory": memory}
+
+
 def probe(prefix: list[str], cwd: Path, timeout: float) -> dict:
-    proc = subprocess.Popen(prefix + ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
-                            cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    base = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+    return control(prefix + base, cwd, timeout, {"subtype": "initialize"})
+
+
+def control(cmd: list[str], cwd: Path, timeout: float, request: dict, env: dict | None = None) -> dict:
+    """Start Claude Code for one control request and nothing else: no message is sent, so no reply is made."""
+    proc = subprocess.Popen(cmd, env=env, cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert proc.stdin and proc.stdout
     timer = threading.Timer(timeout, proc.kill)
     timer.start()
     try:
-        req = {"type": "control_request", "request_id": "studio-init", "request": {"subtype": "initialize"}}
+        req = {"type": "control_request", "request_id": "studio-init", "request": request}
         proc.stdin.write((json.dumps(req) + "\n").encode("utf-8"))
         proc.stdin.flush()
         for raw in proc.stdout:
@@ -193,7 +212,7 @@ def probe(prefix: list[str], cwd: Path, timeout: float) -> dict:
             resp = msg.get("response") or {}
             if msg.get("type") == "control_response" and resp.get("request_id") == "studio-init":
                 if resp.get("subtype") != "success":
-                    raise RuntimeError(resp.get("error") or "initialize failed")
+                    raise RuntimeError(resp.get("error") or f"{request['subtype']} failed")
                 return resp.get("response") or {}
         raise RuntimeError(t("Claude Code didn't answer"))
     finally:

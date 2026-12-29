@@ -21,10 +21,29 @@ A list, a menu or a card is **as wide as its longest line**, never narrower than
 number written for one text size and one language. `openFloat` does it; do not pass a width to `uiSelect` or `openMenu`.
 
 - What explains (`.lb-desc`, `.pk-desc`, `.cx-sub`) wraps to the width the names give and does not stretch it.
-- `max-width` in style.css (`.float`) is the one limit; a searched list keeps the width it opened with (`hold`).
+- What stretches (a scale, a bar) has a size of its own and never makes the card wider; the selectors of the top bar share one
+  weight and one width.
+- `max-width` in style.css (`.float`; 360px for a list) is the one limit; a searched list keeps the width it opened with (`hold`).
 - `within: ".pane.left"`: from the control to the edge of its pane, for a list that belongs to the pane (the chats).
 - `minWidth` in pixels is for panels with fields to fill in, which have no text to take a width from.
 - A column of marks has one in every row: a chat at rest shows an empty circle, not an empty slot.
+
+## The context card (web/chat.js `openContextPanel`)
+
+Claude Code counts what fills a chat's context, part by part, over its control channel (`get_context_usage`): asked after
+every reply while the process is still there (0.06 s), and by `GET /api/chats/{id}/context` when a chat has no count or its
+model has changed. That one starts Claude Code with `--no-session-persistence` and sends no message, so neither the
+conversation nor its session file changes. A version without the request, and the other agents, give the total only.
+Each part keeps its colour (`CX_PARTS`), whatever its size.
+
+## Scrolling
+
+- `app-region` only on the top bar and its controls. It reaches every box inside what has it, `none` does not take it back,
+  and the window is told each box's place whenever it moves: on a list of 49 rows a step of the wheel waited 65-99 ms.
+  A panel over the top bar gets one `.bar-shield`. `tests/e2e/test_layout.py` looks for it in every state.
+- `tests/e2e/test_speed.py` scrolls each kind of pane and limits the page's work a step.
+- Every gesture in the real window is measured (`ScrollProbe`, ui.js) into `resume-studio-data/diag/scroll.jsonl`:
+  `longest_stall` is how long the pane stood still while the wheel turned.
 
 ## Dialogs and the title bar
 

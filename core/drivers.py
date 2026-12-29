@@ -30,6 +30,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from . import claude_info
 from .agents import Agent
 from .chat import MODES, Turn, _result_preview, _small_input, _tool_hint, user_content
 from .claude_info import fetch as claude_fetch
@@ -135,6 +136,10 @@ class Driver:
 
     def interrupt(self, turn: Turn) -> bool:
         return False
+
+    def context_usage(self, runner, chat: dict, turn: Turn | None) -> dict | None:
+        """What fills the chat's context, part by part (ChatRunner.context_usage); None: this agent doesn't say."""
+        return None
 
     def set_live(self, turn: Turn, model: str | None, mode: str | None) -> None:
         pass
@@ -256,8 +261,45 @@ class ClaudeDriver(Driver):
             cmd += ["--settings", guard]
         return cmd
 
+    # what fills the context is asked over the same channel the replies come on, which leaves nothing in the
+    # conversation (the /context command would be a message in it): 0.06 s right after a reply, 3-5 s from a cold start
+    USAGE, USAGE_WAIT = "studio-usage-", 1.5
+
+    def ask_usage(self, turn: Turn) -> bool:
+        return turn.write({"type": "control_request", "request_id": self.USAGE + uuid.uuid4().hex,
+                           "request": {"subtype": "get_context_usage"}})
+
     def close(self, turn):
-        turn.close()   # Claude Code ends by itself once its stdin closes
+        """Claude Code ends by itself once its stdin closes; before that it counts the context the reply left."""
+        if turn.cancelled or not self.ask_usage(turn):
+            turn.close()
+            return
+        turn.closed = True   # no more messages; the input ends with the answer (handle), or without it
+        timer = threading.Timer(self.USAGE_WAIT, turn.end_input)
+        timer.daemon = True
+        timer.start()
+
+    def context_usage(self, runner, chat, turn):
+        if turn and not turn.closed:
+            done = threading.Event()
+            turn.state.setdefault("usage_waits", []).append(done)
+            if self.ask_usage(turn):
+                done.wait(8)
+        if turn:
+            return (runner.store.meta(chat["id"]) or {}).get("context")
+        prefix = self.agent.command()
+        ws = runner.workspace(chat)
+        if not prefix or (chat.get("workspace") and ws is None):
+            return None
+        spec = {"chat": chat, "prefix": prefix, "context": "", "add_dirs": [], "workspace": ws}
+        # as the chat's own replies run, and written nowhere: the session's file stays byte for byte as it was
+        cmd = self.command(runner, Turn(chat["id"]), spec) + ["--no-session-persistence"]
+        note = runner.store.root / f"{chat['id']}.context.md"
+        if note.exists():
+            cmd += ["--append-system-prompt-file", str(note)]
+        env = {"PYTHONUTF8": "1", **os.environ, **(ws.env if ws else {})}
+        answer = claude_info.control(cmd, ws.cwd if ws else runner.cwd, 40, {"subtype": "get_context_usage"}, env)
+        return runner.context_known(chat["id"], claude_info.context_shape(answer))
 
     def begin(self, runner, turn, spec):
         turn.write({"type": "user", "message": {"role": "user", "content": user_content(spec["prompt"], spec["images"])}})
@@ -402,6 +444,15 @@ class ClaudeDriver(Driver):
                 err, code = msg.get("error"), msg.get("error_status")
                 _retrying(runner, turn, msg.get("attempt"), msg.get("max_retries"),
                           f"{err} (HTTP {code})" if err and code else (err or code))
+        elif mtype == "control_response":
+            resp = msg.get("response") or {}
+            if str(resp.get("request_id") or "").startswith(self.USAGE):
+                if resp.get("subtype") == "success":
+                    runner.context_known(turn.chat_id, claude_info.context_shape(resp.get("response") or {}))
+                for done in turn.state.pop("usage_waits", []):
+                    done.set()
+                if turn.closed:
+                    turn.end_input()
         elif mtype == "control_request":
             self._ask(runner, turn, msg)
         elif mtype == "control_cancel_request":

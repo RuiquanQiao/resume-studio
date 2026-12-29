@@ -242,7 +242,7 @@ def test_an_archived_chat_offers_neither_rewind_nor_compact(page_all, server, fa
     page.wait_for_function("() => document.querySelector('#chat-input').disabled")
     assert page.locator("button[aria-label^='回退到此消息之前']").count() == 0
     page.click("#chat-ctx-btn")
-    assert page.is_disabled(".cx-acts button >> nth=0")
+    assert page.is_disabled(".cx-compact")
     page.keyboard.press("Escape")
 
 

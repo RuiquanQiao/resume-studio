@@ -270,7 +270,7 @@ const ICONS = {
   refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3h3"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-3h-3"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   translate: '<path d="M4 5h8M8 3v2M5.5 5c.8 3 3 5.5 6 7M10.5 5c-.8 3-3 5.5-6 7"/><path d="m13 21 4-9 4 9M14.4 18h5.2"/>',
-  compress: '<path d="M4 9h16M4 15h10"/><path d="m17 13 3 2-3 2"/>',
+  compress: '<path d="M4 12h16"/><path d="M12 2.5V9M9 6l3 3 3-3"/><path d="M12 21.5V15M9 18l3-3 3 3"/>',
   scissors: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 17M8 16.5 20 7"/>',
   clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3h6v1.5"/>',
   selectAll: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.4"/><path d="M8 12h8"/>',
@@ -484,7 +484,20 @@ function openFloat(anchor, panel, { place = "bottom", align = "start", minWidth 
   if (focus) focus.focus({ preventScroll: true });   // at once: the next key press must land in the panel
   return f;
 }
-function placeFloat(f) {
+// The header's empty spots move the window (style.css .topbar): the part of it a panel lies over must not, so one
+// empty box covers that part. The panel itself can't say so: see .bar-shield in style.css.
+function shieldBar(p) {
+  const bar = document.querySelector(".own-titlebar .topbar");
+  const old = document.querySelector(".bar-shield");
+  // the panel's own place, not where its opening movement has it just now
+  const b = bar && p && p.isConnected ? bar.getBoundingClientRect() : null;
+  const r = b && { left: parseFloat(p.style.left), top: parseFloat(p.style.top), width: p.offsetWidth, bottom: parseFloat(p.style.top) + p.offsetHeight };
+  if (!b || r.top >= b.bottom || r.bottom <= b.top) { if (old) old.remove(); return; }
+  const box = old || document.body.appendChild(h("div", { class: "bar-shield", "aria-hidden": "true" }));
+  Object.assign(box.style, { left: r.left + "px", top: Math.max(0, r.top) + "px", width: r.width + "px", height: b.bottom - Math.max(0, r.top) + "px" });
+}
+function placeFloat(f) { fitFloat(f); shieldBar(f.panel); }
+function fitFloat(f) {
   const p = f.panel, r = f.anchor.getBoundingClientRect();
   const W = innerWidth, H = innerHeight, gap = 5, pad = 8;
   // As wide as what it holds, never narrower than what opened it, never a width guessed for one text size and one
@@ -529,6 +542,7 @@ function closeFloat() {
   Float.cur = null;
   if (f.anchor.setAttribute) f.anchor.setAttribute("aria-expanded", "false");
   f.panel.remove();
+  shieldBar(null);
   if (f.onClose) f.onClose();
 }
 function pointAnchor(x, y) {
@@ -566,9 +580,9 @@ document.addEventListener("scroll", (e) => {
   if (r.bottom < 0 || r.top > innerHeight) closeFloat(); else placeFloat(f);
 }, true);
 
-// ---- how smoothly a floating panel scrolls under the user's own wheel or touchpad -------------------------
+// ---- how smoothly things scroll under the user's own wheel or touchpad -------------------------
 // 2026-11-15: the outline's panel felt half a beat late under a touchpad's two-finger scroll, which no headless
-// browser reproduces. Each gesture over a panel is measured here (timings only: no text of the page) and kept in
+// browser reproduces. Each gesture is measured here (timings only: no text of the page) and kept in
 // resume-studio-data/diag/scroll.jsonl, so it is judged from numbers of the real window.
 const ScrollProbe = { on: null, renders: 0 };
 function probeQuantiles(xs) {
@@ -588,23 +602,36 @@ function finishProbe(g) {
     wheels: g.wheels.length, wheel_dt: probeQuantiles(dts), delta: probeQuantiles(g.wheels.map((w) => Math.abs(w[1]))),
     delta_modes: [...new Set(g.wheels.map((w) => w[2]))], first: g.wheels.slice(0, 12),
     frames: probeQuantiles(gaps), slow_frames: gaps.filter((x) => x > 20).length, dropped: gaps.filter((x) => x > 34).length,
-    moved_frames: g.moves, still_frames: g.still, input_to_frame: probeQuantiles(g.lates),
+    moved_frames: g.moves, still_frames: g.still, longest_stall: Math.round(g.stall), input_to_frame: probeQuantiles(g.lates),
     long_frames: g.loaf.slice(0, 8), panel_rebuilt: g.mutations, outline_redrawn: ScrollProbe.renders - g.renders0 };
   fetch("/api/diag/scroll", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(summary) }).catch(() => {});
 }
+// 2026-12-30: what scrolls is measured, whatever it is; a list with a search box had its frame measured, which
+// never moves, so the list that stood still for 100 ms at a time was not told from one that kept up.
+function wheelScroller(el, dy) {
+  for (; el && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)
+      && (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return el;
+  }
+  return null;
+}
 document.addEventListener("wheel", (e) => {
-  const panel = e.target.closest && e.target.closest(".float");
-  if (!panel) return;
   let g = ScrollProbe.on;
+  const panel = g && g.panel.contains(e.target) ? g.panel : wheelScroller(e.target, e.deltaY);
+  if (!panel) return;
   if (!g || g.panel !== panel) {
     if (g) finishProbe(g);
-    g = ScrollProbe.on = { panel, kind: [...panel.classList].filter((c) => c !== "float" && c !== "in").join(" "), t0: e.timeStamp,
-      wheels: [], frames: [], lates: [], loaf: [], moves: 0, still: 0, last: panel.scrollTop, mutations: 0, renders0: ScrollProbe.renders };
+    g = ScrollProbe.on = { panel, kind: [panel.id && "#" + panel.id, ...panel.classList].filter((c) => c && c !== "float" && c !== "in").join(" "), t0: e.timeStamp,
+      wheels: [], frames: [], lates: [], loaf: [], moves: 0, still: 0, last: panel.scrollTop, stall: 0, moved: 0, mutations: 0, renders0: ScrollProbe.renders };
     const tick = (now) => {
       if (ScrollProbe.on !== g) return;
       g.frames.push(now);
       const top = g.panel.scrollTop;
-      if (top !== g.last) g.moves++; else g.still++;
+      if (top !== g.last) {   // the longest it stood still while the wheel kept turning
+        if (g.moved && g.wheels.length && now - g.lastWheel < 60) g.stall = Math.max(g.stall, now - g.moved);
+        g.moved = now;
+        g.moves++;
+      } else g.still++;
       g.last = top;
       g.raf = requestAnimationFrame(tick);
     };
@@ -618,6 +645,7 @@ document.addEventListener("wheel", (e) => {
     g.mo.observe(panel, { childList: true, subtree: true });
   }
   const ts = e.timeStamp;
+  g.lastWheel = ts;
   g.wheels.push([Math.round(ts - g.t0), Math.round(e.deltaY * 10) / 10, e.deltaMode]);
   requestAnimationFrame((now) => g.lates.push(now - ts));
   clearTimeout(g.timer);

@@ -3126,5 +3126,19 @@
  "Used on this computer only; not part of an export": "이 컴퓨터에서만 사용되며 내보내기에 포함되지 않습니다",
  "Window state": "창 상태",
  "Your data": "사용자 데이터",
- "{path} is not empty; pick another folder.": "{path}이(가) 비어 있지 않습니다. 다른 폴더를 선택하세요."
+ "{path} is not empty; pick another folder.": "{path}이(가) 비어 있지 않습니다. 다른 폴더를 선택하세요.",
+ "Compact context: the conversation so far is replaced by a summary": "컨텍스트 압축: 지금까지의 대화를 요약으로 대체합니다",
+ "Custom agents": "사용자 지정 에이전트",
+ "Free space": "남은 공간",
+ "MCP tools": "MCP 도구",
+ "Memory files": "메모리 파일",
+ "Messages": "메시지",
+ "Not counted: a tool's description is loaded only when it is used": "사용량에 포함되지 않음: 도구 설명은 사용할 때만 불러옵니다",
+ "Reading the breakdown…": "세부 내역을 읽는 중…",
+ "Reserved for compacting": "압축용 예약",
+ "System prompt": "시스템 프롬프트",
+ "System tools": "시스템 도구",
+ "The breakdown can't be read right now": "현재 세부 내역을 읽을 수 없습니다",
+ "Tools loaded on demand": "필요 시 불러오는 도구",
+ "MCP server instructions": "MCP 서버 안내"
 }

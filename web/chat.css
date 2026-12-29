@@ -5,7 +5,7 @@
 
 /* pickers (model / effort / mode) */
 /* as wide as its longest line; what explains wraps to that width instead of stretching it */
-.picker { display: flex; flex-direction: column; gap: 1px; min-width: 240px; max-width: 320px; }
+.picker { display: flex; flex-direction: column; gap: 1px; min-width: 200px; max-width: 280px; }
 .pk-desc, .pk-note, .cx-sub { width: 0; min-width: 100%; box-sizing: border-box; }
 .pk-head { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px 4px; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); }
 .pk-head-hint { margin-left: auto; font-weight: 400; }
@@ -17,7 +17,7 @@
 .pk-icon svg.i { width: var(--ic-md); height: var(--ic-md); }
 .pk-icon.bare { background: none; }
 .pk-icon.bare svg.i { width: var(--ic-lg); height: var(--ic-lg); }
-.picker:has(.pk-desc) { min-width: 308px; }
+.picker.told { min-width: 268px; }   /* a line of explanation under each: room for a dozen words */
 .pk-line, .pk-go { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; }
 .pk-line > :first-child, .pk-go > :first-child { flex: 1; min-width: 0; text-align: left; white-space: nowrap; }
 .pk-value { color: var(--text-2); white-space: nowrap; }
@@ -25,16 +25,21 @@
 .pk-go:hover, .pk-go:focus-visible { background: var(--hover); outline: none; }
 .pk-go > svg.i { width: var(--ic-md); height: var(--ic-md); color: var(--text-3); }
 /* the levels: dots on a line, filled up to the one in hand; each has the whole height of the line to press */
-.pk-steps { display: flex; margin: 0 10px 6px; border-radius: var(--r-pill); background: var(--tint); }
-.pk-step { flex: 1; display: grid; place-items: center; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
-.pk-step i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+.pk-line.pk-effort > span { flex: none; }
+.pk-names { display: inline-grid; text-align: left; }
+.pk-names > span { grid-area: 1 / 1; visibility: hidden; }
+.pk-names > .on { visibility: visible; }
+.pk-steps { display: flex; margin-left: auto; border-radius: var(--r-pill); background: var(--tint); }
+.pk-step { flex: none; display: grid; place-items: center; width: 18px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.pk-step i { width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
 .pk-step.in { background: var(--accent-soft); }
 .pk-step.in:first-child { border-radius: var(--r-pill) 0 0 var(--r-pill); }
 .pk-step.in i { background: var(--accent); }
-.pk-step[aria-checked="true"] i { width: 14px; height: 14px; box-shadow: 0 0 0 3px var(--panel); background: var(--accent-fill); }
+.pk-step[aria-checked="true"] i { width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--panel); background: var(--accent-fill); }
 .pk-step.in:not(:has(+ .in)) { border-top-right-radius: var(--r-pill); border-bottom-right-radius: var(--r-pill); }
 .pk-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-pill); }
-.pk-reset { align-self: flex-end; margin: -2px 4px 4px; padding: 3px 6px; border: 0; border-radius: min(5px, var(--r-cap)); background: none; color: var(--text-2); font-size: var(--fs-meta); cursor: pointer; }
+.pk-reset { display: grid; place-items: center; width: 24px; height: 24px; margin: 0 -4px; padding: 0; border: 0; border-radius: min(5px, var(--r-cap)); background: none; color: var(--text-3); cursor: pointer; }
+.pk-reset svg.i { width: var(--ic-sm); height: var(--ic-sm); }
 .pk-reset:hover, .pk-reset:focus-visible { background: var(--hover); color: var(--text); outline: none; }
 .pk-back { align-self: center; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px -2px -3px -6px; padding: 0; border: 0; border-radius: min(5px, var(--r-cap)); background: none; color: var(--text-2); cursor: pointer; }
 .pk-back:hover, .pk-back:focus-visible { background: var(--hover); outline: none; }
@@ -65,7 +70,34 @@
 .sel-mark:has(.agent-mark) { width: 18px; margin-right: 7px; }
 .lb-hint.warn { color: var(--warn); }
 /* context + plan limits */
-.cx-pop { min-width: 272px; max-width: 320px; }
+/* the colours are told apart by colour-blind readers too, side by side in this order (checked by the dataviz
+   validator on both grounds); each comes with its name and number below the bar */
+.cx-pop { min-width: 248px; max-width: 300px;
+  --cx-1: #257de0; --cx-2: #f47230; --cx-3: #00b894; --cx-4: #f2a600; --cx-5: #ee7fac; --cx-6: #008a17; --cx-7: #6a4ce2; }
+[data-theme="dark"] .cx-pop { --cx-1: #338ced; --cx-2: #e76624; --cx-3: #00a888; --cx-4: #d28e05; --cx-5: #e24d8b; --cx-6: #0aac23; --cx-7: #9887ef; }
+.cx-pop :is(.cx-seg, .cx-part) { --c: var(--text-3); }
+.cx-pop [data-slot="1"] { --c: var(--cx-1); }
+.cx-pop [data-slot="2"] { --c: var(--cx-2); }
+.cx-pop [data-slot="3"] { --c: var(--cx-3); }
+.cx-pop [data-slot="4"] { --c: var(--cx-4); }
+.cx-pop [data-slot="5"] { --c: var(--cx-5); }
+.cx-pop [data-slot="6"] { --c: var(--cx-6); }
+.cx-pop [data-slot="7"] { --c: var(--cx-7); }
+.cx-pop [data-slot="held"] { --c: var(--line-strong); }
+.cx-pop [data-slot="free"] { --c: var(--tint-2); }
+.cx-title { font-weight: 600; }
+.cx-ctx .cx-line { align-items: center; gap: 6px; }
+.cx-ctx .cx-val { margin-left: auto; padding-left: 14px; }
+.cx-compact { margin: -3px -6px -3px 0; }
+.cx-segs { display: flex; gap: 2px; height: 8px; margin: 8px 0 9px; border-radius: var(--r-pill); overflow: hidden; }
+.cx-seg { flex: 1 1 0; min-width: 2px; background: var(--c); }
+.cx-parts { display: grid; grid-template-columns: auto 1fr auto auto; gap: 3px 8px; font-size: var(--fs-meta); line-height: 1.5; }
+.cx-part { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.cx-dot { width: 8px; height: 8px; border-radius: min(2px, var(--r-cap)); background: var(--c); }
+.cx-n, .cx-p { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.cx-p { min-width: 4ch; color: var(--text-3); }
+.cx-part[data-slot="later"] .cx-dot { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cx-part:is([data-slot="later"], [data-slot="free"], [data-slot="held"]) .cx-name { color: var(--text-2); }
 .cx-row { padding: 7px 10px; }
 .cx-line { display: flex; justify-content: space-between; gap: 20px; white-space: nowrap; }
 .cx-val { color: var(--text-2); font-variant-numeric: tabular-nums; }

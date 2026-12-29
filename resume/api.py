@@ -427,6 +427,16 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
     def info_mode(meta: dict) -> str:
         return str((hub.info(meta.get("agent") or default_agent()).data or {}).get("permission_mode") or "default")
 
+    @app.route("GET", "/api/chats/{cid}/context")
+    def chat_context(req: Request):
+        """What fills the chat's context, counted now. Nothing is sent to the chat."""
+        try:
+            return {"context": chats.context_usage(req.params["cid"])}
+        except KeyError:
+            raise HttpError(404, t("Chat not found"))
+        except (RuntimeError, OSError) as e:
+            raise HttpError(502, str(e))
+
     @app.route("GET", "/api/chats/{cid}")
     def get_chat(req: Request):
         meta = chats.store.meta(req.params["cid"])

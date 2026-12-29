@@ -3366,5 +3366,19 @@
  "Used on this computer only; not part of an export": "Solo se usa en este equipo; no se incluye en las exportaciones",
  "Window state": "Estado de la ventana",
  "Your data": "Tus datos",
- "{path} is not empty; pick another folder.": "{path} no está vacía; elige otra carpeta."
+ "{path} is not empty; pick another folder.": "{path} no está vacía; elige otra carpeta.",
+ "Compact context: the conversation so far is replaced by a summary": "Compactar el contexto: la conversación hasta ahora se sustituye por un resumen",
+ "Custom agents": "Agentes personalizados",
+ "Free space": "Espacio libre",
+ "MCP tools": "Herramientas MCP",
+ "Memory files": "Archivos de memoria",
+ "Messages": "Mensajes",
+ "Not counted: a tool's description is loaded only when it is used": "No se cuenta: la descripción de una herramienta solo se carga al usarla",
+ "Reading the breakdown…": "Leyendo el desglose…",
+ "Reserved for compacting": "Reservado para compactar",
+ "System prompt": "Instrucciones del sistema",
+ "System tools": "Herramientas del sistema",
+ "The breakdown can't be read right now": "No se puede leer el desglose en este momento",
+ "Tools loaded on demand": "Herramientas cargadas bajo demanda",
+ "MCP server instructions": "Instrucciones de servidores MCP"
 }

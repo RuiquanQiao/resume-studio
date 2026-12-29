@@ -432,18 +432,19 @@ function openModelMenu(anchor = $("#chat-model-btn"), at = "") {
 function effortPart(em, cur) {
   if (!em.efforts.length) return [h("div", { class: "pk-head" }, t("Effort")), h("div", { class: "pk-note" }, t("{name} has no effort levels", { name: em.name }))];
   const at = em.efforts.indexOf(cur);
-  const value = h("span", { class: "pk-value", "aria-live": "polite" });
+  // every level's name lies in the one place, only the current one seen: pointing along the scale moves nothing
+  const names = em.efforts.map((lv) => h("span", { "data-level": lv }, effortInfo(lv)[0]));
   const steps = em.efforts.map((lv, n) => {
     const b = h("button", { type: "button", role: "menuitemradio", class: "pk-step" + (n <= at ? " in" : ""), "aria-checked": String(cur === lv), "aria-label": effortInfo(lv)[0], "data-level": lv,
       onpointerenter: () => say(lv), onfocus: () => say(lv), onclick: () => { closeFloat(); setChatSetting("effort", lv); } }, h("i"));
     setTip(b, effortInfo(lv)[1] || "");
     return b;
   });
-  const say = (lv) => { value.textContent = effortInfo(lv)[0]; const n = em.efforts.indexOf(lv); steps.forEach((b, k) => b.classList.toggle("in", k <= n)); };
-  const reset = cur && h("button", { type: "button", class: "pk-reset", onclick: () => { closeFloat(); setChatSetting("effort", null); } }, t("Use default"));
+  const say = (lv) => { const n = em.efforts.indexOf(lv); names.forEach((x, k) => x.classList.toggle("on", k === n)); steps.forEach((b, k) => b.classList.toggle("in", k <= n)); };
+  const reset = cur && h("button", { type: "button", class: "pk-reset", title: t("Use default"), "aria-label": t("Use default"), onclick: () => { closeFloat(); setChatSetting("effort", null); } }, icon("undo"));
   const line = h("div", { class: "pk-steps", role: "group", "aria-label": t("Effort"), onpointerleave: () => say(cur) }, steps);
   say(cur);
-  return [h("div", { class: "pk-line" }, h("span", null, t("Effort")), value), line, reset || ""];
+  return [h("div", { class: "pk-line pk-effort" }, h("span", null, t("Effort")), h("span", { class: "pk-value pk-names" }, names), reset || "", line)];
 }
 function openEffortMenu() {
   const em = effectiveModel();
@@ -455,7 +456,7 @@ function openModeMenu(anchor = $("#chat-mode-btn"), back = null) {
   const s = chatSettings(), em = effectiveModel(), modes = modeList();
   if (!modes.length) return;
   const base = (ui.chat.meta && !ui.chat.meta.mode && ui.chat.meta.mode_actual) || (info() && info().permission_mode) || "default";
-  const panel = h("div", { class: "picker", role: "menu", "aria-label": t("Permission mode") }, h("div", { class: "pk-head" },
+  const panel = h("div", { class: "picker told", role: "menu", "aria-label": t("Permission mode") }, h("div", { class: "pk-head" },
     back && h("button", { type: "button", class: "pk-back", "aria-label": t("Back"), onclick: back }, icon("chevLeft")), t("Permission mode"), h("span", { class: "pk-head-hint" }, t("Shift+Tab to switch"))));
   modes.forEach((mi, n) => {
     const noAuto = mi.id === "auto" && agentOf().protocol === "claude" && !em.auto;
@@ -528,14 +529,78 @@ function renderContextRing() {
     : c && c.compacted ? t("Context compacted · usage updates after the next reply") : t("Context and usage"));
 }
 
+// The parts Claude Code counts the context in, each with its colour for good (never by size, or the colours would
+// trade places from one reply to the next); a part it adds later comes under its own name, in grey
+const CX_PARTS = [["Messages", () => t("Messages")], ["System tools", () => t("System tools")], ["Memory files", () => t("Memory files")],
+  ["System prompt", () => t("System prompt")], ["Skills", () => t("Skills")], ["MCP tools", () => t("MCP tools")], ["Custom agents", () => t("Custom agents")]];
+// smaller parts: named in the interface's language, in grey (seven colours are as many as can be told apart)
+const CX_MORE = { "MCP server instructions": () => t("MCP server instructions") };
+function contextParts(c) {
+  const at = (x) => { const i = CX_PARTS.findIndex(([n]) => n === x.name); return i < 0 ? CX_PARTS.length : i; };
+  const named = (x) => (at(x) < CX_PARTS.length ? { ...x, label: CX_PARTS[at(x)][1](), slot: at(x) + 1 } : { ...x, label: CX_MORE[x.name] ? CX_MORE[x.name]() : x.name, slot: 0 });
+  const all = (c.parts || []).filter((x) => x.tokens > 0);
+  const used = all.filter((x) => x.kind === "used").map(named).sort((a, b) => at(a) - at(b));
+  const sum = (kind) => all.filter((x) => x.kind === kind).reduce((n, x) => n + x.tokens, 0);
+  return { used, free: sum("free"), later: sum("deferred"),
+    held: all.filter((x) => !["used", "free", "deferred"].includes(x.kind)).reduce((n, x) => n + x.tokens, 0) };   // kept back for compacting
+}
+const cxPct = (n, of) => { const p = (100 * n) / of; return p >= 10 ? Math.round(p) + "%" : p >= 0.1 ? p.toFixed(1) + "%" : "<0.1%"; };
+function contextDetail(c) {
+  const { used, free, later, held } = contextParts(c);
+  const seg = (x) => h("i", { class: "cx-seg", "data-slot": x.slot, style: `flex-grow:${x.tokens}` });
+  const line = (slot, label, n, tip) => {
+    const el = h("div", { class: "cx-part", "data-slot": slot }, h("i", { class: "cx-dot" }), h("span", { class: "cx-name" }, label),
+      h("span", { class: "cx-n" }, fmtK(n)), h("span", { class: "cx-p" }, slot === "later" ? "" : cxPct(n, c.window)));
+    if (tip) setTip(el, tip);
+    return el;
+  };
+  const files = (c.memory || []).map((f) => `${f.path} · ${fmtK(f.tokens)}`).join("\n");
+  return [
+    h("div", { class: "cx-segs", role: "img", "aria-label": used.map((x) => `${x.label} ${cxPct(x.tokens, c.window)}`).join(", ") },
+      used.map(seg), held ? seg({ slot: "held", tokens: held }) : null, h("i", { class: "cx-seg", "data-slot": "free", style: `flex-grow:${Math.max(0, free)}` })),
+    h("div", { class: "cx-parts" }, used.map((x) => line(x.slot, x.label, x.tokens, x.name === "Memory files" ? files : "")),
+      held ? line("held", t("Reserved for compacting"), held) : null, free ? line("free", t("Free space"), free) : null,
+      later ? line("later", t("Tools loaded on demand"), later, t("Not counted: a tool's description is loaded only when it is used")) : null),
+  ];
+}
+// counted by Claude Code itself, outside the conversation: no message is sent and nothing is added to the chat.
+// Every reply leaves it with the chat; it is asked for here only when the chat has none, or its model has changed since
+function contextStale() {
+  const m = ui.chat.meta, c = m && m.context;
+  return !!(ui.chat.id && m && agentOf().protocol === "claude" && (!c || !c.parts || (c.for ?? null) !== (m.model_choice ?? null)));
+}
+const CX = { asking: "", failed: "" };
+async function askContext(repaint) {
+  const id = ui.chat.id;
+  if (CX.asking === id) return;
+  CX.asking = id; CX.failed = "";
+  try {
+    const r = await api("GET", `/api/chats/${id}/context`);
+    if (r.context && ui.chat.id === id && ui.chat.meta) ui.chat.meta.context = r.context;
+    if (!r.context || !r.context.parts) CX.failed = id;
+  } catch { CX.failed = id; }
+  CX.asking = "";
+  if (ui.chat.id === id) { renderContextRing(); repaint(); }
+}
 function openContextPanel(anchor = $("#chat-ctx-btn")) {
+  const panel = h("div", { class: "cx-pop", role: "dialog", "aria-label": t("Context and usage") });
+  const paint = () => { panel.replaceChildren(...contextCard().filter(Boolean)); if (Float.cur && Float.cur.panel === panel) placeFloat(Float.cur); };
+  const stale = contextStale();
+  if (stale) CX.asking = "";
+  if (stale) askContext(paint);
+  paint();
+  openFloat(anchor, panel, { place: "top", align: "end", focus: panel.querySelector("button:not(:disabled)"), onClose: () => { CX.paint = null; } });
+  CX.paint = paint;   // a reply that ends while it is open is counted anew (chat.context)
+}
+function contextCard() {
   const { c, p, known } = contextUse();
   const lim = (ui.claude && ui.claude.limits) || {};
   const acct = info() && info().account;
   const level = (p) => (p >= 0.9 ? "bad" : p >= 0.7 ? "warn" : "");
+  const bar = (p) => h("div", { class: "cx-bar " + level(p) }, h("i", { style: `width:${Math.round(Math.min(1, p) * 100)}%` }));
   // a line each: its name, how much is used, and under them the bar with when it starts anew
   const row = (name, val, p, note) => h("div", { class: "cx-row" }, h("div", { class: "cx-line" }, h("span", null, name), h("span", { class: "cx-val" }, val)),
-    h("div", { class: "cx-bar " + level(p) }, h("i", { style: `width:${Math.round(Math.min(1, p) * 100)}%` })), note && h("div", { class: "cx-sub" }, note));
+    bar(p), note && h("div", { class: "cx-sub" }, note));
   const win = (key, label) => {
     const w = (lim.windows || {})[key];
     return w ? row(label, `${Math.round(w.utilization * 100)}%`, w.utilization, w.resetsAt && t("resets {when}", { when: resetText(w.resetsAt) })) : null;
@@ -545,22 +610,26 @@ function openContextPanel(anchor = $("#chat-ctx-btn")) {
     .map(([k, w]) => win(k, w.minutes >= 1440 ? t("Last {n} day", { n: Math.round(w.minutes / 1440) }, "Last {n} days") : t("Last {n} hour", { n: Math.round(w.minutes / 60) }, "Last {n} hours")));
   const isClaude = agentOf().protocol === "claude";
   const hasWins = Object.keys(lim.windows || {}).length > 0;   // a boolean: `{}`'s count 0 must not render as "0"
-  const send = (cmd) => { closeFloat(); sendChat(cmd); };
   const canAsk = !!(ui.chat.id && ui.chat.meta && ui.chat.meta.session_id && !ui.chat.meta.archived);
-  const act = (ico, label, cmd) => h("button", { type: "button", class: "menu-item", disabled: !canAsk, onclick: () => send(cmd) }, icon(ico), h("span", { class: "mi-label" }, label), h("span", { class: "mi-hint" }, cmd));
-  const panel = h("div", { class: "cx-pop", role: "dialog", "aria-label": t("Context and usage") },
-    known
-      ? row(t("Context"), `${fmtK(c.used)} / ${fmtK(c.window)} · ${Math.round(p * 100)}%`, p, p >= 0.7 && t("Nearly full: compacting frees room, and {agent} keeps the key points", { agent: agentOf().short }))
-      : c && c.compacted ? row(t("Context"), c.window > 0 ? t("window {size}", { size: fmtK(c.window) }) : "", 0, t("Compacted") + " · " + t("Usage updates after the next reply."))
-        : row(t("Context"), "", 0, t("Send a message to see how much context this chat uses.")),
-    isClaude && h("div", { class: "cx-acts" },   // Claude Code's own slash commands
-      act("compress", t("Compact context"), "/compact"), act("list", t("Details"), "/context")),
+  const compact = isClaude && h("button", { type: "button", class: "btn icon sm ghost cx-compact", disabled: !canAsk, "aria-label": t("Compact context"),
+    title: t("Compact context: the conversation so far is replaced by a summary"), onclick: () => { closeFloat(); sendChat("/compact"); } }, icon("compress"));
+  const asking = CX.asking && CX.asking === ui.chat.id;
+  const note = known && p >= 0.7 ? t("Nearly full: compacting frees room, and {agent} keeps the key points", { agent: agentOf().short })
+    : asking && !(c && c.parts) ? t("Reading the breakdown…")
+      : !known && c && c.compacted ? t("Compacted") + " · " + t("Usage updates after the next reply.")
+        : !known && !asking ? t("Send a message to see how much context this chat uses.")
+          : CX.failed && CX.failed === ui.chat.id ? t("The breakdown can't be read right now") : "";
+  return [
+    h("div", { class: "cx-row cx-ctx" },
+      h("div", { class: "cx-line" }, h("span", { class: "cx-title" }, t("Context")),
+        h("span", { class: "cx-val" }, known ? `${fmtK(c.used)} / ${fmtK(c.window)} (${Math.round(p * 100)}%)` : c && c.window > 0 ? t("window {size}", { size: fmtK(c.window) }) : ""), compact),
+      ...(known && c.parts ? contextDetail(c) : [bar(p)]),
+      note && h("div", { class: "cx-sub" }, note)),
     hasWins || acct && acct.plan ? h("div", { class: "menu-sep" }) : null,
     hasWins || acct && acct.plan ? h("div", { class: "pk-head" }, t("Plan usage"), acct && acct.plan && h("span", { class: "pk-tag" }, acct.plan)) : null,
     win("five_hour", t("Last 5 hours")), win("seven_day", t("This week")), ...otherWins,
     hasWins || !["claude", "codex"].includes(agentOf().protocol) ? null : h("div", { class: "cx-sub cx-none" }, t("Plan usage shows after the first reply.")),
-    acct && acct.email ? h("div", { class: "cx-foot" }, acct.email) : null);
-  openFloat(anchor, panel, { place: "top", align: "end", focus: panel.querySelector("button:not(:disabled)") });
+    acct && acct.email ? h("div", { class: "cx-foot" }, acct.email) : null];
 }
 
 // ---------------------------------------------------------------- drafts
@@ -2112,6 +2181,9 @@ async function onChatEvent(type, ev) {
   if (type === "chat.init") {
     if (ui.chat.meta) { ui.chat.meta.model = ev.model; ui.chat.meta.mode_actual = ev.mode; }
     renderPickers();
+  } else if (type === "chat.context") {
+    if (ui.chat.meta) ui.chat.meta.context = ev.context;
+    renderContextRing(); if (CX.paint) CX.paint();
   } else if (type === "chat.meta") {
     ui.chat.meta = ev.meta; renderPickers();
   } else if (type === "chat.status") {
@@ -2155,7 +2227,7 @@ async function onChatEvent(type, ev) {
   }
 }
 
-const CHAT_EVENTS = ["chat.start", "chat.init", "chat.meta", "chat.title", "chat.thinking", "chat.delta", "chat.tool", "chat.block", "chat.ask",
+const CHAT_EVENTS = ["chat.start", "chat.init", "chat.context", "chat.meta", "chat.title", "chat.thinking", "chat.delta", "chat.tool", "chat.block", "chat.ask",
   "chat.tasks", "chat.queue", "chat.reply", "chat.next", "chat.done", "chat.status", "chat.unsent", "claude.info", "claude.limits"];
 function listenChat(es) {
   for (const name of CHAT_EVENTS) es.addEventListener(name, (m) => onChatEvent(name, JSON.parse(m.data)));

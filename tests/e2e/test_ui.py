@@ -2385,18 +2385,41 @@ def test_context_ring_and_limits(page, server, fake_claude):
     page.fill("#chat-input", "你好")
     page.keyboard.press("Enter")
     page.wait_for_selector("#chat-stop.hidden", state="attached", timeout=10000)
-    page.wait_for_function("() => (document.querySelector('#chat-ctx-btn').dataset.tip || '').includes('20%')")
+    page.wait_for_function("() => (document.querySelector('#chat-ctx-btn').dataset.tip || '').includes('24%')")
     page.click("#chat-ctx-btn")
     pop = page.locator(".float.cx-pop")
     pop.wait_for()
     text = pop.inner_text()
-    assert "40.1k / 200k" in text and "5 小时内" in text and "12%" in text and "34%" in text and "Pro" in text
+    assert "47k / 200k" in text and "5 小时内" in text and "12%" in text and "34%" in text and "Pro" in text
 
-    pop.locator("button", has_text="压缩上下文").click()                  # the path from the screenshot
-    page.wait_for_function("() => (document.querySelector('#chat-ctx-btn').dataset.tip || '').includes('已压缩')")
+    # what fills it, each part in a colour of its own, in the bar and beside its name (2026-12-30)
+    rows = pop.evaluate("""p => [...p.querySelectorAll('.cx-part')].map(r => [r.querySelector('.cx-name').textContent,
+        r.querySelector('.cx-n').textContent, r.dataset.slot, getComputedStyle(r.querySelector('.cx-dot')).backgroundColor])""")
+    assert [r[:2] for r in rows] == [["对话消息", "18.1k"], ["系统工具", "12k"], ["记忆文件", "8k"], ["系统提示词", "6.5k"], ["技能", "2.4k"],
+                                     ["剩余空间", "153k"], ["按需加载的工具", "20k"]]
+    colours = [r[3] for r in rows if r[2].isdigit()]
+    assert len(set(colours)) == 5, colours
+    segs = pop.evaluate("p => [...p.querySelectorAll('.cx-seg')].map(s => [getComputedStyle(s).backgroundColor, s.getBoundingClientRect().width])")
+    assert [s[0] for s in segs[:5]] == colours and segs[0][1] > segs[1][1] > segs[4][1] > 1
+    # looking at it says nothing in the chat, and no button of it would but compacting
+    said = page.evaluate("ui.chat.messages.length")
+    assert "/context" not in pop.inner_html() and pop.locator("button").count() == 1
+    page.keyboard.press("Escape")
+    page.click("#chat-ctx-btn")
+    pop.wait_for()
+    assert page.evaluate("ui.chat.messages.length") == said and said > 0
+
+    pop.locator("button[aria-label='压缩上下文']").click()                  # the path from the screenshot
+    page.wait_for_function("() => document.querySelector('#chat-log').textContent.includes('已压缩')")
+    page.wait_for_selector("#chat-stop.hidden", state="attached", timeout=10000)
     assert "NaN" not in page.inner_html("#chat-ctx-btn")
     page.click("#chat-ctx-btn")
     pop.wait_for()
+    text = pop.inner_text()
+    assert "undefined" not in text and "NaN" not in text
+    # a Claude Code that can't count it: the new size waits for the next reply, and the bar is empty until then
+    page.keyboard.press("Escape")
+    page.evaluate("() => { ui.chat.meta.context = { used: null, compacted: true, window: 200000, parts: [], for: null }; renderContextRing(); openContextPanel(); }")
     text = pop.inner_text()
     assert "已压缩" in text and "undefined" not in text and "NaN" not in text
     assert pop.locator(".cx-bar i").first.evaluate("e => e.style.width") == "0%"
@@ -5676,6 +5699,7 @@ def test_a_scroll_over_a_panel_is_measured_into_the_data_folder(page, server, da
     pg.evaluate("() => setOutline(false)")
     pg.click(".outline-strip")
     pg.wait_for_selector(".outline-pop")
+    pg.evaluate("() => { document.querySelector('.outline-pop').style.maxHeight = '120px'; }")   # short enough to scroll
     box = pg.locator(".outline-pop").bounding_box()
     pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     for i in range(12):
@@ -5684,7 +5708,7 @@ def test_a_scroll_over_a_panel_is_measured_into_the_data_folder(page, server, da
     log = data_file.parent / "resume-studio-data" / "diag" / "scroll.jsonl"
     wait_until(lambda: log.exists() and log.read_text(encoding="utf-8").strip(), msg="the gesture written down")
     rec = json.loads(log.read_text(encoding="utf-8").strip().splitlines()[-1])
-    assert "outline-pop" in rec["panel"] and rec["wheels"] >= 6 and rec["frames"]["n"] > 0
+    assert "outline-pop" in rec["panel"] and rec["wheels"] >= 6 and rec["frames"]["n"] > 0 and rec["moved_frames"] > 0 and "longest_stall" in rec
     assert set(rec) >= {"input_to_frame", "dropped", "long_frames", "panel_rebuilt", "outline_redrawn", "dpr"}
     assert "Quiz App" not in json.dumps(rec, ensure_ascii=False) and "EXP-" not in json.dumps(rec)   # timings only
 

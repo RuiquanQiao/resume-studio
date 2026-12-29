@@ -275,3 +275,50 @@ def test_the_window_opens_on_applying_with_its_table_drawn(speed_ctx, server):
     assert times["hunt"] < times["app"] + 20 and times["state"] < times["app"] + 20, times
     pg.wait_for_selector("#editor .doc-wrap", state="attached")                     # and the document is there after
     pg.close()
+
+
+# What scrolls, and how to bring it up. `big` holds 5,000 companies and 500 applications, so the lists are long ones.
+SCROLLERS = {
+    "a list with a search box": ("setWorkspace('interview'); while (!IV.data) await new Promise((r) => setTimeout(r, 50)); renderWsTools(); document.querySelector('#iv-pick').click()",
+                                 ".float .sel-search-list"),
+    "the companies": ("await setHuntTab('companies')", ".hunt-scroll"),
+    "the applications": ("await setHuntTab('apps')", ".hunt-scroll"),
+    "the resume": ("setWorkspace('resume')", "#editor"),
+    "a menu": ("setWorkspace('resume'); openMenu(document.querySelector('#subset-select'), Array.from({ length: 120 }, (_, i) => ({ label: 'Item ' + i, icon: 'file', onClick: () => {} })))", ".float.menu"),
+    "settings": ("openSettings('looks')", ".settings-body"),
+    "the chat": ("""ui.chat.messages = Array.from({ length: 80 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', at: 1, text: 'Question ' + i,
+                    blocks: [{ type: 'text', text: '## Answer ' + i + '\\n\\n' + 'A paragraph of it. '.repeat(40) }] })); renderChat()""", "#chat-log"),
+}
+STEPS = 60
+
+
+@pytest.mark.parametrize("name", SCROLLERS)
+def test_everything_scrolls_smoothly(big, name):
+    """2026-12-30: a list scrolled by touchpad moved in lumps, and nothing here looked at scrolling at all. A touchpad
+    sends a wheel event every 8 ms, so each step may ask little of the page (2-5 ms on a quiet machine; the limit is a frame at 60 Hz): counted as the page's own working time
+    (style, layout, scripts), which a busy machine stretches less than it does the clock. What the window itself adds
+    is held by the check for `app-region` in test_layout.py."""
+    go, sel = SCROLLERS[name]
+    big.evaluate("(go) => (0, eval)(`(async () => { ${go} })()`)", go)
+    big.wait_for_selector(sel)
+    big.wait_for_timeout(600)   # what came up has been drawn, and its fonts and marks with it
+    at = big.evaluate("""(sel) => { const p = window.__p = document.querySelector(sel), b = p.getBoundingClientRect(); p.scrollTop = 0;
+        if (p.scrollHeight - p.clientHeight < 200) for (const c of [...p.children].slice(0, 1)) c.style.paddingBottom = '1200px';   // a short one made long
+        return [b.x + b.width / 2, b.y + Math.min(b.height, innerHeight - b.y) / 2, p.scrollHeight - p.clientHeight]; }""", sel)
+    assert at[2] >= 200, f"{name}: nothing to scroll ({at[2]} px)"
+    cdp = big.context.new_cdp_session(big)
+    cdp.send("Performance.enable")
+    spent = lambda: {m["name"]: m["value"] for m in cdp.send("Performance.getMetrics")["metrics"]}   # noqa: E731
+    best = None
+    for _ in range(2):   # the quicker of two: a pause of the machine's falls in one
+        big.evaluate("() => { window.__p.scrollTop = 0; }")
+        big.wait_for_timeout(100)
+        a = spent()
+        for i in range(STEPS):
+            cdp.send("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": at[0], "y": at[1], "deltaX": 0, "deltaY": 24 if i < STEPS // 2 else -24})
+        b = spent()
+        got = {k: 1000 * (b[k] - a[k]) / STEPS for k in ("TaskDuration", "ScriptDuration", "LayoutDuration", "RecalcStyleDuration")}
+        if best is None or got["TaskDuration"] < best["TaskDuration"]:
+            best = got
+    print(name, {k: round(v, 2) for k, v in best.items()})
+    assert best["TaskDuration"] < 16, f"{name}: a step of scrolling takes the page {best} ms"

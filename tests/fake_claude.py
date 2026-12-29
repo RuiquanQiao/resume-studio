@@ -38,6 +38,12 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_log import append_line  # noqa: E402
 
+# what `get_context_usage` answers (names and shape from Claude Code 2.1.288)
+USAGE = {"totalTokens": 47000, "maxTokens": 200000, "rawMaxTokens": 200000, "percentage": 24, "memoryFiles": [{"path": "/home/me/CLAUDE.md", "type": "User", "tokens": 8000}],
+         "categories": [{"name": "System prompt", "tokens": 6500, "kind": "used"}, {"name": "System tools", "tokens": 12000, "kind": "used"},
+                        {"name": "System tools (deferred)", "tokens": 20000, "isDeferred": True, "kind": "deferred"},
+                        {"name": "Memory files", "tokens": 8000, "kind": "used"}, {"name": "Skills", "tokens": 2400, "kind": "used"},
+                        {"name": "Messages", "tokens": 18100, "kind": "used"}, {"name": "Free space", "tokens": 153000, "kind": "free"}]}
 args = sys.argv[1:]
 log = os.environ.get("FAKE_CLAUDE_LOG")
 if "--output-format" in args and args[args.index("--output-format") + 1] == "text":   # naming a chat (core/naming.py)
@@ -102,7 +108,10 @@ def reader():
             note(".ctl", req)
             if req.get("subtype") == "interrupt":
                 interrupted.set()
-            body = INIT if req.get("subtype") == "initialize" else {}
+            body = INIT if req.get("subtype") == "initialize" else USAGE if req.get("subtype") == "get_context_usage" else {}
+            if req.get("subtype") == "get_context_usage" and os.environ.get("FAKE_CLAUDE_OLD"):   # a version before that request
+                out({"type": "control_response", "response": {"subtype": "error", "request_id": msg.get("request_id"), "error": "Unsupported control request"}})
+                continue
             out({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"), "response": body}})
             continue
         lines.put(msg)

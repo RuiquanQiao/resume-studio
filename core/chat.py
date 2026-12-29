@@ -263,13 +263,16 @@ class Turn:
 
     def close(self) -> None:
         with self.wlock:
-            if self.closed:
-                return
             self.closed = True
+        self.end_input()
+
+    def end_input(self) -> None:
+        """Close stdin, which ends the process. `closed` alone (ClaudeDriver.close) only refuses new messages."""
+        with self.wlock:
             try:
                 if self.proc and self.proc.stdin:
                     self.proc.stdin.close()
-            except OSError:
+            except (OSError, ValueError):
                 pass
 
 
@@ -479,6 +482,28 @@ class ChatRunner:
             self._emit("chat.meta", chat_id, meta=self.store.meta(chat_id))
         self._emit("chat.ask", chat_id, ask=ask)
         return ask
+
+    def context_known(self, chat_id: str, detail: dict | None) -> dict | None:
+        """What fills the chat's context, as its agent counted it: kept with the chat and shown at once."""
+        chat = self.store.meta(chat_id)
+        if not detail or not chat:
+            return None
+        old = {k: v for k, v in (chat.get("context") or {}).items() if k == "model"}
+        context = {**old, **detail, "for": chat.get("model_choice")}
+        self.store.update_meta(chat_id, touch=False, context=context)
+        self._emit("chat.context", chat_id, context=context)
+        return context
+
+    def context_usage(self, chat_id: str) -> dict | None:
+        """The chat's context counted now, without a message: the conversation is neither read by the model nor
+        changed. None when its agent can't say."""
+        from .drivers import driver_for
+        chat = self.store.meta(chat_id)
+        if chat is None:
+            raise KeyError(chat_id)
+        agent = agents.get(chat.get("agent") or self.default_agent())
+        turn = self.turns.get(chat_id)
+        return driver_for(agent).context_usage(self, chat, turn)
 
     def set_live(self, chat_id: str, model: str | None = None, mode: str | None = None) -> None:
         """Apply a picker change to the reply in progress too, where the agent can take it mid-reply."""
