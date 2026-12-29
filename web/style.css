@@ -369,9 +369,7 @@ button.check::before { content: ""; position: absolute; inset: -5.5px; }   /* th
 .composer-bar .btn.icon { width: 30px; height: 30px; margin-left: 3px; }
 /* one line at every width: fitBar (chat.js) takes these away in turn */
 .composer-bar.no-arrows .cbtn > svg.i:last-child:not(:first-child) { display: none; }
-.composer-bar #chat-mode-btn:not(.named), .composer-bar.no-mode-name #chat-mode-btn { width: 30px; padding: 0; justify-content: center; gap: 0; }
-.composer-bar #chat-mode-btn:not(.named) > svg.i, .composer-bar.no-mode-name #chat-mode-btn > svg.i { width: var(--ic-lg); height: var(--ic-lg); }
-.composer-bar #chat-mode-btn:not(.named) .lbl, .composer-bar.no-mode-name #chat-mode-btn .lbl, .composer-bar.no-effort .eff { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.composer-bar.no-mode-name .md-name, .composer-bar.no-effort .eff { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .composer-bar.tight #chat-model-btn { flex: 0 1 auto; }
 /* chips in the composer bar: Claude Code's own model / effort / mode buttons */
 .cbtn { display: inline-flex; align-items: center; gap: 4px; height: 26px; min-width: 0; padding: 0 6px; border: 0; border-radius: min(6px, var(--r-cap)); background: transparent;
@@ -383,16 +381,17 @@ button.check::before { content: ""; position: absolute; inset: -5.5px; }   /* th
 .cbtn > svg.i { width: var(--ic-md); height: var(--ic-md); }
 .cbtn.icon { width: 28px; padding: 0; justify-content: center; }
 .cbtn.icon > svg.i { width: var(--ic-md); height: var(--ic-md); color: inherit; }
-#chat-model-btn { max-width: 190px; }
+#chat-model-btn { max-width: 260px; }
+#chat-model-btn .md { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+#chat-model-btn .md > svg.i { width: var(--ic-lg); height: var(--ic-lg); }
 #chat-model-btn .eff { color: var(--text-3); }
-#chat-mode-btn { max-width: 130px; }
 #chat-agent-btn { position: relative; gap: 2px; }
 #chat-agent-btn > svg.i:first-child { width: var(--ic-lg); height: var(--ic-lg); }
 .composer-bar .cbtn > svg.i:last-child:not(:first-child) { width: var(--ic-sm); height: var(--ic-sm); color: var(--text-3); }
 .ag-dot { position: absolute; left: 19px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--panel); }
-#chat-mode-btn[data-mode="acceptEdits"] { color: var(--accent); }
-#chat-mode-btn[data-mode="plan"] { color: var(--ok); }
-#chat-mode-btn[data-mode="auto"] { color: var(--warn); }
+#chat-model-btn[data-mode="acceptEdits"] .md { color: var(--accent); }
+#chat-model-btn[data-mode="plan"] .md { color: var(--ok); }
+#chat-model-btn[data-mode="auto"] .md { color: var(--warn); }
 .ring { width: 17px; height: 17px; }
 .ring circle { fill: none; stroke-width: 2.4; }
 .ring .bg { stroke: var(--line-strong); }

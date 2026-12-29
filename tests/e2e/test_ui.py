@@ -564,6 +564,7 @@ def test_subset_versions_keep_compare_preview_and_go_back(page, server):
     page.wait_for_selector("#viewing:not(.hidden)")
     page.wait_for_selector("#pages img[src*='/versions/1/page/1']")
     wait_rendered(page)
+    assert page.locator("button:has-text('回到当前')").count() == 1            # the way back is offered once, above the preview
     page.click("#viewing button")
     page.wait_for_selector("#viewing.hidden", state="attached")
     page.wait_for_selector("#pages img[src*='/subsets/RES-TECH-EN/page/1']")
@@ -1991,7 +1992,7 @@ def test_model_effort_and_mode_chips(page, server, fake_claude):
     page.click(".float .pk-back")                                               # and back to the models
     page.click(".float .pk-go:has-text('权限模式')")
     page.click(".float .pk-item:has-text('计划模式')")
-    page.wait_for_selector("#chat-mode-btn[data-mode=plan]")
+    page.wait_for_selector("#chat-model-btn[data-mode=plan]")
     page.fill("#chat-input", "你好")
     page.keyboard.press("Enter")
     wait_until(lambda: len(calls(fake_claude)) == 1, msg="sent")
@@ -2001,7 +2002,7 @@ def test_model_effort_and_mode_chips(page, server, fake_claude):
 
     page.click("#chat-input")
     page.keyboard.press("Shift+Tab")                                            # cycles the mode, like the terminal
-    page.wait_for_selector("#chat-mode-btn[data-mode=default]")
+    page.wait_for_selector("#chat-model-btn[data-mode=default]")
     page.click("#chat-model-btn")
     page.click(".float .pk-item:has-text('Haiku 4.5')")
     page.wait_for_selector("#chat-model-btn .lbl:text('Haiku 4.5')")
@@ -2157,7 +2158,7 @@ def test_permission_card_in_the_chat(page, server, fake_claude):
     page.wait_for_selector(".ask.ask-perm.done.allowed")
     page.wait_for_selector("#chat-select .chat-mark.waiting", state="detached")
     page.wait_for_selector(".msg-ai .md:has-text('已写入。')", timeout=10000)
-    page.wait_for_selector("#chat-mode-btn[data-mode=acceptEdits]")            # "always" switched the mode
+    page.wait_for_selector("#chat-model-btn[data-mode=acceptEdits]")            # "always" switched the mode
     assert page.locator("#chat-dot.wait").count() == 0
 
     page.fill("#chat-input", "PERM 再写一次")
@@ -2282,7 +2283,7 @@ def test_question_and_plan_cards_in_the_chat(page, server, fake_claude):
     card.locator("button:has-text('批准，自动接受编辑')").click()
     page.wait_for_selector(".ask.ask-plan.done.approved")
     page.wait_for_selector(".msg-ai .md:has-text('开始执行计划。')", timeout=10000)
-    page.wait_for_selector("#chat-mode-btn[data-mode=acceptEdits]")
+    page.wait_for_selector("#chat-model-btn[data-mode=acceptEdits]")
 
 
 def test_queue_stop_tasks_and_fork(page, server, fake_claude):
@@ -2514,7 +2515,8 @@ def test_screenshots_of_new_parts(page, server, fake_claude, monkeypatch, tmp_pa
     page.click("#chat-model-btn")
     shot_float(page, f"new-model-{scheme}")
     page.keyboard.press("Escape")
-    page.click("#chat-mode-btn")
+    page.click("#chat-model-btn")
+    page.click(".float .pk-go")
     shot_float(page, f"new-mode-{scheme}")
     page.keyboard.press("Escape")
     page.fill("#chat-input", "PERM 写个文件")

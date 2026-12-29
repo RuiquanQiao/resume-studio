@@ -2460,7 +2460,7 @@ function versionsView() {
           h("div", { class: "vtext" + (x.note ? "" : " muted") }, x.note || (x.auto ? t("Kept by itself before going back; never sent") : t("No note"))),
           h("div", { class: "vmeta" }, fmtWhen(x.sent_at || x.at), st && st.same_as === x.n ? " · " + t("same as now") : "")),
         h("span", { class: "vacts" },   // the row's two buttons stay together when the line is too narrow for them
-          h("button", { class: "btn sm" + (viewing ? " on" : ""), onclick: () => (viewing ? stopViewing() : viewVersion(id, x.n)) }, icon("file"), viewing ? t("Back to now") : t("Preview")),
+          h("button", { class: "btn sm" + (viewing ? " on" : ""), "aria-pressed": String(!!viewing), onclick: () => (viewing ? stopViewing() : viewVersion(id, x.n)) }, icon("file"), t("Preview")),   // "Back to now" is said once, above the preview
           h("button", { class: "btn icon sm ghost", title: t("More"), "aria-label": t("More"), "aria-haspopup": "menu", onclick: (e) => versionRowMenu(e.currentTarget, x) }, icon("more")))),
       went.length > 0 && h("div", { class: "vsent" }, h("span", { class: "vsent-label" }, t("Went to {n} role", { n: went.length }, "Went to {n} roles")),
         went.map((w) => sentRoleChip(w.a))),

@@ -35,6 +35,13 @@ def pytest_configure(config):
     A run's TMP is <basetemp>.tmp, emptied at the start like the basetemp itself. Runs side by side
     pass their own --basetemp=.cache/pytest/<name>; anything in .cache/pytest untouched for a day is
     a finished run's and goes."""
+    if sys.platform == "win32" and not os.environ.get("CI"):
+        # on someone's own computer the tests take only the time its other programs leave; what a process of this
+        # class starts (servers, the browser, LaTeX) is in it too
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype, k.SetPriorityClass.argtypes = ctypes.c_void_p, (ctypes.c_void_p, ctypes.c_uint32)
+        k.SetPriorityClass(k.GetCurrentProcess(), 0x4000)   # BELOW_NORMAL_PRIORITY_CLASS
     base = Path(config.option.basetemp or PYTEST_CACHE / "main").resolve()
     tmp = base.with_name(base.name + ".tmp")
     PYTEST_CACHE.mkdir(parents=True, exist_ok=True)

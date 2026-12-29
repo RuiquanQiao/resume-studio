@@ -165,7 +165,9 @@ Each step ends usable and tested.
 
 ## The message box (2026-12-29)
 
-- **Left: what goes into a message** (files, commands and skills, the permission mode). **Right: who answers** (the
+- **One choice, one control.** The model, its effort level and the permission mode are chosen in the card of one button;
+  the button carries the mode's sign (none for the usual asking mode, in words when it acts without asking).
+- **Left: what goes into a message** (files, commands and skills). **Right: who answers** (the
   agent, then its model with the effort level) and send. The agent is switched here, without going to Settings; a chat
   that has begun stays with its agent, so another one opens a new chat.
 - The bar is one line at every width and in every language. `fitBar` drops, in order: the arrows, the effort level,

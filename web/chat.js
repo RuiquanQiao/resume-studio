@@ -180,7 +180,9 @@ function agentShortOf(chatId) {
 
 async function loadClaudeInfo(refresh = false, agent = chatAgentId()) {
   try {
+    const asked = defaultsSet;
     const r = await api("GET", `/api/claude?agent=${encodeURIComponent(agent)}` + (refresh ? "&refresh=1" : ""));
+    if (asked !== defaultsSet && ui.claude) r.defaults = ui.claude.defaults;   // chosen since it was asked: the answer still says the old choice
     const first = !(ui.claude && ui.claude.agents);
     ui.agentInfo = { ...ui.agentInfo, [r.agent]: r };
     if (r.agent === chatAgentId() || !ui.claude) { ui.claude = { ...ui.claude, ...r }; ui.chat.available = r.available; }
@@ -214,7 +216,9 @@ function chatSettings() {
 function localDefaults() { try { return JSON.parse(store("chat-defaults") || "null"); } catch (_) { return null; } }
 // new chats start with the last choice, like Claude Code; the app's prefs keep it, so a new port or restart doesn't lose it
 // false: refused (an unknown model), and the choice before it stays: kept, it made every new chat fail
+let defaultsSet = 0;
 async function saveDefaults(next) {
+  defaultsSet++;
   const was = ui.claude && ui.claude.defaults;
   ui.claude = { ...ui.claude, defaults: next };
   try { ui.claude.defaults = (await api("PUT", "/api/chat-defaults", next)).defaults; store("chat-defaults", null); }
@@ -280,32 +284,25 @@ async function setChatSetting(field, value) {
 // ---------------------------------------------------------------- pickers (composer bar)
 function renderPickers() {
   const em = effectiveModel(), mode = effectiveMode(), s = chatSettings(), ag = agentOf();
-  const mb = $("#chat-model-btn"), ab = $("#chat-agent-btn"), pb = $("#chat-mode-btn");
+  const mb = $("#chat-model-btn"), ab = $("#chat-agent-btn");
   if (!mb) return;
   // the agent that answers: its mark, with a dot while it can't be used yet
   const lacks = !ag.installed || ag.signed_in === false;
   ab.replaceChildren(icon(agentIconName(ag.id)), lacks ? h("span", { class: "ag-dot" }) : "", icon("chev"));
   setTip(ab, !ag.installed ? t("{name} isn't installed · click to pick another agent", { name: ag.name })
     : ag.signed_in === false ? t("{name} isn't signed in · click to pick another agent", { name: ag.name }) : t("Agent: {name} · click to switch", { name: ag.name }));
-  // the model, and its effort level once one has been picked (left to the agent, it says nothing here)
-  mb.replaceChildren(h("span", { class: "lbl" }, em.name), s.effort && em.efforts.length ? h("span", { class: "eff" }, effortInfo(s.effort)[0]) : "", icon("chev"));
+  // one button for the model, its effort level and the permission mode, as they are chosen in one card. The effort is
+  // named once one has been picked; the mode shows its sign unless it is the usual asking one, and acting without
+  // asking is said in words, not by a sign alone
+  const modes = modeList(), mi = modes.length ? modeInfo(mode) : null, free = /bypass|full|yolo/i.test(mode);
+  mb.dataset.mode = mi ? mode : "";
+  mb.replaceChildren(mi && mode !== "default" ? h("span", { class: "md" }, icon(mi.icon), free ? h("span", { class: "md-name" }, mi.short) : "") : "",
+    h("span", { class: "lbl" }, em.name), s.effort && em.efforts.length ? h("span", { class: "eff" }, effortInfo(s.effort)[0]) : "", icon("chev"));
   setTip(mb, [em.follows ? t("Model: {name} (following {tool}'s setting)", { name: em.name, tool: ag.name }) : t("Model: {name}", { name: em.name }),
-    em.efforts.length && t("Effort: {level}", { level: effortInfo(s.effort)[0] })].filter(Boolean).join(" · "));
-  const modes = modeList();
-  if (!modes.length) {
-    pb.replaceChildren(icon("shield"), h("span", { class: "lbl" }, "—"));
-    pb.disabled = true;
-    delete pb.dataset.mode;
-    setTip(pb, ag.protocol === "pi" ? t("{name} doesn't ask before acting, so it has no permission modes", { name: ag.name })
-      : t("{name} lists its permission modes once a chat has started", { name: ag.name }));
-  } else {
-    const mi = modeInfo(mode);
-    pb.disabled = false;
-    pb.replaceChildren(icon(mi.icon), h("span", { class: "lbl" }, mi.short));
-    pb.dataset.mode = mode;
-    pb.classList.toggle("named", /bypass|full|yolo/i.test(mode));   // acting without asking is said in words, not by a sign alone
-    setTip(pb, `${s.mode ? t("Permission mode: {mode}", { mode: mi.label }) : t("Permission mode: {mode} (following {tool}'s setting)", { mode: mi.label, tool: ag.name })} · ${t("Shift+Tab to switch")}`);
-  }
+    em.efforts.length && t("Effort: {level}", { level: effortInfo(s.effort)[0] }),
+    mi ? `${s.mode ? t("Permission mode: {mode}", { mode: mi.label }) : t("Permission mode: {mode} (following {tool}'s setting)", { mode: mi.label, tool: ag.name })} (${t("Shift+Tab to switch")})`
+      : ag.protocol === "pi" ? t("{name} doesn't ask before acting, so it has no permission modes", { name: ag.name })
+        : t("{name} lists its permission modes once a chat has started", { name: ag.name })].filter(Boolean).join(" · "));
   $("#chat-input").placeholder = t("Ask {agent}, or type / for commands", { agent: ag.short });
   setTip($("#chat-stop"), `${t("Stop ({agent} stops after the current step)", { agent: ag.short })}${chatFloats() ? "" : " · Esc"}`);
   if (typeof paintChatToggle === "function") paintChatToggle();
@@ -416,8 +413,7 @@ function openModelMenu(anchor = $("#chat-model-btn"), at = "") {
   more.append(h("div", { class: "pk-custom" }, custom, h("button", { type: "button", class: "btn sm", onclick: useCustom }, t("Use"))));
   if (s.model && !i.models.some((m) => m.value === s.model)) { more.classList.remove("hidden"); moreBtn.setAttribute("aria-expanded", "true"); }
   panel.append(moreBtn, more, h("div", { class: "menu-sep" }), ...effortPart(em, s.effort || ""));
-  // how it may act belongs to the same choice (user, 2026-12-29); the bar keeps its shield, so what it may do now is
-  // always in sight
+  // how it may act belongs to the same choice, and is chosen here alone
   if (modeList().length) {
     const mi = modeInfo(effectiveMode());
     panel.append(h("div", { class: "menu-sep" }), h("button", { type: "button", class: "pk-go", role: "menuitem", "aria-haspopup": "menu", onclick: () => openModeMenu(anchor, () => openModelMenu(anchor)) },
@@ -452,12 +448,12 @@ function openEffortMenu() {
   openModelMenu(undefined, "effort");
 }
 
-function openModeMenu(anchor = $("#chat-mode-btn"), back = null) {
+function openModeMenu(anchor = $("#chat-model-btn"), back = () => openModelMenu(anchor)) {
   const s = chatSettings(), em = effectiveModel(), modes = modeList();
   if (!modes.length) return;
   const base = (ui.chat.meta && !ui.chat.meta.mode && ui.chat.meta.mode_actual) || (info() && info().permission_mode) || "default";
   const panel = h("div", { class: "picker told", role: "menu", "aria-label": t("Permission mode") }, h("div", { class: "pk-head" },
-    back && h("button", { type: "button", class: "pk-back", "aria-label": t("Back"), onclick: back }, icon("chevLeft")), t("Permission mode"), h("span", { class: "pk-head-hint" }, t("Shift+Tab to switch"))));
+    h("button", { type: "button", class: "pk-back", "aria-label": t("Back"), onclick: back }, icon("chevLeft")), t("Permission mode"), h("span", { class: "pk-head-hint" }, t("Shift+Tab to switch"))));
   modes.forEach((mi, n) => {
     const noAuto = mi.id === "auto" && agentOf().protocol === "claude" && !em.auto;
     const item = pickerItem({ label: mi.label, desc: noAuto ? t("{name} has no auto mode", { name: em.name }) : mi.desc, on: s.mode === mi.id,
@@ -2289,7 +2285,6 @@ function wireChat() {
   $("#chat-attach").onclick = pickAttachments;
   $("#chat-model-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openModelMenu(e.currentTarget));
   $("#chat-agent-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openAgentMenu(e.currentTarget));
-  $("#chat-mode-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openModeMenu(e.currentTarget));
   $("#chat-ctx-btn").onclick = (e) => (Float.cur && Float.cur.anchor === e.currentTarget ? closeFloat() : openContextPanel(e.currentTarget));
   $("#chat-send").onclick = submitComposer;
   $("#chat-stop").onclick = stopChat;

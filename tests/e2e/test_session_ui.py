@@ -574,7 +574,7 @@ def test_the_commands_button_lists_them_and_keeps_what_is_written(page_all, serv
     assert not calls(fake_claude)
     page.fill("#chat-input", "/")                                               # another button of the card works in one press
     page.wait_for_selector(".float.slash-menu")
-    page.click("#chat-mode-btn")
+    page.click("#chat-model-btn")
     page.wait_for_selector(".float.picker")
 
 
@@ -644,7 +644,7 @@ def test_the_bar_is_one_line_in_every_width_and_language(page_all, server, fake_
         ui.chat.running = running;
         renderComposerState();
         renderPickers();
-        document.querySelector("#chat-mode-btn .lbl").textContent = name;
+        document.querySelector("#chat-model-btn").prepend(h("span", { class: "md" }, icon("shield"), h("span", { class: "md-name" }, name)));
         fitBar();
         const box = bar.getBoundingClientRect();
         for (const b of bar.querySelectorAll("button:not(.hidden)")) {
@@ -654,3 +654,46 @@ def test_the_bar_is_one_line_in_every_width_and_language(page_all, server, fake_
       }
       return out; }""")
     assert wrong == []
+
+
+def test_no_choice_has_two_buttons_in_the_chat_pane(page_all, server, fake_claude):
+    """What a card already offers has no button of its own beside it (the permission mode once had both)."""
+    page = page_all
+    open_chat_tab(page)
+    page.wait_for_function("() => info() && modeList().length")
+    panels = {}
+    for bid in page.evaluate("() => [...document.querySelectorAll('.composer .cbtn[aria-haspopup]:not(.hidden)')].map((b) => b.id)"):
+        page.click("#" + bid)
+        page.wait_for_selector(".float")
+        panels[bid] = page.evaluate("() => { const f = document.querySelector('.float'); return [f.getAttribute('aria-label') || (f.querySelector('[aria-label]') || f).getAttribute('aria-label'), ...[...f.querySelectorAll('.pk-go > span:first-child')].map((x) => x.textContent)]; }")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".float", state="detached")
+        page.fill("#chat-input", "")
+    offered = [x for names in panels.values() for x in names]
+    assert "权限模式" in offered and len(offered) == len(set(offered)), panels
+    # the one button still tells the mode, and the mode menu leads back to its card however it was opened
+    page.click("#chat-input")
+    page.keyboard.press("Shift+Tab")
+    page.wait_for_selector("#chat-model-btn[data-mode=acceptEdits] .md svg")
+    assert "权限模式" in page.evaluate("() => document.querySelector('#chat-model-btn').dataset.tip || document.querySelector('#chat-model-btn').title")
+    page.fill("#chat-input", "/permissions")
+    page.keyboard.press("Enter")
+    page.click(".float.picker .pk-back")
+    page.wait_for_selector(".float .pk-go:has-text('权限模式')")
+
+
+def test_a_choice_made_while_the_models_are_being_read_stays(page_all, server, fake_claude):
+    """The answer to a question asked before the choice still says the old one."""
+    page = page_all
+    open_chat_tab(page)
+    page.wait_for_function("() => info() && modeList().length && !ui.chat.id")
+    page.evaluate("""async () => {
+      const real = window.fetch;
+      let go; const held = new Promise((r) => { go = r; });
+      window.fetch = async (u, o) => { const r = await real(u, o); if (String(u).includes("/api/claude?")) await held; return r; };
+      const asked = loadClaudeInfo();
+      await new Promise((r) => setTimeout(r, 1500));       // answered by the server, still on its way here
+      await setChatSetting("mode", "plan");
+      go(); await asked; window.fetch = real; }""")
+    assert page.evaluate("chatSettings().mode") == "plan"
+    assert page.get_attribute("#chat-model-btn", "data-mode") == "plan"
