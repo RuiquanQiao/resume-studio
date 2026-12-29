@@ -93,12 +93,24 @@ def steady(pg, sel: str) -> None:
         const w = window.__steady = window.__steady && window.__steady.at === at ? { at, n: window.__steady.n + 1 } : { at, n: 0 }; return w.n >= 3; }''', arg=sel)
 
 
+def box_of(loc) -> dict:
+    """Where an element is. A redraw replaces it, and asked at that moment it has no place: None (CI, 2026-12-30)."""
+    end = time.time() + 10
+    while True:
+        box = loc.bounding_box()
+        if box:
+            return box
+        assert time.time() < end, f"{loc} is nowhere on the page"
+        rest(0.05)
+
+
 def drag(pg, what: str, onto: str, marked: str, at: dict | None = None) -> None:
     """Dragged as a person does it: let go only once the place it would land is marked. Playwright's drag_and_drop
     moves once and lets go, and on a busy machine the drop never arrived (CI, 2026-12-23)."""
+    steady(pg, ", ".join(s.split(" >> ")[0] for s in (what, onto)))      # a redraw under way would take the pressed element away
+    box = box_of(pg.locator(onto))
     pg.locator(what).hover()
     pg.mouse.down()
-    box = pg.locator(onto).bounding_box()
     x, y = box["x"] + (at["x"] if at else box["width"] / 2), box["y"] + (at["y"] if at else box["height"] / 2)
     pg.mouse.move(x + 3, y, steps=4)
     pg.mouse.move(x, y, steps=2)
@@ -331,8 +343,8 @@ def test_profile_contacts_and_sections(page, server, data_file):
     page.click(".nav-row:text('板块与简历设置')")
     card = page.locator(".card:has(h3:text-is('板块'))")
     first = card.locator(".lr input").first.input_value()
-    grip = card.locator(".lr").first.locator(".drag-handle").bounding_box()
-    third = card.locator(".lr").nth(2).bounding_box()
+    grip = box_of(card.locator(".lr").first.locator(".drag-handle"))
+    third = box_of(card.locator(".lr").nth(2))
     page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)   # drag the first row past the third
     page.mouse.down()
     page.mouse.move(grip["x"] + grip["width"] / 2, third["y"] + third["height"] - 2, steps=8)
@@ -1542,19 +1554,19 @@ def test_export_and_overflow_warning(page, server, data_file):
 
 
 def test_gutter_resize_persists(page, server):
-    box = page.locator(".gutter[data-gutter=left]").bounding_box()
-    before = page.locator(".pane.left").bounding_box()["width"]
+    box = box_of(page.locator(".gutter[data-gutter=left]"))
+    before = box_of(page.locator(".pane.left"))["width"]
     page.mouse.move(box["x"] + 2, box["y"] + 300)
     page.mouse.down()
     page.mouse.move(box["x"] + 90, box["y"] + 300, steps=6)
     page.mouse.up()
-    after = page.locator(".pane.left").bounding_box()["width"]
+    after = box_of(page.locator(".pane.left"))["width"]
     assert after > before + 60
     page.reload()
     page.wait_for_selector(".entry")
-    assert abs(page.locator(".pane.left").bounding_box()["width"] - after) < 3
+    assert abs(box_of(page.locator(".pane.left"))["width"] - after) < 3
     page.dblclick(".gutter[data-gutter=left]")
-    assert abs(page.locator(".pane.left").bounding_box()["width"] - before) < 3
+    assert abs(box_of(page.locator(".pane.left"))["width"] - before) < 3
 
 
 @needs_tex
@@ -2319,7 +2331,7 @@ def test_queue_stop_tasks_and_fork(page, server, fake_claude):
     tools = target.locator(".msg-tools")                                      # under the message, like Claude Code
     assert tools.locator(".mt-time").inner_text() == "刚刚"
     # the log is drawn again once the stopped turn is saved: measure the element that stays
-    wait_until(lambda: tools.bounding_box()["y"] > target.locator(".msg-user").bounding_box()["y"], msg="tools under the message")
+    wait_until(lambda: box_of(tools)["y"] > box_of(target.locator(".msg-user"))["y"], msg="tools under the message")
     target.hover()
     tools.locator("button[aria-label^='分叉']").click()
     page.wait_for_selector("#chat-select .sel-label:text-matches('（分叉）')")
@@ -2694,7 +2706,7 @@ def test_a_scan_started_in_the_window_says_when_it_is_done(page, server, monkeyp
     pg.wait_for_selector("#hunt-scan-all[aria-busy=true]")    # a spinner one can see (drawn by style.css)
     assert pg.evaluate("getComputedStyle(document.querySelector('#hunt-scan-all'), '::before').animationName") == "spin"
     pg.mouse.move(0, 0)   # at rest: the spinner and its progress, not the "Stop scanning" under the pointer
-    pg.screenshot(path=str(ART / "hunt-scan-running.png"), clip=pg.locator("#hunt-scan-all").bounding_box())
+    pg.screenshot(path=str(ART / "hunt-scan-running.png"), clip=box_of(pg.locator("#hunt-scan-all")))
     pg.wait_for_selector("#toast.show:has-text('扫描完成')")
     assert "2 个新" in pg.inner_text("#toast") and "0 个已关闭" in pg.inner_text("#toast")
     assert Browser.released >= 1 and hunt.scanner.browser.holds == 0 and not pg.is_disabled("#hunt-scan-all")
@@ -2724,7 +2736,7 @@ def test_companies_read_in_the_browser_are_named_with_a_button_to_switch_them_to
         over = pg.evaluate("""() => { const b = document.querySelector('#hunt-browser-routes'); const r = b.getBoundingClientRect();
           return [...b.querySelectorAll('*')].filter(e => { const x = e.getBoundingClientRect(); return x.right > r.right + 1 || x.left < r.left - 1; }).length; }""")
         assert over == 0, w
-    pg.screenshot(path=str(ART / "hunt-browser-routes.png"), clip=pg.locator("#hunt-browser-routes").bounding_box())
+    pg.screenshot(path=str(ART / "hunt-browser-routes.png"), clip=box_of(pg.locator("#hunt-browser-routes")))
 
 
 def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
@@ -2782,7 +2794,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         pg.wait_for_function("getComputedStyle(document.querySelector('#hunt-scan-all .ss-stop')).visibility === 'visible'")
         assert "停止扫描" in pg.inner_text("#hunt-scan-all .ss-stop")
         assert abs(pg.evaluate(width) - w) < 1                                               # the same width under the pointer
-        pg.screenshot(path=str(ART / "hunt-scan-stop-hover.png"), clip=pg.locator("#hunt-scan-all").bounding_box())
+        pg.screenshot(path=str(ART / "hunt-scan-stop-hover.png"), clip=box_of(pg.locator("#hunt-scan-all")))
         pg.click("#hunt-scan-all")
         pg.wait_for_selector("#toast.show:has-text('已停止扫描')")
         pg.wait_for_selector("#hunt-scan-all:not([aria-busy])")
@@ -2932,13 +2944,13 @@ def test_today_folds_and_its_roles_open_the_company_at_that_role(page, server):
     first = pg.locator("#hunt-today .news-item").first
     pid, title = first.get_attribute("data-id"), first.inner_text()
 
-    pg.screenshot(path=str(ART / "hunt-today-open.png"), clip=pg.locator("#hunt-today").bounding_box())   # by place: a quiet repaint may swap the box
+    pg.screenshot(path=str(ART / "hunt-today-open.png"), clip=box_of(pg.locator("#hunt-today")))   # by place: a quiet repaint may swap the box
     # folded: only the head stays, and it stays folded after a reload
     pg.click("#hunt-today .sn-fold")
     assert not pg.is_visible("#hunt-today .news-row") and pg.is_visible("#hunt-tracks")
     pg.mouse.move(0, 0)
     pg.wait_for_timeout(250)                                                    # past the chevron's turn
-    pg.screenshot(path=str(ART / "hunt-today-folded.png"), clip=pg.locator("#hunt-today").bounding_box())   # by place: a quiet repaint may swap the box
+    pg.screenshot(path=str(ART / "hunt-today-folded.png"), clip=box_of(pg.locator("#hunt-today")))   # by place: a quiet repaint may swap the box
     pg.reload()
     pg.keyboard.press("Control+3")
     pg.wait_for_selector("#hunt-today.folded")
@@ -3204,7 +3216,7 @@ def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(pag
         # pointed at, it looks pressable
         pg.hover("#browser-show")
         assert pg.evaluate("getComputedStyle(document.querySelector('#browser-show')).cursor") == "pointer"
-        pg.screenshot(path=str(ART / "browser-chip-background.png"), clip=pg.locator("#browser-here").bounding_box())
+        pg.screenshot(path=str(ART / "browser-chip-background.png"), clip=box_of(pg.locator("#browser-here")))
         show({"state": "running", "shown": False, "working": False, "url": page_url}, "working")   # a moment after the last command
         pg.wait_for_function("() => document.querySelector('#browser-here').dataset.mode === 'background'", timeout=6000)
         assert pg.evaluate("getComputedStyle(document.querySelector('#browser-here .fb-dot')).animationName") == "none"
@@ -3243,7 +3255,7 @@ def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(pag
                     pg.evaluate(browser_mode_reset)
                 show(st, mode)
                 pg.screenshot(path=str(ART / f"browser-chip-{mode}-{scheme}.png"),
-                              clip={**pg.locator("#ws-tools").bounding_box(), "height": 40, "y": 8})
+                              clip={**box_of(pg.locator("#ws-tools")), "height": 40, "y": 8})
         # the browser has one place, the chip: a platform's page repeats neither its state nor a "Show" button
         # (2026-11-15: three buttons opened the browser on one page)
         open_platform(pg)
@@ -3312,7 +3324,7 @@ def test_a_site_open_in_a_separate_window_shows_on_the_chip_not_as_a_bar(page, s
         assert "关闭 BOSS直聘 窗口" in text and "关闭并检查更新" in text and "尚未保存" in text, text
         for scheme in ("light", "dark"):
             pg.emulate_media(color_scheme=scheme)
-            pg.screenshot(path=str(ART / f"browser-chip-plain-{scheme}.png"), clip={**pg.locator("#ws-tools").bounding_box(), "height": 40, "y": 8})
+            pg.screenshot(path=str(ART / f"browser-chip-plain-{scheme}.png"), clip={**box_of(pg.locator("#ws-tools")), "height": 40, "y": 8})
         pg.emulate_media(color_scheme="light")
     finally:
         b.status, b.front_plain, b.state = real_status, real_front, "off"
@@ -3887,8 +3899,8 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.locator(".dbv-th[data-key=company]").evaluate("(th) => { for (let n = th; n; n = n.parentElement) n.scrollLeft = 0; }")
     drag(pg, ".dbv-th[data-key=referral]", ".dbv-th[data-key=company]", ".dbv-th[data-key=company].drop-l", {"x": 4, "y": 10})
     wait_until(lambda: pg.locator(".dbv-th").evaluate_all("(xs) => xs.map((x) => x.dataset.key)")[1:3] == ["referral", "company"], msg="column moved")
-    before = pg.locator(".dbv-th[data-key=status]").bounding_box()["width"]   # the table fits the pane until a column is sized
-    box = pg.locator(".dbv-th[data-key=status] .dbv-resize").bounding_box()
+    before = box_of(pg.locator(".dbv-th[data-key=status]"))["width"]   # the table fits the pane until a column is sized
+    box = box_of(pg.locator(".dbv-th[data-key=status] .dbv-resize"))
     pg.mouse.move(box["x"] + 3, box["y"] + 10)
     pg.mouse.down()
     pg.mouse.move(box["x"] + 83, box["y"] + 10, steps=5)
@@ -4329,7 +4341,7 @@ def test_workspaces_are_dragged_into_any_order(page_all, server):
     try:
         assert order()[:4] == ["resume", "jobs", "fill", "plan"]
         was = pg.get_attribute("body", "data-ws")
-        src, dst = pg.locator(".ws-btn[data-ws=plan]").bounding_box(), pg.locator(".ws-btn[data-ws=resume]").bounding_box()
+        src, dst = box_of(pg.locator(".ws-btn[data-ws=plan]")), box_of(pg.locator(".ws-btn[data-ws=resume]"))
         pg.mouse.move(src["x"] + src["width"] / 2, src["y"] + src["height"] / 2)
         pg.mouse.down()
         pg.mouse.move(dst["x"] + 4, dst["y"] + dst["height"] / 2, steps=12)
@@ -5433,7 +5445,7 @@ def test_role_search_finds_every_word_a_row_shows(page, server):
     assert pg.locator(card + " .post-row").count() == 0
     none_tracks = pg.evaluate("() => t('None of its roles is in your tracks. Change your tracks, or show all.')")
     assert none_tracks not in pg.inner_text(card)                    # the search hid them, not the tracks
-    pg.screenshot(path=str(ART / "hunt-role-search-none.png"), clip=pg.locator(card).bounding_box())
+    pg.screenshot(path=str(ART / "hunt-role-search-none.png"), clip=box_of(pg.locator(card)))
     pg.fill("#posting-search", "")
 
     pg.click(".hunt-tab[data-tab=picked]")
@@ -5477,7 +5489,7 @@ def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
     assert pg.evaluate(f"() => document.querySelector(\"{line} .tl-day\").value") == "2026-12-17"
     assert pg.input_value(line + " .tl-note-edit") == "邮件通知"
     assert pg.evaluate("() => document.querySelector('.bk-new .pick-field').value") == "2026-12-30"
-    pg.screenshot(path=str(ART / "hunt-timeline-edit.png"), clip=pg.locator(".timeline").bounding_box())
+    pg.screenshot(path=str(ART / "hunt-timeline-edit.png"), clip=box_of(pg.locator(".timeline")))
     pg.keyboard.press("Control+Enter")
     wait_until(lambda: any(e["n"] == offer["n"] and e["at"].startswith("2026-12-17") and e["note"] == "邮件通知" for e in hunt.events(a["id"])),
                msg="the offer dated the day it came")
@@ -5637,8 +5649,8 @@ def test_a_skill_panel_ties_it_to_entries_and_chips_move_by_dragging(page, serve
     pg.keyboard.press("Escape")
 
     before = names()
-    a = pg.locator("#active .skx-chip").nth(0).bounding_box()
-    c = pg.locator("#active .skx-chip").nth(2).bounding_box()
+    a = box_of(pg.locator("#active .skx-chip").nth(0))
+    c = box_of(pg.locator("#active .skx-chip").nth(2))
     pg.mouse.move(a["x"] + 10, a["y"] + a["height"] / 2)
     pg.mouse.down()
     pg.mouse.move(a["x"] + 30, a["y"] + a["height"] / 2, steps=3)
@@ -5702,7 +5714,7 @@ def test_a_scroll_over_a_panel_is_measured_into_the_data_folder(page, server, da
     pg.click(".outline-strip")
     pg.wait_for_selector(".outline-pop")
     pg.evaluate("() => { document.querySelector('.outline-pop').style.maxHeight = '120px'; }")   # short enough to scroll
-    box = pg.locator(".outline-pop").bounding_box()
+    box = box_of(pg.locator(".outline-pop"))
     pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     for i in range(12):
         pg.mouse.wheel(0, 40 if i < 6 else -40)
@@ -6769,7 +6781,7 @@ def test_the_copy_says_what_changed_once_a_field_is_left(page_all, server):
     pg.fill(title, "Senior Intern")
     # left by pressing a button: that press still counts, though the save is answered before the button is let go
     pg.evaluate("() => [...document.querySelectorAll('.fi.copy .fi-label')].find((x) => x.innerText.includes('Harbour')).scrollIntoView({ block: 'center' })")
-    at = pg.locator(".fi.copy .fi-label:has-text('Harbour')").bounding_box()
+    at = box_of(pg.locator(".fi.copy .fi-label:has-text('Harbour')"))
     pg.mouse.move(at["x"] + 20, at["y"] + 8)
     pg.mouse.down()
     wait_until(lambda: any(i["fields"].get("title") == "Senior Intern" for i in fill_view(server)["local"]["items"]), msg="saved")
@@ -7509,7 +7521,7 @@ def test_lists_are_as_wide_as_what_they_say(page_all, server, fake_claude):
     for button in ("#subset-select", "#tpl-select", "#chat-select"):
         page.click(button)
         page.wait_for_selector(".float .lb-opt")
-        m, own = page.evaluate(wide), page.locator(button).bounding_box()["width"]
+        m, own = page.evaluate(wide), box_of(page.locator(button))["width"]
         assert m["in"] and not m["cut"] and m["w"] >= own - 1, (button, m)
         if button == "#subset-select":
             assert m["indent"] < 20, m                                              # the names start where the button's does
