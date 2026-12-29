@@ -136,10 +136,10 @@ function agentSettingsField() {
       (id) => { pendingAgentSetting = agentOf(id).installed ? id : undefined; if (!pendingAgentSetting) pickAgent(agentOf(id)); else { paint(); settingsSave(); } },
       (a) => {
         const lacks = !a.installed ? t("Not installed") : a.signed_in === false ? t("Not signed in") : "";
-        const how = !a.installed ? t("Install: {cmd}", { cmd: a.install }) : a.signed_in === false ? a.login : a.account || "";
+        const how = !a.installed ? t("Install: {cmd}", { cmd: "`" + a.install + "`" }) : a.signed_in === false ? a.login : "";   // with commands in backticks
         const mark = icon(agentIconName(a.id));
         mark.classList.add("agent-mark");
-        return [h("span", { class: "set-dot" }), mark, h("span", { class: "set-text" }, h("span", { class: "set-label" }, a.name), how && h("span", { class: "hint" }, how)),
+        return [h("span", { class: "set-dot" }), mark, h("span", { class: "set-text" }, h("span", { class: "set-label" }, a.name), how ? h("span", { class: "hint", html: mdInline(how) }) : a.account && h("span", { class: "hint" }, a.account)),
           lacks && h("span", { class: "chip warn" }, lacks)];
       }, "set-list")));
   paint();
@@ -1670,7 +1670,7 @@ function runLocal(text) {
 // window of its own (`claude auth login`), and the next message here uses it.
 async function openAgentLogin(btn) {
   const a = agentOf();
-  if (!a.can_login) { toast(a.login || t("{tool} has no sign-in command", { tool: a.name }), { ms: 9000 }); return; }
+  if (!a.can_login) { toast((a.login || "").replace(/`/g, "") || t("{tool} has no sign-in command", { tool: a.name }), { ms: 9000 }); return; }
   if (btn) btn.disabled = true;
   try {
     await api("POST", `/api/agents/${encodeURIComponent(a.id)}/login`, {});

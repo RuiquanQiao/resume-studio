@@ -709,6 +709,17 @@ function initDialogs() {
   const root = $("#modal-root"), backs = new Map();
   let last = null;
   const spot = (el) => ({ el, parts: spotOf(el, document.body) });
+  // the top bar stays in sight above a dialog; its buttons wait, and a press on one is a press beside the dialog
+  let held = false;
+  const bar = $(".topbar");
+  bar.addEventListener("mousedown", (e) => {
+    const top = topDialog();
+    held = !!top;
+    if (!top || (document.documentElement.classList.contains("own-titlebar") && !e.target.closest("button, a, input, [role=button]"))) return;   // the empty bar drags the window
+    e.preventDefault(); e.stopPropagation();
+    top.dispatchEvent(new MouseEvent("mousedown", { detail: e.detail }));
+  }, true);
+  bar.addEventListener("click", (e) => { if (held || topDialog()) { e.preventDefault(); e.stopPropagation(); } held = false; }, true);
   document.addEventListener("focusin", (e) => {
     const f = Float.cur, layer = [...root.children].find((x) => x.contains(e.target));
     if (layer && !backs.has(layer)) return;   // the new dialog's own first focus: what was before it is asked for next

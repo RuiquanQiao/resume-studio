@@ -1327,6 +1327,35 @@ def test_escape_on_a_plugins_settings_goes_back_to_the_list(page_all, server):
     server.req("PUT", "/api/plugins/civil-service", {"on": False})
 
 
+def test_settings_keep_their_head_still_and_leave_the_title_bar_alone(page_all, server):
+    """Scrolled, the text of a page ran through the close button; and the shade darkened the title bar all but the
+    window's own buttons, which are painted by Windows' side."""
+    pg = page_all
+    check = (Path(__file__).resolve().parent / "layout_scrolled.js").read_text(encoding="utf-8")
+    pg.set_viewport_size({"width": 1200, "height": 560})
+    pg.click("#settings-btn")
+    pg.click(".settings-nav [data-page=look]")
+    pg.wait_for_function("() => { const b = document.querySelector('.settings-body'); return b.scrollHeight > b.clientHeight + 60; }")
+    assert pg.evaluate(check, {"skip": ["#pages"]}) == []
+    top = "() => document.querySelector('.settings-close').getBoundingClientRect().top"
+    was = pg.evaluate(top)
+    pg.evaluate("document.querySelector('.settings-body').scrollTop = 9999")
+    assert pg.evaluate(top) == was
+    # as it was: the button afloat over what scrolls. The check has to see it
+    pg.add_style_tag(content=".settings-head { height: 0 !important; padding: 0 !important; border: 0 !important; } .settings-head h2 { display: none; } "
+                             ".settings-close { position: absolute; top: 14px; right: 60px; z-index: 2; }")
+    assert [f["kind"] for f in pg.evaluate(check, {"skip": ["#pages"]})]
+    bar = "document.querySelector('.topbar').getBoundingClientRect().bottom"
+    assert pg.evaluate(f"() => document.querySelector('.modal-back').getBoundingClientRect().top >= {bar}")
+    # a press on the bar is a press beside the dialog: it closes, and the button under the press does nothing yet
+    ws = pg.evaluate("W.ws")
+    pg.click(".ws-btn[data-ws=plan]")
+    pg.wait_for_selector(".modal.settings", state="detached")
+    assert pg.evaluate("W.ws") == ws
+    pg.click(".ws-btn[data-ws=plan]")
+    pg.wait_for_function("() => W.ws === 'plan'")
+
+
 def test_the_focus_stays_in_a_dialog_and_goes_back_after_it(page_all, server):
     """Tab left Settings and questions for the page behind; Ctrl+4 changed the workspace under them."""
     pg = page_all
@@ -5716,7 +5745,8 @@ def test_the_directory_stays_a_table_in_a_window_not_maximised(page_all, server)
         assert pg.locator(".dir-head").is_visible(), w
         assert pg.evaluate(lefts), w
         assert pg.evaluate("() => { const l = document.querySelector('#dir-list'); return l.scrollWidth <= l.clientWidth; }"), w
-    pg.set_viewport_size({"width": 1100, "height": 860})
+    # too narrow for columns (the list's own width decides, and a style may give it more of the window)
+    pg.set_viewport_size({"width": 640, "height": 860})
     rest(0.3)
     assert not pg.locator(".dir-head").is_visible()
     assert pg.evaluate("""() => { const r = document.querySelector('#dir-list [role=list] .dir-row'), x = (s) => r.querySelector(s).getBoundingClientRect().left;

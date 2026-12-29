@@ -63,7 +63,7 @@ function openSettings(at) {
     nav.replaceChildren(...pages.map((p) => h("button", { type: "button", "data-page": p.id, "aria-current": p === page ? "page" : null, onclick: () => show(p.id) },
       icon(p.icon), h("span", null, p.label))));
     main.dataset.page = page.id;
-    main.replaceChildren(h("h3", null, page.label), ...page.draw(() => keepFocus(main, draw)));
+    main.replaceChildren(...page.draw(() => keepFocus(main, draw)));
   };
   const show = (id) => {
     const sub = $(".settings-sub", body);
@@ -86,7 +86,9 @@ function openSettings(at) {
   draw();
   root.replaceChildren(h("div", { class: "modal-back", onmousedown: besideDialog(() => close()) },
     h("div", { class: "modal settings", role: "dialog", "aria-modal": "true", "aria-label": t("Settings") },
-      nav, body, h("button", { type: "button", class: "btn icon ghost settings-close", title: t("Close"), "aria-label": t("Close"), onclick: close }, icon("x")))));
+      h("div", { class: "settings-head" }, h("h2", null, t("Settings")),
+        h("button", { type: "button", class: "btn icon ghost settings-close", title: t("Close"), "aria-label": t("Close"), onclick: close }, icon("x"))),
+      nav, body)));
   setTimeout(() => { if (jobs) openPluginPage("career-ops"); else $(".settings-nav [aria-current]", root)?.focus(); }, 0);
 }
 

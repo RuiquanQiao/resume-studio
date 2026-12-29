@@ -84,3 +84,22 @@ def test_the_status_colours_can_be_read_on_their_own_ground():
             ink, ground = (re.search(rf"--{n}:\s*(#[0-9a-f]{{6}})", theme).group(1) for n in (name, name + "-soft"))
             hi, lo = sorted((_light(ink), _light(ground)), reverse=True)
             assert (hi + .05) / (lo + .05) >= 4.5, (name, ink, ground)
+
+
+ICON_TIERS = {"--ic-xs", "--ic-sm", "--ic-md", "--ic-lg", "--ic-xl"}
+
+
+def test_no_icon_size_is_written_as_a_number():
+    """Icons have tiers as type does: 87 rules once held 13 sizes between 10 and 20 px, and a close button or the
+    Settings gear came out smaller than the words beside it (2026-12-29)."""
+    css = (WEB / "style.css").read_text(encoding="utf-8")
+    assert set(re.findall(r"(--ic-[a-z]+)\s*:", _root_block(css))) == ICON_TIERS
+    found = []
+    for p in sorted(WEB.glob("*.css")):
+        for sel, body in re.findall(r"([^{}]*)\{([^{}]*)\}", p.read_text(encoding="utf-8")):
+            last = sel.split("*/")[-1].strip()
+            if any(re.search(r"(svg(\.i)?|\.i)(:[\w-]+(\([^)]*\))?)*$", one.strip()) for one in last.split(",")):
+                m = re.search(r"(?<![-\w])(?:width|height)\s*:\s*(\d+(?:\.\d+)?)px", body)
+                if m and float(m[1]) < 40:                    # larger is a picture, not an icon
+                    found.append(f"{p.name}: {last[-90:]} {{{m[0]}}}")
+    assert not found, "icon sizes written as numbers (use var(--ic-xs/sm/md/lg/xl)):\n" + "\n".join(found)

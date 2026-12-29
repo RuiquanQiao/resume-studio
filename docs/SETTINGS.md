@@ -12,6 +12,20 @@ Applying, Plugins, Data. They belong to this computer (`.local/prefs.json`), nev
 - `openSettings("plugins")` opens a page; `openSettings("jobs")` opens career-ops' own page under Plugins.
 - Another language reloads the window; Settings opens again on the same page.
 
+- The title and the close button are a row of their own above what scrolls. Nothing floats over a scrolling pane without
+  a ground of its own (`tests/e2e/layout_scrolled.js` scrolls every pane of every screen and looks).
+
+## Dialogs and the title bar
+
+The shade behind a dialog starts below the top bar (`--bar-h`): the window's own buttons are painted by Windows' side
+and can't be shaded, so the bar keeps its colour whole. A press on one of its buttons while a dialog is open counts as a
+press beside the dialog; its empty part still drags the window. A dialog's height is `100vh - var(--bar-h)` less a margin.
+
+## Icon sizes (web/style.css, `:root`)
+
+`--ic-xs` 12 in a small round mark, `--ic-sm` 14 beside secondary text, `--ic-md` 16 beside a control's words, `--ic-lg`
+18 for a control that is only an icon, `--ic-xl` 20 for the window's own. Never a number: tests/test_type_scale.py.
+
 ## Styles (web/looks.css, web/looks.js)
 
 `<html>` carries `data-look` (notion, linear, pi, things, studio), `data-theme` (light, dark, sepia, mint; "follow the

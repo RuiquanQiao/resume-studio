@@ -10,6 +10,7 @@
 //   spills    text running past its own box (nothing clips it), over its neighbours, or out of a drawn box's bottom
 //   scrolls   a pane or box that scrolls sideways when it should not
 //   overlap   two controls on top of each other
+//   tiny      an icon under 12px, one of a button that is only an icon under 14px, or such a button under 20px
 //   off-scale text in a size outside the type scale (--fs-title / head / body / meta)
 //
 // Things meant to break these rules (a popover, a sideways-scrolling table) are skipped by `opts.skip`,
@@ -215,6 +216,15 @@
       if (floats(a.el, common) || floats(z.el, common)) continue;
       report("overlap", a.el, `${Math.round(w)}×${Math.round(hgt)}px under ${name(z.el)}`);
     }
+  }
+
+  for (const g of all) {
+    if (!g.matches("svg.i")) continue;
+    const w = g.getBoundingClientRect().width, b = g.closest("button, a[href]");
+    if (!w) continue;
+    const alone = b && !(b.innerText || "").trim() && b.querySelectorAll("svg").length === 1;
+    if (w < 11.5 || (alone && w < 13.5)) report("tiny", b || g.parentElement, `its icon is ${w}px`);
+    if (alone && b.getBoundingClientRect().height < 19.5) report("tiny", b, `only ${b.getBoundingClientRect().height}px high to press`);
   }
 
   if (document.documentElement.scrollWidth > innerWidth + 1)

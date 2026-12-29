@@ -29,6 +29,7 @@ pytestmark = pytest.mark.e2e
 WEB = ROOT / "web"
 SHOTS = ROOT / "tests" / "artifacts" / "layout"
 CHECK = (Path(__file__).resolve().parent / "layout_check.js").read_text(encoding="utf-8")
+SCROLLED = (Path(__file__).resolve().parent / "layout_scrolled.js").read_text(encoding="utf-8")
 
 # The window sizes and interface languages every state is looked at in. German has the longest words,
 # Chinese the narrowest lines; 1280 is a laptop, 1920 a desktop.
@@ -96,9 +97,11 @@ def settle(pg):
     pg.wait_for_timeout(250)
 
 
-def look(pg, where):
+def look(pg, where, scrolled=False):
     settle(pg)
     found = pg.evaluate(CHECK, {"skip": list(SKIP)})
+    if scrolled:
+        found += pg.evaluate(SCROLLED, {"skip": list(SKIP)})
     # a falsy part handed to replaceChildren/append shows as the word itself (the date panel's "null", 2026-12-17)
     found += pg.evaluate("""() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         for (let n; (n = w.nextNode());) {
@@ -1149,7 +1152,7 @@ def run_state(pg, server, st: State):
             if lg == lang:
                 pg.set_viewport_size({"width": w, "height": h})
                 fitted(pg)
-                problems += look(pg, f"{st.name} [{lang} {w}]")
+                problems += look(pg, f"{st.name} [{lang} {w}]", scrolled=(w, lg) in ((1280, "zh"), (800, "zh")))
         for (w, h), lg in TIGHT:
             if lg == lang:
                 pg.set_viewport_size({"width": w, "height": h})
