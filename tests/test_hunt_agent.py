@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -15,6 +16,19 @@ from jobhunt.postings import Postings, clean, fingerprint
 from jobhunt.scan import Scanner, validate_route
 from jobhunt.store import LOGO_TYPES, Hunt
 from test_hunt import cli, live  # noqa: F401
+
+
+def all_read(hunt) -> None:
+    """Until the scan is over and the descriptions it had read are too. A scan counts as over (`batch` None) a moment
+    before it starts reading descriptions, so its thread is waited for as well: in that moment a slow machine found
+    nothing read yet (CI, 2026-12-30). A minute at most: 10 s ran out on a loaded machine (2026-11-30)."""
+    end = time.time() + 60
+    while time.time() < end:
+        scanning = hunt.scanner.batch or any(t.name == "hunt-scan" for t in threading.enumerate())
+        if not scanning and not hunt.descriptions.status():
+            return
+        time.sleep(0.05)
+    raise AssertionError("the scan did not end in a minute")
 
 def png(side: int) -> bytes:
     """A real png, side × side, solid blue."""
@@ -1754,10 +1768,7 @@ def test_a_scan_never_opens_role_pages_and_want_to_apply_reads_one_and_ranks_it(
     hunt.descriptions.pause = 0
     hunt.scanner.plan = lambda c: []          # the other company's scan reads nothing: no site
     hunt.scanner.start(["C2"])                # the user scans 万象科技 with the browser open
-    end = _t.time() + 60   # returns once done; 10 s ran out on a loaded machine
-    while (hunt.scanner.batch or hunt.descriptions.status()) and _t.time() < end:
-        _t.sleep(0.05)
-    _t.sleep(0.2)
+    all_read(hunt)
     assert opened == [] and hunt.descriptions.status() is None
     assert server.req("GET", "/api/hunt/matches")[1]["unread"] == 2
     # Want to apply reads that one role's page, and the picked list ranks it by that description
@@ -1801,10 +1812,7 @@ def test_a_scan_reads_and_scores_its_companys_matching_roles_and_a_score_follows
     hunt.scanner.plan = lambda c: []
 
     def settle():
-        # returns as soon as the scan is done; 10 s ran out on a loaded machine (2026-11-30, a full run of 33 min)
-        end = _t.time() + 60
-        while (hunt.scanner.batch or hunt.descriptions.status()) and _t.time() < end:
-            _t.sleep(0.05)
+        all_read(hunt)
     by = lambda: {p["title"]: p for p in server.req("GET", "/api/hunt/matches")[1]["postings"]}  # noqa: E731
     hunt.scanner.start(["C1"])                 # the user scans 星河科技
     settle()
