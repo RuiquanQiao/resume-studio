@@ -5775,7 +5775,8 @@ def test_the_employer_directory_is_searched_and_a_company_added_from_it(page_all
     row.locator(".dir-add").click()
     row.locator(".dir-added").wait_for()
     assert row.locator(".dir-added").inner_text() == "已添加"
-    assert "已将CommonwealthBank添加至公司列表" in "".join(pg.evaluate("() => window.SAID")).replace(" ", "")
+    # the row can say so a moment before the notice does
+    wait_until(lambda: "已将CommonwealthBank添加至公司列表" in "".join(pg.evaluate("() => window.SAID")).replace(" ", ""), msg="the notice")
     # 2026-12-22: it was left half empty (no introduction, size or strength). The AI is asked at once to fill it in,
     # as for a company added by hand, with no second click
     pg.wait_for_function("() => ui.chat.messages.some((m) => /刚添加的公司 Commonwealth Bank/.test(JSON.stringify(m)))")
@@ -6386,6 +6387,39 @@ def test_a_field_that_was_not_saved_says_so_and_is_saved_when_left_again(page_al
     pg.keyboard.press("Tab")
     wait_until(lambda: server.req("GET", f"/api/hunt/companies/{cid}")[1]["company"].get("homepage") == "https://www.example.com", msg="saved")
     pg.wait_for_selector("#company-homepage:not(.unsaved)")
+
+
+def test_a_field_saved_while_the_page_is_drawn_anew_no_longer_says_not_saved(page_all, server):
+    """The answer was told to the field taken away: the one on screen said "not saved" for good (CI, 2026-12-30)."""
+    pg = page_all
+    cid, _ = hunt_co(server, "星河科技")
+    pg.evaluate("(id) => { setWorkspace('fill'); return openHunt('company', id); }", cid)
+    pg.wait_for_selector("#company-homepage")
+    quiet(pg)
+    refuse(pg, "**/api/hunt/companies/**", "PUT")
+    pg.fill("#company-homepage", "https://www.example.com")
+    pg.keyboard.press("Tab")
+    pg.wait_for_selector("#company-homepage.unsaved")
+    pg.unroute_all()
+    held: list = []
+    pg.route("**/api/hunt/companies/**", lambda r: held.append(r) if r.request.method == "PUT" else r.continue_())
+    pg.focus("#company-homepage")
+    pg.keyboard.press("Tab")
+    wait_until(lambda: held, msg="on its way")
+    pg.evaluate("() => { document.activeElement.blur(); window.OLD = document.querySelector('#company-homepage'); }")
+    route = held.pop(0)
+    answer = route.fetch()               # saved, and the page told so and drawn anew, before the answer arrives
+    pg.evaluate("async () => { await loadHunt({ quiet: true }); paintHunt(); }")
+    pg.wait_for_function("() => !window.OLD.isConnected && document.querySelector('#company-homepage.unsaved')")
+    rest(1)                              # the events that follow the save have come and gone
+    route.fulfill(response=answer)
+    pg.wait_for_selector("#company-homepage:not(.unsaved)")
+    assert "未保存" not in pg.inner_text(".field:has(#company-homepage) label")
+    # and it knows what was saved: put back empty, that is a change
+    pg.unroute_all()
+    pg.fill("#company-homepage", "")
+    pg.keyboard.press("Tab")
+    wait_until(lambda: not server.req("GET", f"/api/hunt/companies/{cid}")[1]["company"].get("homepage"), msg="emptied")
 
 
 def test_default_views_follow_the_language_and_a_hundred_are_kept(page_all, server):
@@ -7178,6 +7212,24 @@ def test_a_subset_id_is_taken_whole_and_a_refused_one_costs_nothing(page, server
     wait_until(lambda: subset(server, "算法-2")["label"] == "LATER")
     page.wait_for_selector(SAVED)
     assert value_of(page, "#subset-select") == "算法-2" and page.inner_text("#active .ed-head .id") == "算法-2"
+
+
+def test_the_preview_waits_for_a_subsets_new_id_to_be_saved(page, server):
+    """Asked for by the old id while the new one was being saved, it was not found (CI, 2026-12-30)."""
+    go(page, "subset")
+    quiet(page)
+    held, asked = held_items(page), []
+    page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/render") else None)
+    box = page.locator("#editor input[data-key=id]")
+    box.fill("NEW-ID")
+    box.press("Enter")
+    wait_until(lambda: held)
+    page.evaluate("() => doRender()")
+    rest(0.3)
+    assert asked == []
+    held.pop(0).continue_()
+    wait_until(lambda: asked and asked[0].endswith("/api/subsets/NEW-ID/render"))
+    wait_rendered(page)
 
 
 def held_items(page) -> list:

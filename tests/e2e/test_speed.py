@@ -113,9 +113,13 @@ def test_going_back_to_a_table_puts_it_back_as_it_was(big):
     # who draws the hunt anew, for the message below
     big.evaluate("""() => { const orig = paintHunt; window.__paints = [];
         window.paintHunt = function () { window.__paints.push(new Error().stack.split('\\n').slice(2, 10).map((l) => l.trim().replace(/\\(?http:\\/\\/[^/]+\\//, '').replace(/\\)$/, '')).join(' < ')); return orig.apply(this, arguments); }; }""")
+    big.evaluate("() => { window.__names = ['data', 'search', 'views', 'language', 'epoch', 'pane width', 'sites', 'interviews'];"
+                 " window.__box = document.querySelector('.hunt-scroll'); }")
     stamp = "() => { const s = huntStamp(); window.__stamp = s; }"
-    changed = """() => ['data', 'search', 'views', 'language', 'epoch', 'pane width', 'sites']
-        .filter((_, i) => huntStamp()[i] !== window.__stamp[i])"""
+    changed = "() => window.__names.filter((_, i) => huntStamp()[i] !== window.__stamp[i])"
+    # the applicant details, read after the table was drawn: no table shows them, so none is out of date by them
+    # (5,000 rows were drawn anew on the first way back, 2026-12-30)
+    big.evaluate("async () => { FX.data = null; await loadFacts(); }")
     rounds = changes = 0
     while rounds < 3:
         big.evaluate(stamp)
@@ -134,8 +138,8 @@ def test_going_back_to_a_table_puts_it_back_as_it_was(big):
             raise AssertionError(json.dumps({
                 "what changed": big.evaluate(changed), "drawn by, in order": big.evaluate("() => window.__paints"),
                 "kept": big.evaluate("() => [...HUNT_KEPT.keys()]"),
-                "old table's stamp vs now": big.evaluate("""() => { const s = window.__table._stamp || [];
-                    return ['data', 'search', 'views', 'language', 'epoch', 'pane width', 'sites'].filter((_, i) => s[i] !== huntStamp()[i]); }""")},
+                "old table's stamp vs now": big.evaluate("""() => { const s = window.__box._stamp || [];
+                    return window.__names.filter((_, i) => s[i] !== huntStamp()[i]); }""")},
                 ensure_ascii=False, indent=1))
         assert abs(big.evaluate("() => document.querySelector('.hunt-scroll').scrollTop") - big.evaluate("() => window.__top")) < 2
     assert max(times) < 400, [round(x) for x in times]

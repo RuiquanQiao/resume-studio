@@ -673,8 +673,10 @@ def test_no_choice_has_two_buttons_in_the_chat_pane(page_all, server, fake_claud
     assert "权限模式" in offered and len(offered) == len(set(offered)), panels
     # the one button still tells the mode, and the mode menu leads back to its card however it was opened
     page.click("#chat-input")
-    page.keyboard.press("Shift+Tab")
+    # it starts on acceptEdits; waited for as such, the old sign passed as the new one (CI, 2026-12-30)
     page.wait_for_selector("#chat-model-btn[data-mode=acceptEdits] .md svg")
+    page.keyboard.press("Shift+Tab")
+    page.wait_for_selector("#chat-model-btn[data-mode=plan] .md svg")
     assert "权限模式" in page.evaluate("() => document.querySelector('#chat-model-btn').dataset.tip || document.querySelector('#chat-model-btn').title")
     page.fill("#chat-input", "/permissions")
     page.keyboard.press("Enter")

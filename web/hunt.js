@@ -308,8 +308,9 @@ const HUNT_KEPT = new Map();   // pageKey -> {sc, stamp}
 let HUNT_EPOCH = 0, HUNT_GOING = false;
 function huntGo(paint) { HUNT_GOING = true; try { paint(); } finally { HUNT_GOING = false; } }
 // the platforms come in on their own, often with nothing new in them: only their own table goes by them
-// the interviews too: the progress table shows each application's preparation (web/interview.js ivPrepCell)
-const huntStamp = () => [H.data, H.q, DBV.tables, I18N.lang, HUNT_EPOCH, dbvLastPane, H.tab === "platforms" ? F.sites : null, IV.data, FX.data];
+// the interviews too: the progress table shows each application's preparation (web/interview.js ivPrepCell). Not the
+// applicant details (FX.data): no table shows them, and read after a table was drawn they had it drawn again for nothing
+const huntStamp = () => [H.data, H.q, DBV.tables, I18N.lang, HUNT_EPOCH, dbvLastPane, H.tab === "platforms" ? F.sites : null, IV.data];
 const sameStamp = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // a form being filled in stays the very form it was when the page is drawn anew under it (a scan's news, the list read
@@ -2569,6 +2570,7 @@ async function editCompany(id, fields, { repaint = true, failed = null } = {}) {
 // a text field on a page: saved when it changes, without repainting (the caret stays). `save` says false when it was
 // refused: the field then keeps what was typed, says it is not saved, and saves it again when it is next left.
 const HF_UNSAVED = new Map();   // page and field -> what was typed, so a repaint doesn't lose it either
+const HF_SHOWN = new Map();     // page and field -> the field on screen now: a save answered after a repaint is told to it
 function hfield(label, value, save, { placeholder = "", hint = "", multiline = false, rows = 2, type = "text", id = null, link = false, on = pageKey() } = {}) {
   const key = on + "|" + label, unsaved = h("span", { class: "hint hf-unsaved", role: "status" });
   let busy = 0;
@@ -2585,8 +2587,12 @@ function hfield(label, value, save, { placeholder = "", hint = "", multiline = f
     busy--;
     if (value !== v) return;   // changed again meanwhile: that save says how it stands
     if (ok) HF_UNSAVED.delete(key); else { value = was; HF_UNSAVED.set(key, v); }
+    const shown = HF_SHOWN.get(key);
+    if (shown && shown !== self) shown.saved(ok ? v : was);
     mark();
   };
+  const self = { saved: (v) => { value = v; mark(); } };
+  HF_SHOWN.set(key, self);
   const now = HF_UNSAVED.get(key) ?? (value || "");
   const attrs = { value: now, placeholder, spellcheck: "false", id, "aria-label": label,
     onchange: (e) => { const v = e.target.value.trim(); if (v !== (value || "")) keepText(v); else { HF_UNSAVED.delete(key); mark(); } },

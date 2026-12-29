@@ -567,6 +567,7 @@ async function putItem(ed, force) {
     ui.saving--;
     savedStatus();
     if (!ui.saving && ui.refreshAfterSave) { ui.refreshAfterSave = false; refresh(); }
+    if (!ui.saving && ui.renderAfterSave) { ui.renderAfterSave = false; scheduleRender(0); }
   }
 }
 
@@ -3186,6 +3187,7 @@ async function doRender() {
   if (!ui.subsetId) { clearPages(); setBadge(null); return; }
   if (viewingKept()) return;   // it shows a kept version, not now
   if (r.busy) { r.again = true; return; }
+  if (ui.saving) { ui.renderAfterSave = true; return; }   // the subset may be getting another id: asked for by the old one, it is not found
   r.busy = true;
   const vid = ui.subsetId;
   // an unchanged resume comes back at once without compiling: don't flash "Rendering" for it
