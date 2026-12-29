@@ -207,6 +207,8 @@ def add(hunt: Any, rec: dict, *, different: bool = False) -> dict:
             fields["places"] = ok
         else:
             fields.pop("places", None)
+    # a company that only goes by this name too (their Metro Finance as Metro) is asked about, not taken for this one
+    fields["namesake"] = Matcher(hunt.companies()).find(rec) is None
     return hunt.add_company(fields)
 
 
@@ -325,29 +327,88 @@ def row_names(r: dict) -> list[str]:
     return [n for n in [r.get("name") or "", r.get("full_name") or "", *(r.get("aliases") or [])] if _key(n)]
 
 
+# A name can belong to more than one employer: PWC is also Power and Water Corporation, NIO the Northern Ireland Office,
+# 北大 Hokkaido University, Metro five employers (2026-12-29, on a real list: 22 rows of 299). One shared name is enough
+# only when nothing speaks against it on either side (_borne_out); two different ones always are.
+
+_COUNTRY_WORDS = ("us", "usa", "u.s.", "uk", "u.k.", "gb", "nz", "hk", "sg", "anz", "international", "global",
+                  "deutschland", "italia", "nederland", "中国区", "大中华区", "greaterchina", "mainlandchina", "总部")
+_REGISTERED = ("s.r.l.", "srl", "s.p.a.", "spa", "b.v.", "bv", "n.v.", "nv", "llp", "sas", "se", "kg", "pteltd", "pte.ltd.", "集团")
+_countries: frozenset[str] | None = None
+
+
+def _country_names() -> frozenset[str]:
+    """Every country and region in the interface's languages, as keys: the arm of a group is named after its own."""
+    global _countries
+    if _countries is None:
+        names = json.loads((Path(__file__).resolve().parent / "data" / "territories.json").read_text(encoding="utf-8"))
+        _countries = frozenset({_key(n) for langs in names.values() for n in langs.values() if n} | set(_COUNTRY_WORDS))
+    return _countries
+
+
+def _starts(long: str, short: str) -> bool:
+    """`long` begins with the whole of `short` (JD Sports with JD, 华为日本 with 华为; Metrofin not with Metro)."""
+    a, b = (" ".join(str(x).casefold().split()) for x in (long, short))
+    return bool(b) and a.startswith(b) and (len(a) == len(b) or not b[-1].isascii() or not (a[len(b)].isascii() and a[len(b)].isalnum()))
+
+
+def _is_arm(name: str, n: str) -> bool:
+    """`name` is `n` and nothing but a place or a legal form more: PwC Italy, NIO Inc.; not JD Sports."""
+    if not _starts(name, n):
+        return False
+    rest = _key(name)[len(_key(n)):].strip(",.&，")
+    while form := next((f for f in (*_FORM_ENDS, *_REGISTERED) if rest.endswith(f)), ""):
+        rest = rest[: -len(form)].strip(",.&，")
+    return not rest or rest in _country_names()
+
+
+def _borne_out(c: dict, row: dict, n: str) -> bool:
+    """Whether company and row, sharing only the name `n` (a key), are one employer: `n` must be what each is called,
+    not merely a short form both happen to go by."""
+    mine = [x for x in [c.get("name") or "", *(c.get("aliases") or [])] if _key(x)]
+    theirs = row_names(row)
+    said = next((x for x in [*theirs, *mine] if _key(x) == n), n)
+    others = [x for x in theirs if _key(x) != n]
+    if not others:
+        return True   # the row has no other name: nothing says it is someone else
+    if len({_key(x) for x in mine}) == 1 and (not n.isascii() or len(n) > 4):
+        return True   # added by the one name the user knows (CommBank, for Commonwealth Bank); an acronym says too little
+    # the company's own name is longer, and by more than a place: Metro, for Metro Finance, is as well the supermarkets'
+    own = re.sub(r"\s*[（(][^（）()]*[)）]\s*$", "", c.get("name") or "")
+    if _key(own) != n and _starts(own, said) and not _is_arm(own, said) and own.isascii():
+        return False
+    if n in (_key(row.get("name") or ""), _key(row.get("full_name") or "")):
+        return True
+    if any(_is_arm(x, said) or (not said.isascii() and _starts(x, said)) for x in others):
+        return True
+    # another name of the row's agrees with another of the company's: Xiaomi Italy (小米) and Xiaomi
+    far = lambda xs: [x for x in xs if len(_key(x)) >= (3 if x.isascii() else 2) and not _starts(x, said) and not _starts(said, x)]  # noqa: E731
+    return any(_starts(a, b) or _starts(b, a) for a in far(others) for b in far(mine))
+
+
 class Matcher:
     """The user's companies, ready to tell which of them a directory row is: `find(row)` → the company or None."""
 
     def __init__(self, companies: list[dict]):
-        self.by_name: dict[str, dict] = {}
-        self.by_core: dict[str, dict] = {}
+        self.by_name: dict[str, list[dict]] = {}
+        self.by_core: dict[str, list[dict]] = {}
         for c in companies:
             for n in [c.get("name") or "", *(c.get("aliases") or [])]:
-                if _key(n):
-                    self.by_name.setdefault(_key(n), c)
-                    if core_name(n):
-                        self.by_core.setdefault(core_name(n), c)
+                for index, k in ((self.by_name, _key(n)), (self.by_core, core_name(n))):
+                    if k and not any(x is c for x in index.get(k, [])):
+                        index.setdefault(k, []).append(c)
 
     def find(self, r: dict) -> dict | None:
         keys = r.get("_keys")
         if keys is None:
             keys = {_key(n) for n in row_names(r)}
-        for k in keys:
-            if k in self.by_name:
-                return self.by_name[k]
-        for k in keys:   # the company has its registered name, the row its trade name (Arbor Analytics Co., Ltd.)
-            if k in self.by_core:
-                return self.by_core[k]
+        # as written, then the company's registered name against the row's trade name (Arbor Analytics Co., Ltd.)
+        for index in (self.by_name, self.by_core):
+            hits = [(k, c) for k in keys if k in index for c in index[k]]
+            for _, c in hits:
+                shared = [k for k, x in hits if x is c]
+                if len(shared) > 1 or _borne_out(c, r, shared[0]):
+                    return c
         cores = r.get("_cores")
         if cores is None:   # worked out once per row, the first time it is matched
             cores = {c for c in (core_name(n) for n in row_names(r)) if c}
@@ -357,7 +418,7 @@ class Matcher:
         # Corporation), and the group name is how the user knows their own arm of it (2026-12-16)
         for k in cores:
             if k in self.by_core:
-                return self.by_core[k]
+                return self.by_core[k][0]
         return None
 
 

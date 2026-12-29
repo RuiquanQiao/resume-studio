@@ -157,6 +157,47 @@ def test_a_company_added_by_another_name_shows_as_on_the_list(hunt):
     assert m.find(rec(name="华拓技术"))["id"] == hua["id"] and m.find(rec(name="NORTHWIND"))["id"] == north["id"]
 
 
+@pytest.mark.parametrize("mine,other,arms", [
+    # (company, its other names), rows of other employers that share a short name, rows of its own arms
+    (("PwC China", ["普华永道中国 (PwC China)", "普华永道", "PwC"]),
+     [("Power and Water Corporation", ["PWC", "Power and Water"])],
+     [("PwC Italy", ["PricewaterhouseCoopers S.p.A.", "PwC", "普华永道意大利"]), ("PwC Japan (Audit)", ["PwC Aarata", "普华永道"]), ("PwC", ["普华永道"])]),
+    (("Metro Finance", ["Metro", "Metrofin"]),
+     [("Metro Inc.", ["Metro", "Food Basics"]), ("Metro", ["METRO AG", "麦德龙"]), ("DMGT", ["Daily Mail", "Metro"])], []),
+    (("京东", ["JD.com", "JD", "京东集团"]), [("JD Sports Fashion", ["JD Sports Fashion plc", "JD", "JD Group"])], [("JD.com Hong Kong", ["京东", "JD"])]),
+    (("蔚来", ["NIO Inc.", "NIO"]), [("Northern Ireland Office", ["NIO"])], [("NIO Deutschland", ["NIO GmbH", "NIO"])]),
+    (("北京大学", ["北大", "Peking University", "PKU"]), [("Hokkaido University", ["Hokudai", "北大", "北海道大学"])], []),
+    (("Coles", ["Coles Group Limited", "Coles Group"]), [("Indigo", ["Chapters", "Coles"])], [("Coles Group", ["Coles"])]),
+    (("SGS通标", ["SGS S.A.", "SGS", "SGS-CSTC"]), [("SGS Economics & Planning", ["SGS"])], [("SGS Netherlands", ["SGS Nederland B.V.", "SGS", "通标"])]),
+    (("小米集团", ["Xiaomi Corporation", "小米", "Xiaomi"]), [], [("Xiaomi Italy", ["Xiaomi Technology Italy S.r.l.", "小米"])]),
+    (("Shopee研发中心", ["Shopee"]), [], [("虾皮中国", ["Shopee", "Shopee中国", "Sea"])]),
+    (("CommBank", []), [], [("Commonwealth Bank", ["CommBank"])]),
+], ids=lambda x: x[0] if isinstance(x, tuple) else "")
+def test_a_short_name_two_employers_share_does_not_put_the_other_on_the_list(hunt, mine, other, arms):
+    """2026-12-29, on a real list: 22 employers showed as added for a shared short name (Power and Water Corporation
+    as PwC). The company's arms abroad stay on the list."""
+    c = hunt.add_company({"name": mine[0], "aliases": mine[1]})
+    m = directory.Matcher(hunt.companies())
+    rec = lambda n, a: dict(zip(FIELDS, row(name=n, aliases=a)))  # noqa: E731
+    assert [n for n, a in other if m.find(rec(n, a))] == []
+    assert [n for n, a in arms if (m.find(rec(n, a)) or {}).get("id") != c["id"]] == []
+
+
+def test_the_right_company_is_found_when_two_share_a_name_and_the_other_can_be_added(hunt):
+    """The row's own company wins over one added earlier that merely shares the name; an employer named as another
+    company is also known (Metro) is asked about, then added, never refused as already on the list."""
+    fin = hunt.add_company({"name": "Metro Finance", "aliases": ["Metro"]})
+    rec = dict(zip(FIELDS, row(name="Metro", full_name="METRO AG", aliases=["Metro Cash & Carry"])))
+    with pytest.raises(SameCompany) as e:
+        directory.add(hunt, rec)
+    assert e.value.same is None and [c["id"] for c in e.value.close] == [fin["id"]]
+    ag = directory.add(hunt, rec, different=True)
+    assert ag["id"] != fin["id"] and directory.Matcher(hunt.companies()).find(rec)["id"] == ag["id"]
+    with pytest.raises(SameCompany) as e:
+        directory.add(hunt, rec, different=True)   # on the list by its own name now: never twice
+    assert e.value.same["id"] == ag["id"]
+
+
 def test_search_counts_the_ones_on_the_list_and_leaves_them_out_on_demand(tmp_path, hunt):
     write_copy(tmp_path / "b", "2026-11-20", {"au": [CBA, APS, MARSH], "cn": [CATL]})
     d = Directory(None, bundled=tmp_path / "b")

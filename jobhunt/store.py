@@ -830,12 +830,15 @@ class Hunt:
         return None, close
 
     def add_company(self, fields: dict) -> dict:
-        """`different` adds it even when its name is close to a company's on the list (never the same as one)."""
+        """`different` adds it even when its name is close to a company's on the list (never the same as one).
+        `namesake`: known to be another employer than the one with this name (directory.add), so that one is only close."""
         fields = self._renamed(fields)
         with self.lock:
             data = self._companies()
             name = _text(fields.get("name"), 80)
             same, close = self.look_alike(name)
+            if same and fields.get("namesake") and _key(same["name"]) != _key(name):
+                same, close = None, [same]
             if same:
                 raise SameCompany(t("{name} is already on the list: {company} ({id}), added {date}", name=name,
                                     company=same["name"], id=same["id"], date=(same.get("created") or "")[:10]), same=same)
