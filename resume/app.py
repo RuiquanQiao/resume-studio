@@ -12,7 +12,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from autofill import api as autofill_api
-from core import dialogs, i18n
+from core import dialogs, i18n, places, startgate
 from core.browser import ManagedBrowser
 from core.agents import AgentHub
 from core.chat import ChatRunner, ChatStore
@@ -28,14 +28,13 @@ from plugins import api as plugins_api
 from studyplan import api as plan_api
 from interview import api as interview_api
 
-from . import api, datafolder, prompts, turncheck
+from . import api, datafolder, prompts, storage, turncheck
 from .evidence import EvidenceTracker
 from .render.fonts import catalog as font_catalog
 from .service import Studio
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
-LOCAL = ROOT / ".local"   # this computer's app preferences (git-ignored); scripts/_bootstrap.py reads it too
 
 
 # what Settings → Appearance offers (web/looks.js draws it, web/looks.css and style.css hold the values); the first of
@@ -102,17 +101,17 @@ class Instance:
 
 def create_app(data_path: str | Path, *, window: bool = False, watch_interval: float = 0.5,
                prefs_dir: str | Path | None = None) -> Instance:
-    """prefs_dir: where this computer's app preferences live (default <skill>/.local)."""
-    local = Path(prefs_dir) if prefs_dir else LOCAL
+    """prefs_dir: where this computer's app preferences live (core/places.py)."""
+    local = Path(prefs_dir) if prefs_dir else places.local_home()
     inst = Instance(App(static_dir=WEB), None, None, {}, None, window=window,  # type: ignore[arg-type]
                     prefs=i18n.Prefs(local))
-    # career-ops installs next to the app's own preferences (git-ignored), never in the user profile
+    # career-ops installs next to the app's own preferences
     inst.jobtool = career_ops.CareerOps(inst.prefs, home=local / "providers" / "career-ops",
                                         cache=ROOT / ".cache", skill_md=prompts.SKILL_MD)
-    inst.web = WebHost(inst.jobtool.id, ROOT / ".cache" / "logs" / f"{inst.jobtool.id}-web.log",
+    inst.web = WebHost(inst.jobtool.id, local / "logs" / f"{inst.jobtool.id}-web.log",
                        window_ports=lambda: _ports(inst.url.get("url")))
     # sign-ins live in this profile, next to the app's own preferences; tests run it headless and unhurried
-    inst.browser = ManagedBrowser(local / "browser", ROOT / ".cache" / "logs" / "browser.log",
+    inst.browser = ManagedBrowser(local / "browser", local / "logs" / "browser.log",
                                   headless=os.environ.get("RESUME_STUDIO_BROWSER_HEADLESS") == "1",
                                   pace=float(os.environ.get("RESUME_STUDIO_BROWSER_PACE") or 1))
     inst.url["url"] = ""
@@ -164,7 +163,7 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
     chats = ChatRunner(app.bus, ChatStore(studio.store.state_dir / "chats"), cwd=studio.data_dir, hub=hub)
     chats.naming_dir = studio.store.cache_dir / "naming"
     # the app's own code is read-only to every chat; what inside its folder is data stays writable
-    local = inst.prefs.path.parent if inst.prefs else LOCAL
+    local = inst.prefs.path.parent if inst.prefs else places.local_home()
     chats.guard = CodeGuard(ROOT, lambda: [studio.store.state_dir, studio.store.path, studio.store.cache_dir,
                                            local, ROOT / ".local", ROOT / ".cache",
                                            # the data's own folder (<skill>/data): exports and the rest beside the file
@@ -219,7 +218,7 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
         if running_instance(probe.store.cache_dir / "server.json", {"app": "resume-studio", "data": str(probe.store.path)}):
             raise HttpError(409, i18n.t("This file is already open in another Resume Studio window."))
         switch_data(inst, target)
-        prefs.save(data=str(target))
+        prefs.save(data=str(target), data_settled=True)
         return {"path": str(target), "created": not existed}
 
     def move_data() -> dict:
@@ -236,11 +235,51 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
             raise HttpError(409, str(e))
         target = folder / studio.store.path.name
         try:
-            target, left = switch_data(inst, target, lambda: datafolder.move(studio, folder))
+            target, left = switch_data(inst, target, lambda: datafolder.move_to(studio, folder))
         except (OSError, ValueError) as e:
             raise HttpError(500, i18n.t("Couldn't move your data: {error}", error=e))
-        prefs.save(data=str(target))
+        prefs.save(data=str(target), data_settled=True)
         return {"path": str(target), "moved": True, "left": left}
+
+    @app.route("GET", "/api/storage")
+    def storage_list(req):
+        """Settings → Data: everything kept of the user's, where and how much (resume/storage.py)."""
+        return storage.overview(studio, chats.store.list(), prefs.path.parent)
+
+    @app.route("POST", "/api/storage-reveal")
+    def storage_reveal(req):
+        """Open one of the folders of that list in the file manager: {"part": "data" | "local" | an agent's id}."""
+        part = (req.json() or {}).get("part")
+        see = storage.overview(studio, chats.store.list(), prefs.path.parent) if part not in ("data", "local") else {}
+        folder = {"data": str(studio.data_dir), "local": str(prefs.path.parent)}.get(part) or next(
+            (a["folder"] for a in see.get("agents", []) if a["id"] == part), None)
+        if not folder or not Path(folder).is_dir():
+            raise HttpError(404, i18n.t("File not found: {path}", path=folder or ""))
+        if os.name == "nt" and not os.environ.get("STUDIO_NO_SHELL"):
+            os.startfile(folder)
+        return {"ok": True, "folder": folder}
+
+    @app.route("POST", "/api/storage-move")
+    def storage_move(req):
+        """This computer's part to another folder: noted now, done by the next start, while no window holds its files
+        (scripts/studio.py settle). {"cancel": true} takes the note back."""
+        if os.environ.get("RESUME_STUDIO_PREFS"):
+            raise HttpError(409, i18n.t("This location is set by the environment variable RESUME_STUDIO_PREFS."))
+        if (req.json() or {}).get("cancel"):
+            places.point(next=None)
+            return {"next": None}
+        try:
+            picked = dialogs.pick("folder", str(prefs.path.parent.parent), inst.dialog.get("fn"))
+        except Exception as e:  # noqa: BLE001
+            raise HttpError(500, i18n.t("Can't open the file picker: {error}", error=e))
+        if not picked:
+            return {"next": places.pointer().get("next")}
+        try:
+            goal = storage.local_goal(Path(picked[0]).expanduser().resolve(), prefs.path.parent)
+        except ValueError as e:
+            raise HttpError(409, str(e))
+        places.point(next=str(goal))
+        return {"next": str(goal)}
 
     @app.route("POST", "/api/data-export")
     def data_export(req):
@@ -335,6 +374,7 @@ def _load(inst: Instance, app: App, data_path: str | Path, watch_interval: float
         fn: Callable | None = inst.ready.get("fn")
         if fn:
             fn()
+        startgate.release()
         return {"ok": bool(fn)}
 
     @app.route("POST", "/api/attention")

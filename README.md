@@ -14,21 +14,21 @@ It is also a first attempt at "skills with a UI": `core/` knows nothing about re
 - Or, inside Claude Code: `/resume-studio`.
 - Or from a shell: `python scripts/studio.py [--window] [--data other/resume.yaml]`.
 
-Your data lives in one folder of its own, `data/` (git-ignored): `resume.yaml` plus the `resume-studio-data/`
+Your data lives in a folder of its own outside this one, `Documents/Resume Studio`: `resume.yaml` plus the `resume-studio-data/`
 folder next to it (companies, applications, the plan, subsets' versions, chats, history), and `exports/` for the
 PDFs. Inside the data folder,
 `.cache/` is only what the app rebuilds by itself (LaTeX builds, screenshots); it is safe to delete.
-All of it is git-ignored, so pulling updates never touches it. Settings (the gear, Ctrl+,) shows the
-data file and can open or start another one anywhere, move your data to another folder, or export all
-of it as one zip to take elsewhere; the window remembers the file in `.local/prefs.json`.
-`.local/` holds this computer's own settings and the app's browser profile with your sign-ins: it is
-not part of your data and is never exported.
+`~/.resume-studio` holds this computer's own settings, the plugins you installed and the app's browser profile with
+your sign-ins: it is not part of your data and is never exported. Nothing of yours is kept among the code, so a
+commit, an update or a deleted clone never touches it. Settings → Data (the gear, Ctrl+,) lists what is kept where
+and how much, moves either folder elsewhere, opens or starts another data file, and exports all of your data as one
+zip. See [docs/DATA.md](docs/DATA.md).
 
 Needs Python 3.10+, `xelatex` (TeX Live / MiKTeX) and a logged-in coding agent for the chat (Claude Code,
 or Codex, Qwen Code, Pi, DeepSeek Harness; see below); the optional
 career-ops plugin also needs git and Node.js 22+.
-Everything is installed into this folder (`.venv`, `.cache`, `.local/providers`); nothing global.
-The exe is a 16 KB launcher built from `launcher/Launcher.cs` by `scripts/build_launcher.py`
+The app's own parts are installed into this folder (`.venv`, `.cache`), optional tools into `~/.resume-studio/providers`; nothing global.
+The exe is a 30 KB launcher built from `launcher/Launcher.cs` by `scripts/build_launcher.py`
 with the C# compiler that ships with Windows.
 
 ## What it does
@@ -81,7 +81,7 @@ with the C# compiler that ships with Windows.
     only it can: the chat on the left (a new chat there runs in career-ops' folder), "All of career-ops" (every
     mode it has, found in its own files, each started as a chat), and "Pick a resume" for the posting open in
     the frame.
-  - You don't need a terminal: Resume Studio installs career-ops into `.local/providers/` on request, builds its
+  - You don't need a terminal: Resume Studio installs career-ops into `~/.resume-studio/providers/` on request, builds its
     web interface there the first time (about a minute; again only after an update), runs it on this computer
     only, and stops it when the window closes. It reads only the files career-ops documents as canonical and
     never changes career-ops' code. Updates go through career-ops' own updater; afterwards a check lists
@@ -122,7 +122,7 @@ with the C# compiler that ships with Windows.
   field changed on both sides asks which to keep. The first time, Claude reads the site and records a
   read route; after that checking takes seconds and needs no Claude, and when a site redesign breaks the
   route, Claude records it anew. There is no browser extension: Resume Studio opens its own Chrome or
-  Edge with a profile of its own in `.local/browser/`, where you sign in once by hand. Pushing is
+  Edge with a profile of its own in `~/.resume-studio/browser/`, where you sign in once by hand. Pushing is
   Claude's, one ticked change at a time, each shown in the chat as a readable step; Claude never types a
   password. A site that refuses to sign in a driven browser (a verification code that never comes) gets a
   sign-in mode: the same browser profile, opened without remote control, until you switch back. The resume is a reference: where it words something differently, the copy offers it.

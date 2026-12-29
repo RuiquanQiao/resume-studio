@@ -63,7 +63,7 @@ static class Launcher
         }
         try
         {
-            Splash.Run(root, Text("starting"), ready, go, proc);
+            Splash.Run(root, Text(MovesData(root) ? "moving" : "starting"), ready, go, proc);
         }
         catch (Exception)
         {
@@ -75,58 +75,86 @@ static class Launcher
     // The few messages shown before Python runs, in the computer's language (English otherwise).
     static readonly Dictionary<string, string[]> Messages = new Dictionary<string, string[]>
     {
-        // missing studio.py | no Python | Python failed to start | the startup window
+        // missing studio.py | no Python | Python failed to start | the startup window | ... while it also moves the data
         { "en", new[] {
             "scripts\\studio.py was not found.\n\nResume Studio.exe has to stay in the resume-studio folder; to launch it from elsewhere, make a shortcut or pin it to Start.",
             "Resume Studio needs Python 3.10 or newer.\n\nInstall it from https://www.python.org/downloads/ (tick \"Add python.exe to PATH\"), then open Resume Studio again.",
             "Couldn't start Python: ",
-            "Starting…" } },
+            "Starting…",
+            "Moving your data out of the app's folder…" } },
         { "zh", new[] {
             "找不到 scripts\\studio.py。\n\nResume Studio.exe 要留在 resume-studio 文件夹里；想放到别处，请给它建快捷方式或固定到「开始」。",
             "需要 Python 3.10 或更新版本。\n\n请从 https://www.python.org/downloads/ 安装（勾选 \"Add python.exe to PATH\"），然后再打开 Resume Studio。",
             "无法启动 Python：",
-            "正在启动…" } },
+            "正在启动…",
+            "正在将数据移出应用程序文件夹…" } },
         { "ja", new[] {
             "scripts\\studio.py が見つかりません。\n\nResume Studio.exe は resume-studio フォルダーに置いたままにしてください。別の場所から起動したい場合は、ショートカットを作るかスタートにピン留めしてください。",
             "Python 3.10 以降が必要です。\n\nhttps://www.python.org/downloads/ からインストールし（\"Add python.exe to PATH\" にチェック）、もう一度 Resume Studio を開いてください。",
             "Python を起動できません: ",
-            "起動しています…" } },
+            "起動しています…",
+            "データをアプリのフォルダーから移動しています…" } },
         { "ko", new[] {
             "scripts\\studio.py를 찾을 수 없습니다.\n\nResume Studio.exe는 resume-studio 폴더 안에 있어야 합니다. 다른 곳에서 실행하려면 바로 가기를 만들거나 시작 메뉴에 고정하세요.",
             "Python 3.10 이상이 필요합니다.\n\nhttps://www.python.org/downloads/ 에서 설치한 다음(\"Add python.exe to PATH\" 선택) Resume Studio를 다시 여세요.",
             "Python을 시작할 수 없습니다: ",
-            "시작하는 중…" } },
+            "시작하는 중…",
+            "데이터를 앱 폴더 밖으로 옮기는 중…" } },
         { "es", new[] {
             "No se encuentra scripts\\studio.py.\n\nResume Studio.exe debe quedarse en la carpeta resume-studio; para abrirlo desde otro lugar, crea un acceso directo o ánclalo a Inicio.",
             "Resume Studio necesita Python 3.10 o posterior.\n\nInstálalo desde https://www.python.org/downloads/ (marca \"Add python.exe to PATH\") y vuelve a abrir Resume Studio.",
             "No se pudo iniciar Python: ",
-            "Iniciando…" } },
+            "Iniciando…",
+            "Moviendo sus datos fuera de la carpeta de la aplicación…" } },
         { "fr", new[] {
             "scripts\\studio.py est introuvable.\n\nResume Studio.exe doit rester dans le dossier resume-studio ; pour le lancer d'ailleurs, créez un raccourci ou épinglez-le au menu Démarrer.",
             "Resume Studio a besoin de Python 3.10 ou plus récent.\n\nInstallez-le depuis https://www.python.org/downloads/ (cochez \"Add python.exe to PATH\"), puis rouvrez Resume Studio.",
             "Impossible de démarrer Python : ",
-            "Démarrage…" } },
+            "Démarrage…",
+            "Déplacement de vos données hors du dossier de l'application…" } },
         { "de", new[] {
             "scripts\\studio.py wurde nicht gefunden.\n\nResume Studio.exe muss im Ordner resume-studio bleiben; um es woanders zu starten, lege eine Verknüpfung an oder hefte es an Start an.",
             "Resume Studio braucht Python 3.10 oder neuer.\n\nInstalliere es von https://www.python.org/downloads/ (\"Add python.exe to PATH\" anhaken) und öffne Resume Studio dann erneut.",
             "Python konnte nicht gestartet werden: ",
-            "Wird gestartet…" } },
+            "Wird gestartet…",
+            "Ihre Daten werden aus dem App-Ordner verschoben…" } },
     };
+
+    // this start takes what an older version kept in the app's folder out of it (scripts/studio.py settle): once, and
+    // longer than a start, so the startup window says so
+    static bool MovesData(string root)
+    {
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RESUME_STUDIO_PREFS"))) return false;
+        string home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".resume-studio");
+        return File.Exists(Path.Combine(root, ".local", "prefs.json")) && !File.Exists(Path.Combine(home, "prefs.json"))
+            && !File.Exists(Path.Combine(home, "location.json"));
+    }
 
     static string Text(string key)
     {
         string lang = ChosenLanguage() ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         string[] m = Messages.ContainsKey(lang) ? Messages[lang] : Messages["en"];
-        return m[key == "missing" ? 0 : key == "python" ? 1 : key == "start" ? 2 : 3];
+        return m[key == "missing" ? 0 : key == "python" ? 1 : key == "start" ? 2 : key == "starting" ? 3 : 4];
     }
 
-    // the interface language picked in the app's Settings (core/i18n.py, ui_lang in .local/prefs.json)
+    // the interface language picked in the app's Settings (core/i18n.py, ui_lang in prefs.json; core/places.py)
     static string ChosenLanguage()
     {
         try
         {
             string folder = Environment.GetEnvironmentVariable("RESUME_STUDIO_PREFS");
-            if (string.IsNullOrEmpty(folder)) folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".local");
+            if (string.IsNullOrEmpty(folder))
+            {
+                folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".resume-studio");
+                string pointer = Path.Combine(folder, "location.json");   // it was moved: Settings, Data
+                if (File.Exists(pointer))
+                {
+                    var to = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(pointer), "\"path\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                    if (to.Success) folder = System.Text.RegularExpressions.Regex.Unescape(to.Groups[1].Value);
+                }
+                // an older version's, not moved out of the app's folder yet
+                if (!File.Exists(Path.Combine(folder, "prefs.json"))) folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".local");
+            }
             string json = File.ReadAllText(Path.Combine(folder, "prefs.json"));
             var m = System.Text.RegularExpressions.Regex.Match(json, "\"ui_lang\"\\s*:\\s*\"([a-z]{2})");
             return m.Success ? m.Groups[1].Value : null;

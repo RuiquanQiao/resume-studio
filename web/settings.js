@@ -96,7 +96,7 @@ function openSettings(at) {
 // opens again where it was.
 function uiLangPicker() {
   const sys = I18N.langs[I18N.system] || I18N.system;
-  return uiSelect({ cls: "field-select", label: t("App language"), menuWidth: 260, value: I18N.chosen || null,
+  return uiSelect({ cls: "field-select", label: t("App language"), value: I18N.chosen || null,
     options: [{ value: null, label: t("Follow the computer ({lang})", { lang: sys }) },
       ...Object.entries(I18N.langs).map(([code, name]) => ({ value: code, label: name, hint: code }))],
     onChange: speak }).el;
@@ -114,17 +114,48 @@ async function speak(code) {
   location.reload();
 }
 
+// Settings → Data: everything kept of the user's, where it lies and how much there is (resume/storage.py). Each place
+// shows the one thing done with it most; the rest is in its menu.
+const STORE = { data: null, error: "" };
+async function loadStorage() {
+  try { STORE.data = await api("GET", "/api/storage"); STORE.error = ""; } catch (e) { STORE.error = e.message; }
+  if (settingsAt === "data") repaintSettings();
+}
+async function storageMove(cancel) {
+  try { STORE.data.local.next = (await api("POST", "/api/storage-move", { cancel })).next; } catch (e) { toast(e.message, { warn: true, ms: 6000 }); return; }
+  repaintSettings();
+}
+const revealStore = (part) => api("POST", "/api/storage-reveal", { part }).catch((e) => toast(e.message, { warn: true }));
+function storePlace(part, ico, d, change, more) {
+  return h("div", { class: "st-place" },
+    h("div", { class: "st-head" }, icon(ico), h("span", { class: "st-path" }, d.folder),
+      h("button", { type: "button", class: "btn icon ghost", title: t("Show in the file manager"), "aria-label": t("Show in the file manager"), onclick: () => revealStore(part) }, icon("external")),
+      change && h("button", { type: "button", class: "btn", onclick: change }, t("Change location…")),
+      more && h("button", { type: "button", class: "btn icon ghost", title: t("More"), "aria-label": t("More"), onclick: (e) => openMenu(e.currentTarget, more, { align: "end" }) }, icon("more"))),
+    d.rows && h("dl", { class: "st-rows" }, d.rows.flatMap((r) => [h("dt", null, r.name), h("dd", null, mtSize(r.size))])));
+}
+const storeNote = (text, ...actions) => h("div", { class: "st-note", role: "status" }, icon("alert"), h("span", null, text), ...actions);
 function dataPage() {
+  const d = STORE.data;
+  if (!STORE.asked || STORE.asked !== S.data_path) { STORE.asked = S.data_path; STORE.data = null; loadStorage(); }
+  const inApp = t("This folder is inside the app's own folder, where it can be committed or deleted along with the code. Another location is recommended.");
+  const data = d ? d.data : { folder: S.data_path.replace(/[\\/][^\\/]*$/, "") };
   return [
-    setGroup(t("Data file"), t("Your resume is this file; companies, applications, the plan and chats are in the resume-studio-data folder next to it. The window opens it next time too"),
-      h("div", { class: "data-path" }, S.data_path),
-      h("div", { class: "row wrap" },
-        h("button", { class: "btn", onclick: () => api("POST", "/api/reveal", { path: S.data_path }) }, icon("external"), t("Show in the file manager")),
-        h("button", { class: "btn", onclick: () => changeDataFile("open") }, icon("folderOpen"), t("Open another…")),
-        h("button", { class: "btn", onclick: () => changeDataFile("new") }, icon("plus"), t("New…")))),
-    setRow(t("Move the data"), t("The data file and its folder move together; the window goes on with them in the new place"),
-      h("button", { class: "btn", onclick: () => changeDataFile("move") }, icon("folder"), t("Move to another folder…"))),
-    setRow(t("Export"), t("One zip with the data file, its folder and the exported PDFs"),
-      h("button", { class: "btn", onclick: exportData }, icon("download"), t("Export all as a zip…"))),
-  ];
+    setGroup(t("Your data"), t("Everything you add in Resume Studio is kept in this one folder"),
+      storePlace("data", "database", data, () => changeDataFile("move"), [
+        { icon: "download", label: t("Export all as a zip…"), onClick: exportData },
+        { icon: "folderOpen", label: t("Open another data file…"), onClick: () => changeDataFile("open") },
+        { icon: "plus", label: t("New data file…"), onClick: () => changeDataFile("new") }]),
+      !d && !STORE.error && h("p", { class: "hint" }, t("Measuring…")),
+      STORE.error && storeNote(STORE.error),
+      d && d.data.in_app && storeNote(inApp),
+      d && d.leftover && storeNote(t("Data of an earlier version is still in the app's folder: {path}", { path: d.leftover }))),
+    d && setGroup(t("Settings and sign-ins of this computer"), t("Used on this computer only; not part of an export"),
+      storePlace("local", "monitor", d.local, d.local.fixed ? null : () => storageMove(false)),
+      d.local.next && storeNote(t("Moves to {path} the next time Resume Studio starts", { path: d.local.next }),
+        h("button", { type: "button", class: "btn sm", onclick: () => storageMove(true) }, t("Cancel"))),
+      d.local.in_app && !d.local.next && storeNote(inApp)),
+    d && d.agents.length && setGroup(t("Conversations kept by the AI assistants"), t("Each assistant also keeps its own copy, in a folder it manages itself; deleting a conversation here deletes that copy too where the assistant allows it"),
+      ...d.agents.map((a) => storePlace(a.id, "chat", { folder: a.folder }))),
+  ].filter(Boolean);
 }

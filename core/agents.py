@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from . import startgate
 from .i18n import t
 
 HOME = Path.home()
@@ -225,6 +226,7 @@ class AgentInfo:
 
         def run():
             try:
+                startgate.wait()
                 self.refresh()
             finally:
                 if on_done:

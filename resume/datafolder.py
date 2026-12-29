@@ -1,8 +1,8 @@
 """Taking the user's data elsewhere: all of it as one zip, or all of it moved to another folder.
 
 The data is the data file, its `resume-studio-data/` folder (without `.cache`, which the app rebuilds)
-and the export folder when it sits inside the data file's folder. `.local/` (this computer's settings,
-the app's browser profile with the user's sign-ins) is not part of it and never goes along.
+and the export folder when it sits inside the data file's folder. This computer's part (its settings, the app's
+browser profile with the user's sign-ins: core/places.py) is not part of it and never goes along.
 """
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from core import relocate
+from core.chat import ChatStore
 from core.i18n import t
 from core.store import CACHE_DIR, DATA_DIR
 
@@ -71,65 +73,35 @@ def check_move(studio: Studio, folder: Path) -> None:
                            names=", ".join(taken)))
 
 
-def move(studio: Studio, folder: Path) -> tuple[Path, list[str]]:
-    """Copy every piece into `folder`, then remove the originals. Returns the new data file and
-    what could not be removed at the old place (the copy is complete either way)."""
+def move_to(studio: Studio, folder: Path) -> tuple[Path, list[str]]:
+    """Copy every piece into `folder`, each file compared with its original (core/relocate.py), then take the originals
+    away (the recycle bin on Windows). Returns the new data file and what could not be removed at the old place (the
+    copy is complete either way)."""
     check_move(studio, folder)
     pieces = parts(studio)
     done: list[Path] = []
+    pairs: list[tuple[Path, Path]] = []
     try:
         folder.mkdir(parents=True, exist_ok=True)
         for src, name in pieces:
             dst = folder / name
             done.append(dst)
-            if src.is_file():
-                shutil.copy2(src, dst)
-                continue
-            for p, rel in _files(src):
-                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(p, dst / rel)
+            pairs += [(src, dst)] if src.is_file() else [(src / r, dst / r) for r in relocate.files(src, _not_moved)]
+        relocate.copy_checked(pairs)
     except OSError:
         for d in done:   # nothing half-moved: the old place stays the one in use
             shutil.rmtree(d, ignore_errors=True) if d.is_dir() else d.unlink(missing_ok=True)
         raise
     _repoint_chats(folder / DATA_DIR / "chats", studio.store.state_dir, folder / DATA_DIR)
-    left = []
-    for src, _ in pieces:
-        try:
-            shutil.rmtree(src) if src.is_dir() else src.unlink()
-        except OSError:
-            left.append(str(src))
-    return folder / studio.store.path.name, left
+    chats = ChatStore(folder / DATA_DIR / "chats").list()
+    relocate.follow_sessions([c["session_id"] for c in chats if c.get("session_id") and (c.get("agent") or "claude") == "claude"],
+                             studio.data_dir, folder)
+    return folder / studio.store.path.name, relocate.discard([src for src, _ in pieces])
 
 
-def move_home(old_file: Path, folder: Path) -> Path:
-    """The data an older version left loose in the app's folder, among its code (the data file, resume-studio-data/,
-    exports/), goes into a folder of its own, as it is: renamed on the same disk, so its caches go along and nothing
-    is copied. All or nothing: what moved goes back when one piece can't (a file held open). Returns the new data
-    file; raises OSError (or ValueError when `folder` already holds one of the pieces) and leaves the old place as it
-    was. Only while no window has the data open."""
-    studio = Studio(old_file)
-    pieces = parts(studio)
-    folder.mkdir(parents=True, exist_ok=True)
-    taken = [name for _, name in pieces if (folder / name).exists()]
-    if taken:
-        raise ValueError(f"{folder} already has {', '.join(taken)}")
-    done: list[tuple[Path, Path]] = []
-    try:
-        for src, name in pieces:
-            dst = folder / name
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            src.rename(dst)
-            done.append((src, dst))
-    except OSError:
-        for src, dst in reversed(done):
-            try:
-                dst.rename(src)
-            except OSError:
-                pass
-        raise
-    _repoint_chats(folder / DATA_DIR / "chats", studio.store.state_dir, folder / DATA_DIR)
-    return folder / old_file.name
+def _not_moved(rel: Path) -> bool:
+    """In resume-studio-data: what a window writes for itself while it runs, and what is made again in a moment."""
+    return rel.parts[0] == CACHE_DIR and len(rel.parts) == 2 and rel.name in ("server.json", "build", "naming", "browser")
 
 
 def _repoint_chats(chats: Path, old: Path, new: Path) -> None:

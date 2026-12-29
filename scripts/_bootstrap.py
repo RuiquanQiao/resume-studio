@@ -15,7 +15,6 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 VENV = ROOT / ".venv"
-LOCAL = ROOT / ".local"          # machine-local settings (git-ignored)
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -172,39 +171,28 @@ def reexec_in_venv(windowed: bool = False, detach: bool = False) -> None:
     sys.exit(subprocess.call(cmd))
 
 
-# the user's data in one folder of its own inside the skill (git-ignored; never somewhere outside the skill by
-# surprise): the data file, resume-studio-data/ and exports/. Before 2026-12-17 they lay loose in the skill's folder,
-# among the code (LEGACY_DATA); the window moves them in on its next start (scripts/studio.py settle_data).
-DATA_HOME = ROOT / "data"
-DEFAULT_DATA = DATA_HOME / "resume.yaml"
-LEGACY_DATA = ROOT / "resume.yaml"
-# the app's own preferences (interface language, last data file); a trial run points this elsewhere
-PREFS_DIR = Path(os.environ.get("RESUME_STUDIO_PREFS") or LOCAL)
+# where the user's data and this computer's part live, both outside the app's folder (core/places.py). A window that
+# finds them where older versions kept them moves them out first (scripts/studio.py settle).
+from core import places  # noqa: E402
+
+PREFS_DIR = places.local_home()
 
 
 def resolve_data(arg: str | None) -> Path:
-    """--data > $RESUME_STUDIO_DATA > the file last opened in the window's Settings > <skill>/data/resume.yaml
-    (<skill>/resume.yaml while the data still lies loose there, until the window moves it into data/)"""
+    """--data > $RESUME_STUDIO_DATA > the file last opened in the window's Settings > the one in Documents (or where
+    an older version kept it, until the window moves it there)"""
     if arg:
         return Path(arg).expanduser().resolve()
     env = os.environ.get("RESUME_STUDIO_DATA")
     if env:
         return Path(env).expanduser().resolve()
     try:
-        saved = json.loads((PREFS_DIR / "prefs.json").read_text(encoding="utf-8")).get("data")
+        saved = json.loads((places.local_home() / "prefs.json").read_text(encoding="utf-8")).get("data")
     except (OSError, ValueError, AttributeError):
         saved = None
     if saved and Path(saved).is_file():
         return Path(saved)
-    return default_data()
-
-
-def default_data() -> Path:
-    """The data file when none was chosen: data/resume.yaml, or the loose one an older version left in the skill's
-    folder while it is still there (and data/ isn't)."""
-    if not DEFAULT_DATA.is_file() and LEGACY_DATA.is_file():
-        return LEGACY_DATA
-    return DEFAULT_DATA
+    return places.default_data()
 
 
 def server_state(data: Path) -> Path:

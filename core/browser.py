@@ -3,7 +3,7 @@
 No extension. Resume Studio starts the browser with `--remote-debugging-port` and talks to it over
 the DevTools protocol (core/cdp.py), the way Playwright does. Since Chrome 136 the debugging port is
 refused on the user's everyday profile, so this browser always has its own `--user-data-dir`
-(in `<skill>/.local/browser/`): the user signs in to each site there once and stays signed in.
+(in `~/.resume-studio/browser/`): the user signs in to each site there once and stays signed in.
 
 What it offers is what an agent needs to work on a page it has never seen: a snapshot of the whole
 document (not just what is on screen; see snapshot.js) with a ref for every control, and clicks,

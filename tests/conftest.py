@@ -20,6 +20,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 SAMPLE = ROOT / "examples" / "resume.sample.yaml"
+
+from core import relocate  # noqa: E402
+
+relocate._recycle = lambda p: False   # what a test moves is deleted, never put into the recycle bin of whoever runs it
 FAKE = Path(__file__).resolve().parent / "fake_claude.py"
 
 PYTEST_CACHE = ROOT / ".cache" / "pytest"   # every run's --basetemp sits in here (see pytest.ini)

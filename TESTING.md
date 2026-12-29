@@ -219,7 +219,7 @@ copy of `examples/resume.sample.yaml` (never on real data):
 - [ ] add Deutsch as a resume language (the "+" after the language buttons above the preview) → the section titles appear in German, DE shows above the preview,
       the German preview renders with German dates; remove it again → its text stays in resume.yaml
 - [ ] career-ops on a trial copy (set `CAREER_OPS_DATA_DIR` to a scratch folder so a real career-ops keeps its
-      own data): in 求职, 安装 career-ops clones into `.local/providers/career-ops` and nothing lands in the user profile
+      own data): in 求职, 安装 career-ops clones into `~/.resume-studio/providers/career-ops` and nothing lands in the user profile
       (`npm_config_cache` and `PLAYWRIGHT_BROWSERS_PATH` stay in this folder); 让 Claude 来设置 runs career-ops'
       onboarding with question cards; 评估一个岗位 → paste a real posting → a report and a tracker row appear in its
       pipeline by themselves; on that posting, 选一份简历 → 在简历里打开它的页面 → 要投的简历 → 用这份 links a subset, 为这类职位新建子集 → a subset named after the role with picked entries and a headline in the preview (no company name anywhere); 检查更新 → career-ops'
@@ -232,7 +232,7 @@ copy of `examples/resume.sample.yaml` (never on real data):
 - [ ] 网申 (Ctrl+3) on a trial copy: 公司 → 添加公司 → its page (roles, 官网, subset, 标记为已提交) → 投递进度 shows the roles; tell Claude
       on the left "Xinghe 一面过了，下周二二面" → the status and a note change in the table without a reload; 让 Claude 查一查 →
       关于 filled with sources. 招聘平台 → LinkedIn: 打开 LinkedIn starts Chrome (or Edge) with its own profile in
-      `.local/browser/` (no automation banner; your everyday Chrome untouched); sign in by hand; close and reopen
+      `~/.resume-studio/browser/` (no automation banner; your everyday Chrome untouched); sign in by hand; close and reopen
       Resume Studio → still signed in. A site that refuses (Xinghe's 发送验证码 never arrives): ⋯ → 不带远程控制地在这里登录 (or a
       sign-up's ⋯ → 在 Resume Studio 的浏览器里登录) → a plain window, the bar shows in every workspace; sign in;
       我已登录，切回来 → the controlled browser is back on that page, still signed in. 读取 LinkedIn (real Claude) reads the full lists (Show all), records a

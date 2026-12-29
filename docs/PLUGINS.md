@@ -33,8 +33,8 @@ market is as safe to install as a document. Everything it does goes through the 
 Where plugins live:
 
 - **bundled** (made with the app): `plugins/bundled/<id>/` in this repository;
-- **installed from the market**: `<skill>/.local/plugins/<id>/` (per computer, git-ignored), like other app
-  preferences. Which plugins are on is in `.local/prefs.json` → `plugins: {id: true|false}`. Bundled ones start off;
+- **installed from the market**: `~/.resume-studio/plugins/<id>/` (per computer), like other app
+  preferences. Which plugins are on is in `~/.resume-studio/prefs.json` → `plugins: {id: true|false}`. Bundled ones start off;
   the user turns them on in Settings → Plugins.
 - **records**: `resume-studio-data/plugins/<id>.json`, next to the user's other data, so an export, a move or another
   data file carries them (core/store.py `data_dirs`). Views (columns, filters, sorts, layouts) go with the other
@@ -122,7 +122,7 @@ have is refused, so the AI can't scatter fields the table never shows. Turning a
   (bundled / market), Uninstall for a market one, and **Browse the plugin market**.
 - **The plugin market** (a dialog): the market's list, each with name, description, author, version, whether it is
   installed, and Install / Update. Installing downloads the zip, checks its checksum and its manifest, unpacks it into
-  `.local/plugins/<id>/` and turns it on.
+  `~/.resume-studio/plugins/<id>/` and turns it on.
 
 ## For the AI
 

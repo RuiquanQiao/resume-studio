@@ -2,7 +2,7 @@
 edited the app's source instead).
 
 The app folder is read-only to them except what is data: the data file and its resume-studio-data folder,
-`.local/` (this computer's settings, plugins, career-ops' checkout) and `.cache/`. Each agent is held to it
+`.local/` (where an older version kept this computer's settings, plugins and career-ops' checkout) and `.cache/`. Each agent is held to it
 through its own channel:
 
 - Claude Code: a PreToolUse hook (scripts/codeguard_hook.py) that refuses Edit / Write / NotebookEdit on a

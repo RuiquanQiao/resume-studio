@@ -18,7 +18,7 @@ directly. Both sides change the same file; the window watches it and refreshes a
   page`: edit `resume.yaml` following the rules below. If the window is open it refreshes by itself;
   there is no need to open it.
 - Data file: the one the user names (add `--data`); otherwise the one last opened in the window
-  (`"data"` in `<skill>/.local/prefs.json`); otherwise `<skill>/resume.yaml` (git-ignored). The
+  (`"data"` in `~/.resume-studio/prefs.json`); otherwise `Documents/Resume Studio/resume.yaml`. The
   scripts resolve this the same way when `--data` is left out. Never edit a `resume.yaml` just
   because the current directory happens to have one.
 - Reply in the language the user writes in.
@@ -44,7 +44,7 @@ python "<skill>/scripts/studio.py" --window
   them and touches nothing global. LaTeX needs `xelatex` on the system (TeX Live or MiKTeX).
 - The window's language follows the computer (English, 简体中文, 日本語, 한국어, Español, Français,
   Deutsch; others fall back to English). The user can pick another in Settings (the gear in the top
-  bar, Ctrl+,). That choice belongs to the computer and lives in `<skill>/.local/prefs.json`, not in resume.yaml.
+  bar, Ctrl+,). That choice belongs to the computer and lives in `~/.resume-studio/prefs.json`, not in resume.yaml.
 
 ## The chat in the window is Claude Code
 
@@ -58,7 +58,7 @@ career-ops page), where the data file and this SKILL.md are, and the tracker's a
 what is on screen. (A chat started in the career-ops workspace runs in career-ops' folder instead, see below.)
 
 **The app's own code is read-only to the window's chats** (`core/codeguard.py`). Whatever the request, a chat
-changes the user's data only: the data file, `resume-studio-data/`, `.local/` and `.cache/`. Claude Code runs
+changes the user's data only: the data file, `resume-studio-data/`, `~/.resume-studio` and `.cache/`. Claude Code runs
 with a PreToolUse hook (`scripts/codeguard_hook.py`) that refuses Edit / Write / NotebookEdit on any other path
 inside the app folder and Bash / PowerShell commands that write there, in every permission mode. Codex runs in
 the data folder with the app folder outside its sandbox's writable roots, and the window answers its approvals:
@@ -294,8 +294,8 @@ subsets:
 
 The window connects a job-posting tool. Today that is
 [career-ops](https://github.com/santifer/career-ops) (MIT, by santifer), installed in
-`<skill>/.local/providers/career-ops` or a folder the user picked. It is an optional plugin: Settings → Plugins
-turns it off (`.local/prefs.json` `career_ops.on`), which hides its tab and every link to it, stops its
+`~/.resume-studio/providers/career-ops` or a folder the user picked. It is an optional plugin: Settings → Plugins
+turns it off (`~/.resume-studio/prefs.json` `career_ops.on`), which hides its tab and every link to it, stops its
 interface and sends no rows to its tracker; its folder and data stay. Resume Studio never copies its logic:
 
 - **The career-ops workspace** (its tab in the top bar, Ctrl+2) shows career-ops' own web interface (its `web/` app, built and run by the window on loopback,
@@ -441,7 +441,7 @@ there: LinkedIn and BOSS直聘 come with a guide, and any other site can be adde
 the user's own notes for you, which every read and push passes on). The user edits the copy in the
 window, or the profile on the site; the two are kept in sync like a working copy with its remote.
 There is no browser extension: Resume Studio starts **its own browser** (Google Chrome, else Microsoft
-Edge) with a profile of its own in `<skill>/.local/browser/` and drives it over the DevTools protocol
+Edge) with a profile of its own in `~/.resume-studio/browser/` and drives it over the DevTools protocol
 (`core/browser.py`). The user signs in to each site there once, by hand; it stays signed in.
 
 - **Three copies per site** (`autofill/sync.py`): what the site said at the last sync (`base`), the
@@ -548,9 +548,10 @@ python <skill>/scripts/browser.py push <site> <id> [--dry]   # make an approved 
 
 - `Resume Studio.exe`: double-click to open the window (source in `launcher/`, icon in `assets/`, rebuilt
   with `scripts/build_launcher.py`).
-- `data/`: the user's data in one folder of its own, git-ignored: `data/resume.yaml`, `data/resume-studio-data/`
-  (records, chats, history) and `data/exports/` (PDFs). Before 2026-12-17 the three lay loose in the skill's
-  folder; the window moves them into `data/` on its next start (`scripts/studio.py` `settle_data`). `resume-studio-data/.cache/` is what the app rebuilds itself (builds, screenshots,
+- The user's data is not in this folder: `Documents/Resume Studio` has `resume.yaml`, `resume-studio-data/`
+  (records, chats, history) and `exports/` (PDFs); `~/.resume-studio` has this computer's part (docs/DATA.md).
+  Older versions kept them here in `data/` and `.local/`; the window moves them out on its next start
+  (`scripts/studio.py` `settle`). `resume-studio-data/.cache/` is what the app rebuilds itself (builds, screenshots,
   agents' info, the open window's address): never the user's work. An old `.studio/` becomes
   `resume-studio-data/` on the next start.
 - `core/`: the resume-independent "skill + window" layer: YAML store, file watcher, SSE, HTTP server,

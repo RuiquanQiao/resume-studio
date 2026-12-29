@@ -8,25 +8,18 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import _bootstrap  # noqa: E402
 
 
-def test_default_data_is_inside_the_skill_not_the_cwd(tmp_path, monkeypatch):
+def test_default_data_is_in_documents_not_the_cwd_nor_the_app(tmp_path, monkeypatch):
+    """2026-12-29: the user's data was kept among the code by default (<skill>/data)."""
+    from core import places
     monkeypatch.chdir(tmp_path)
     (tmp_path / "resume.yaml").write_text("someone else's file", encoding="utf-8")
     monkeypatch.delenv("RESUME_STUDIO_DATA", raising=False)
-    monkeypatch.setattr(_bootstrap, "PREFS_DIR", tmp_path / "prefs")
-    assert _bootstrap.resolve_data(None) in (ROOT / "data" / "resume.yaml", ROOT / "resume.yaml")
-
-
-def test_default_data_has_a_folder_of_its_own(tmp_path, monkeypatch):
-    """2026-12-17: the data lay loose in the skill's folder, among the code. It lives in <skill>/data now; a loose
-    one left by an older version is used while it is still there (the window moves it in on its next start)."""
-    monkeypatch.setattr(_bootstrap, "DEFAULT_DATA", tmp_path / "data" / "resume.yaml")
-    monkeypatch.setattr(_bootstrap, "LEGACY_DATA", tmp_path / "resume.yaml")
-    assert _bootstrap.default_data() == tmp_path / "data" / "resume.yaml"    # a new user: straight into data/
-    (tmp_path / "resume.yaml").write_text("{}", encoding="utf-8")
-    assert _bootstrap.default_data() == tmp_path / "resume.yaml"             # not moved yet: the loose one
-    (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "resume.yaml").write_text("{}", encoding="utf-8")
-    assert _bootstrap.default_data() == tmp_path / "data" / "resume.yaml"    # moved: data/ wins
+    monkeypatch.setenv("RESUME_STUDIO_PREFS", str(tmp_path / "prefs"))
+    monkeypatch.delenv("RESUME_STUDIO_LIBRARY", raising=False)
+    monkeypatch.setattr(places, "OLD_DATA", tmp_path / "none")
+    monkeypatch.setattr(places, "OLDEST_DATA", tmp_path / "none.yaml")
+    assert _bootstrap.resolve_data(None) == places.documents() / "Resume Studio" / "resume.yaml"
+    assert not places.inside_app(places.data_home()) and not places.inside_app(places.default_local())
 
 
 def test_explicit_data_wins(tmp_path, monkeypatch):

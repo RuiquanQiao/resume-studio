@@ -341,6 +341,17 @@ class App:
                 on_exit()
 
 
+def answers(url: str, wait: float = 0.3) -> bool:
+    """Whether anything listens at `url` (this computer). Windows retries a refused connection for two seconds, so a
+    server.json left by a window that was ended from outside held up every next start by 1.6 s (2026-12-29)."""
+    parts = urlparse(url)
+    try:
+        with socket.create_connection((parts.hostname or "127.0.0.1", parts.port or 80), timeout=wait):
+            return True
+    except OSError:
+        return False
+
+
 def running_instance(state_file: Path, expect: dict) -> str | None:
     """URL of a live server recorded in `state_file` whose /api/instance matches `expect`."""
     import urllib.request
@@ -348,6 +359,8 @@ def running_instance(state_file: Path, expect: dict) -> str | None:
     try:
         info = json.loads(state_file.read_text(encoding="utf-8"))
         url = info["url"]
+        if not answers(url):
+            return None
         with urllib.request.urlopen(url + "api/instance", timeout=1.5) as r:
             live = json.loads(r.read().decode("utf-8"))
     except (OSError, ValueError, KeyError):

@@ -16,9 +16,10 @@ import sys
 import threading
 import urllib.request
 import webbrowser
+from pathlib import Path
 
 import _bootstrap
-from _bootstrap import LOCAL, PREFS_DIR, ROOT, reexec_in_venv, resolve_data, splash_done
+from _bootstrap import ROOT, reexec_in_venv, resolve_data, splash_done
 
 ICON = ROOT / "assets" / "icon.ico"
 
@@ -38,8 +39,10 @@ def show_startup_error(exc: BaseException) -> None:
     import tkinter as tk
     from tkinter import messagebox
 
+    from core import places
+
     splash_done()   # the launcher's startup window gives way to the error
-    log = LOCAL / "last-error.txt"
+    log = places.local_home() / "last-error.txt"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("".join(traceback.format_exception(exc)), encoding="utf-8")
     tk.Tk().withdraw()
@@ -81,38 +84,78 @@ def give_way(url: str, still_there) -> bool:
     return False
 
 
-def settle_data(data, running_instance):
-    """Data an older version left loose in the skill's folder (resume.yaml, resume-studio-data/, exports/ among the
-    code) moves into <skill>/data/ before the window opens on it. Not while a window has it open (that one keeps it;
-    the next start moves it), and not when the move fails: then it stays where it is, and still opens."""
-    from resume.datafolder import move_home
+def settle() -> Path:
+    """What older versions kept in the app's own folder moves out of it before the window opens (core/places.py): this
+    computer's part into the user's profile, the data into Documents; and this computer's part goes where Settings was
+    told to put it. Not while a window has them open, and when a move fails everything stays where it is and still
+    opens: the next start tries again. Returns the data file."""
+    from core import i18n, places, relocate
+    from core.server import running_instance
+    from resume.datafolder import move_to
     from resume.service import Studio
 
-    if data != _bootstrap.LEGACY_DATA or _bootstrap.DEFAULT_DATA.exists():
-        return data
+    data = resolve_data(None)
     store = Studio(data).store
-    if running_instance(store.cache_dir / "server.json", {"app": "resume-studio", "data": str(store.path)}):
+    if running_instance(store.cache_dir / "server.json", {"app": "resume-studio"}):
         return data
+    if not os.environ.get("RESUME_STUDIO_PREFS"):
+        now, goal = places.local_home(), places.pointer().get("next")
+        if now == places.OLD_LOCAL and not goal:
+            goal = places.pointer().get("path") or str(places.default_local())
+        if goal and Path(goal) != now:
+            try:
+                relocate.move_local(now, Path(goal))
+                i18n.Prefs(Path(goal)).save(move_error=None)
+                places.point(path=goal if Path(goal) != places.default_local() else None, next=None)
+                print(f"  this computer's settings moved to {goal}")
+            except (OSError, ValueError) as e:
+                places.point(next=None)
+                i18n.Prefs(now).save(move_error=str(e))
+                print(f"  this computer's settings stay in {now}: {e}")
+    prefs = i18n.Prefs(places.local_home())
+    # once: a user who later puts the data back into the app's folder by hand keeps it there
+    if data in (places.OLD_DATA / places.FILE, places.OLDEST_DATA) and not prefs.load().get("data_settled"):
+        home = places.data_home()
+        try:
+            new, left = move_to(Studio(data), home)
+            prefs.save(data=None, data_settled=True)
+            try:
+                places.OLD_DATA.rmdir()      # empty now, unless the user kept something of their own in it
+            except OSError:
+                pass
+            print(f"  the data moved to {home}" + (f"; still in use and left behind: {', '.join(left)}" if left else ""))
+            return new
+        except (OSError, ValueError) as e:
+            print(f"  the data stays in {data.parent}: {e}")
+    return data
+
+
+def load_window_parts() -> None:
+    """What draws the window (.NET, WinForms, WebView2's classes: a second of loading) comes in while the app's own
+    parts do, instead of after them."""
     try:
-        new = move_home(data, _bootstrap.DATA_HOME)
-    except (OSError, ValueError) as e:
-        print(f"  the data stays in {data.parent}: moving it into {_bootstrap.DATA_HOME} failed ({e})")
-        return data
-    print(f"  the data moved into its own folder: {_bootstrap.DATA_HOME}")
-    return new
+        import webview  # noqa: F401
+        if os.name == "nt":
+            import webview.platforms.winforms  # noqa: F401
+    except Exception:  # noqa: BLE001 - webview.start says what is missing
+        pass
 
 
 def main() -> None:
     args = parse_args()
     reexec_in_venv(windowed=args.window, detach=args.window)
+    if args.window:
+        threading.Thread(target=load_window_parts, name="window-parts", daemon=True).start()
 
+    from core import places, startgate
     from core.server import running_instance
     from resume.app import create_app
     from resume.service import Studio
 
     data = resolve_data(args.data)
     if not args.data and not os.environ.get("RESUME_STUDIO_DATA"):
-        data = settle_data(data, running_instance)
+        data = settle()
+    local = places.local_home()
     probe = Studio(data)
     state_file = probe.store.cache_dir / "server.json"
     expect = {"app": "resume-studio", "data": str(probe.store.path)}
@@ -128,8 +171,10 @@ def main() -> None:
             focus_existing(url)
         return
 
+    if args.window:
+        startgate.hold()    # what nobody looks at in the first second waits until the window shows
     existed = probe.store.exists()
-    inst = create_app(data, window=args.window, prefs_dir=PREFS_DIR)
+    inst = create_app(data, window=args.window, prefs_dir=local)
     if not existed:
         print(f"  created a new data file: {inst.studio.store.path}")
     print(f"  Resume Studio  data: {inst.studio.store.path}")
@@ -175,7 +220,7 @@ def main() -> None:
     window = webview.create_window("Resume Studio", url, width=1480, height=920, min_size=(760, 560),
                                    background_color="#F3F4F6", text_select=True, hidden=True)
     import _titlebar
-    _titlebar.attach(window, inst.titlebar, log=LOCAL / "titlebar-error.txt")
+    _titlebar.attach(window, inst.titlebar, log=local / "titlebar-error.txt")
 
     revealed = threading.Lock()
 
@@ -239,8 +284,8 @@ def main() -> None:
 
     inst.dialog["fn"] = pick
     try:
-        # keep WebView2's profile (localStorage etc.) inside the skill folder, not in AppData
-        webview.start(private_mode=False, storage_path=str(LOCAL / "webview"), icon=str(ICON))
+        # WebView2's profile (localStorage etc.) with the rest of this computer's part
+        webview.start(private_mode=False, storage_path=str(local / "webview"), icon=str(ICON))
     finally:
         httpd.stop()
         cleanup()

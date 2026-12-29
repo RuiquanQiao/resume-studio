@@ -363,9 +363,9 @@ button.check::before { content: ""; position: absolute; inset: -5.5px; }   /* th
 .composer-bar .btn.icon { width: 30px; height: 30px; margin-left: 3px; }
 /* one line at every width: fitBar (chat.js) takes these away in turn */
 .composer-bar.no-arrows .cbtn > svg.i:last-child:not(:first-child) { display: none; }
-.composer-bar.no-mode-name #chat-mode-btn { width: 30px; padding: 0; justify-content: center; gap: 0; }
-.composer-bar.no-mode-name #chat-mode-btn > svg.i { width: var(--ic-lg); height: var(--ic-lg); }
-.composer-bar.no-mode-name #chat-mode-btn .lbl, .composer-bar.no-effort .eff { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.composer-bar #chat-mode-btn:not(.named), .composer-bar.no-mode-name #chat-mode-btn { width: 30px; padding: 0; justify-content: center; gap: 0; }
+.composer-bar #chat-mode-btn:not(.named) > svg.i, .composer-bar.no-mode-name #chat-mode-btn > svg.i { width: var(--ic-lg); height: var(--ic-lg); }
+.composer-bar #chat-mode-btn:not(.named) .lbl, .composer-bar.no-mode-name #chat-mode-btn .lbl, .composer-bar.no-effort .eff { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .composer-bar.tight #chat-model-btn { flex: 0 1 auto; }
 /* chips in the composer bar: Claude Code's own model / effort / mode buttons */
 .cbtn { display: inline-flex; align-items: center; gap: 4px; height: 26px; min-width: 0; padding: 0 6px; border: 0; border-radius: min(6px, var(--r-cap)); background: transparent;
@@ -824,17 +824,21 @@ tr:hover .linkish.co-setup, .linkish.co-setup:focus-visible { color: var(--accen
 .pick-field { flex: none; }
 .listbox, .menu { display: flex; flex-direction: column; gap: 1px; }
 .lb-group, .menu-head { padding: 8px 10px 3px 10px; font-size: var(--fs-meta); font-weight: 600; color: var(--text-3); }
-.lb-opt, .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px 6px 6px; border: 0; border-radius: min(6px, var(--r-cap));
+.lb-opt, .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: min(6px, var(--r-cap));
   background: none; color: var(--text); text-align: left; cursor: pointer; }
 .menu-item { padding-left: 9px; gap: 9px; }
 .lb-opt:hover, .lb-opt:focus-visible, .menu-item:hover, .menu-item:focus-visible { background: var(--hover); outline: none; }
 .lb-opt:disabled, .menu-item:disabled { color: var(--text-3); cursor: default; background: none; }
 .lb-opt.on { color: var(--accent); }
-.lb-check { flex: none; width: 16px; display: grid; place-items: center; }
+/* the tick stands at the end of its row, so the names line up with what the closed control says and no row starts with
+   an empty slot; what every row has (a state's mark) or what a row does (+, x) comes first: .lead */
+.lb-check { order: 1; flex: none; width: 16px; margin-left: auto; display: grid; place-items: center; }
+.lb-check.lead { order: 0; margin-left: 0; }
 .lb-check svg.i { width: var(--ic-md); height: var(--ic-md); stroke-width: 2.2; }
 .lb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.lb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lb-desc { font-size: var(--fs-meta); line-height: 1.4; color: var(--text-3); white-space: normal; }
+.lb-label { overflow-wrap: anywhere; }
+.lb-desc { width: 0; min-width: 100%; font-size: var(--fs-meta); line-height: 1.4; color: var(--text-3); white-space: normal; }   /* wraps to the list's width, never stretches it */
+.float:has(> .lb-opt .lb-desc, .sel-search-list .lb-desc) { --least: 260px; }
 .lb-hint, .mi-hint { flex: none; font-size: var(--fs-meta); color: var(--text-3); white-space: nowrap; }
 /* a list with a search box over it (uiSelect search): the box stays put while the list scrolls under it */
 .float.sel-search { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
@@ -844,10 +848,8 @@ tr:hover .linkish.co-setup, .linkish.co-setup:focus-visible { color: var(--accen
 .sel-search-list { flex: 1 1 auto; min-height: 0; max-height: 320px; overflow: auto; overscroll-behavior: contain; padding: 4px; }
 .sel-search-list .lb-opt.sel-hl { background: var(--hover); }
 .sel-search-list .lb-opt.on.sel-hl { background: var(--accent-soft); }
-.sel-search-list .lb-label { white-space: normal; overflow-wrap: anywhere; }
 .sel-search-list .sel-create { color: var(--text-2); }
 .sel-search-none { padding: 10px; font-size: var(--fs-meta); color: var(--text-3); }
-.lb-hint.chat-time-hint { min-width: 74px; text-align: right; }
 .mi-hint { margin-left: 14px; }
 .menu-item svg.i { color: var(--text-3); }
 .menu-item:disabled svg.i { opacity: .6; }
@@ -1229,7 +1231,19 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px va
 .set-chips button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: transparent; color: var(--text-2); white-space: nowrap; cursor: pointer; }
 .set-chips button:hover { background: var(--hover); color: var(--text); }
 .set-chips button[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--text); }
-.settings-body .data-path { font: var(--fs-meta) var(--mono); color: var(--text-2); padding: 9px 12px; border-radius: var(--r-sm); background: var(--hover); word-break: break-all; user-select: all; }
+/* Settings → Data: a place, and what lies in it */
+.st-place { border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; }
+.st-head { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 7px 8px 7px 14px; }
+.st-head > svg.i { flex: none; width: var(--ic-md); height: var(--ic-md); margin-right: 4px; color: var(--text-2); }
+.st-path { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; user-select: text; }
+.st-head .btn { flex: none; }
+.st-rows { display: grid; grid-template-columns: 1fr auto; gap: 7px 24px; margin: 0; padding: 11px 14px 13px; border-top: 1px solid var(--line); color: var(--text-2); }
+.st-rows dt { min-width: 0; overflow-wrap: anywhere; }
+.st-rows dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-note { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-radius: var(--r-sm); background: var(--hover); color: var(--text); line-height: 1.5; }
+.st-note > svg.i { flex: none; width: var(--ic-md); height: var(--ic-md); color: var(--text-2); }
+.st-note > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.st-note > .btn { flex: none; }
 /* the styles: each a small window wearing it (web/looks.js lookSample) */
 .lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 18px 16px; }
 .lk-grid button { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 8px; }
@@ -2413,6 +2427,8 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .sel-mark { flex: none; display: inline-grid; place-items: center; width: 12px; margin-right: 6px; }
 .chat-mark { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .chat-mark.waiting { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+.chat-mark.idle { width: 7px; height: 7px; border: 1.5px solid var(--text-3); opacity: .75; }
+.sel-mark:has(.chat-mark.idle) { display: none; }   /* on the button itself only what needs a look shows */
 .chat-mark.unread { background: var(--accent); }
 .chat-mark.running { width: 10px; height: 10px; border: 2px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
 .lb-opt.on:has(.chat-mark), .lb-opt.on { background: var(--accent-soft); }
