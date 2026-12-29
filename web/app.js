@@ -2164,7 +2164,7 @@ function resumeLangEditor(st, save) {
       h("button", { class: "btn icon sm ghost danger", disabled: list.length === 1, title: list.length === 1 ? t("A resume needs at least one language") : t("Remove (its text stays in resume.yaml)"),
         onclick: () => commit(list.filter((x) => x !== code)) }, icon("x"))));
   });
-  const add = uiSelect({ cls: "field-select", label: t("Add a language"), placeholder: t("Add a language…"), menuWidth: 260,
+  const add = uiSelect({ cls: "field-select", label: t("Add a language"), placeholder: t("Add a language…"),
     options: ((S && S.resume_langs) || []).filter((l) => !list.includes(l.code)).map((l) => ({ value: l.code, label: l.name, hint: l.code })),
     onChange: (code) => code && commit([...list, code]) });
   return h("div", null, rows, add.el);
@@ -2480,7 +2480,7 @@ function versionRowMenu(anchor, x) {
     { label: t("Edit note"), icon: "pen", onClick: () => editVersionNote(x) },
     "sep",
     { label: st ? t("Go back to {version}…", { version: vLabel(x) }) : t("Bring the subset back as {version}…", { version: vLabel(x) }), icon: "undo", onClick: () => restoreVersion(x.n) },
-  ], { minWidth: 240 });
+  ]);
 }
 
 async function viewVersion(id, n) {
@@ -3085,7 +3085,7 @@ function fontControl(key, label, reset) {
     onchange: (ev) => { const name = ev.target.value.trim(); if (name) queueLayout(key, name, 0); ev.target.classList.add("hidden"); },
     // left empty: nothing was picked, and the menu says the font in use again
     onblur: (ev) => { if (!ev.target.value.trim() && subset()) { ev.target.classList.add("hidden"); updateFontControls(subset()); } } });
-  const sel = uiSelect({ id: `ctl-${key}`, label, menuWidth: 320,
+  const sel = uiSelect({ id: `ctl-${key}`, label,
     onChange: (v) => {
       if (v === CUSTOM_FONT) { input.classList.remove("hidden"); input.value = ""; input.focus(); return; }
       input.classList.add("hidden");
@@ -3228,7 +3228,7 @@ function renderIssues() {
       "sep",
       { label: t("Let AI adjust them all"), icon: "sparkle", disabled: !ui.chat.available, onClick: () => aiBatch("batch_fit") },
       { label: t("Change the range…"), hint: t("Layout"), icon: "sliders", onClick: openLengthRange },
-    ].filter((x) => x), { minWidth: 280 }) }, icon("compress"), [offLineText(long), metas.length && t("{n} line under a title out of range", { n: metas.length }, "{n} lines under a title out of range")].filter(Boolean).join(t(", "))));
+    ].filter((x) => x)) }, icon("compress"), [offLineText(long), metas.length && t("{n} line under a title out of range", { n: metas.length }, "{n} lines under a title out of range")].filter(Boolean).join(t(", "))));
   }
   if (missing.length && langs().length > 1) {
     items.push(h("button", { class: "issue", "aria-haspopup": "menu", onclick: (ev) => openMenu(ev.currentTarget, [
@@ -3236,7 +3236,7 @@ function renderIssues() {
       ...missing.map((m) => { const e = entryById(m.id); return { label: display(e.title) || entryLabel(e), hint: m.bullets && m.bullets.length ? t("{n} bullet", { n: m.bullets.length }, "{n} bullets") : t("title etc."), icon: "translate", onClick: () => { ui.editLang = lang; select("entry", m.id); } }; }),
       "sep",
       { label: t("Let AI fill in the {lang} version", { lang: langName(lang) }), icon: "sparkle", disabled: !ui.chat.available, onClick: () => aiBatch("batch_translate", { target: lang }) },
-    ], { minWidth: 280 }) }, icon("translate"), t("{n} entry lacks {lang}", { n: missing.length, lang: langName(lang) }, "{n} entries lack {lang}")));
+    ]) }, icon("translate"), t("{n} entry lacks {lang}", { n: missing.length, lang: langName(lang) }, "{n} entries lack {lang}")));
   }
   items.push(...pageIssues());
   box.replaceChildren(...items);
@@ -3256,7 +3256,7 @@ function pageIssues() {
   if (wide.length) {
     out.push(h("button", { class: "issue warn", "aria-haspopup": "menu", onclick: (ev) => openMenu(ev.currentTarget, [
       { header: t("Text here runs past the right margin and may be cut off. Please shorten it, or break up a long web address or word") }, ...wide,
-    ], { minWidth: 280 }) }, icon("alert"), t("{n} place runs past the margin", { n: wide.length }, "{n} places run past the margin")));
+    ]) }, icon("alert"), t("{n} place runs past the margin", { n: wide.length }, "{n} places run past the margin")));
   }
   const lacking = ui.lacking || [];
   if (lacking.length) {
@@ -3269,7 +3269,7 @@ function pageIssues() {
       (inIt((doc().profile || {}).contacts || []) || inIt([(doc().profile || {}).name, v.headline])) && { label: t("Profile"), icon: "alert", onClick: () => select("profile") },
       "sep",
       { label: t("Choose another font…"), hint: t("Layout"), icon: "sliders", onClick: () => { ui.layoutOpen = true; renderPreviewToolbar(); } },
-    ].filter(Boolean), { minWidth: 280 }) }, icon("alert"), t("Characters that cannot be printed: {chars}", { chars: lacking.join(" ") })));
+    ].filter(Boolean)) }, icon("alert"), t("Characters that cannot be printed: {chars}", { chars: lacking.join(" ") })));
   }
   return out;
 }
@@ -3468,13 +3468,13 @@ function wire() {
   initContextMenu();
   initDialogs();
 
-  ui.w.subset = uiSelect({ id: "subset-select", cls: "subset", label: t("ALL or a subset"), menuWidth: 300,
+  ui.w.subset = uiSelect({ id: "subset-select", cls: "subset", label: t("ALL or a subset"),
     title: t("ALL = every entry; the others are subsets of it"), onChange: (v) => switchSubset(v) });
   $("#subset-slot").replaceWith(ui.w.subset.el);
   $("#subset-menu-btn").append(icon("more"));
   $("#subset-menu-btn").onclick = openSubsetMenu;
 
-  ui.w.tpl = uiSelect({ id: "tpl-select", label: t("Template"), menuWidth: 300, onChange: (tp) => mutateSubset((x) => { x.template = tp; }) });
+  ui.w.tpl = uiSelect({ id: "tpl-select", label: t("Template"), onChange: (tp) => mutateSubset((x) => { x.template = tp; }) });
   $("#tpl-slot").replaceWith(ui.w.tpl.el);
   $("#layout-toggle").prepend(icon("sliders"));
   $("#settings-btn").append(icon("settings"));

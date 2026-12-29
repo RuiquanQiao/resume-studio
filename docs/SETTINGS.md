@@ -3,7 +3,7 @@
 ## Settings (web/settings.js)
 
 The gear in the top bar, or Ctrl+,. One page at a time, picked on the left: Appearance and language, AI assistant,
-Applying, Plugins, Data. They belong to this computer (`.local/prefs.json`), never to the resume.
+Applying, Plugins, Data. They belong to this computer (`~/.resume-studio/prefs.json`), never to the resume.
 
 - **Every pick takes effect at once and is saved.** There is no Done button, so nothing may wait for one. A pick waits in
   its `pending…` variable, is drawn, and goes out through `settingsSave()`; refused, it goes back and the reason shows.
@@ -14,6 +14,17 @@ Applying, Plugins, Data. They belong to this computer (`.local/prefs.json`), nev
 
 - The title and the close button are a row of their own above what scrolls. Nothing floats over a scrolling pane without
   a ground of its own (`tests/e2e/layout_scrolled.js` scrolls every pane of every screen and looks).
+
+## Lists and menus
+
+A list, a menu or a card is **as wide as its longest line**, never narrower than the control that opened it, and never a
+number written for one text size and one language. `openFloat` does it; do not pass a width to `uiSelect` or `openMenu`.
+
+- What explains (`.lb-desc`, `.pk-desc`, `.cx-sub`) wraps to the width the names give and does not stretch it.
+- `max-width` in style.css (`.float`) is the one limit; a searched list keeps the width it opened with (`hold`).
+- `within: ".pane.left"`: from the control to the edge of its pane, for a list that belongs to the pane (the chats).
+- `minWidth` in pixels is for panels with fields to fill in, which have no text to take a width from.
+- A column of marks has one in every row: a chat at rest shows an empty circle, not an empty slot.
 
 ## Dialogs and the title bar
 

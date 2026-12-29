@@ -386,7 +386,9 @@ def test_settings_dialog_holds_app_preferences(page, server):
     assert page.locator("#offline").is_hidden()
     settings_page(page, "data")
     dlg = page.locator(".modal.settings")
-    assert dlg.locator(".data-path").inner_text() == state(server)["data_path"]
+    page.wait_for_selector(".st-place .st-rows dt")                  # where everything of the user's is, and how much
+    assert dlg.locator(".st-path").all_inner_texts() == [str(Path(state(server)["data_path"]).parent), str(server.inst.prefs.path.parent)]
+    assert "经历库与简历" in dlg.locator(".st-rows").first.inner_text()
     assert dlg.locator(".settings-nav button").count() == 5 and dlg.locator(".acts").count() == 0   # a pick needs no button after it
     page.screenshot(path=str(ART / "new-settings-open.png"))
     page.keyboard.press("Escape")
@@ -485,7 +487,8 @@ def test_open_another_data_file_in_the_same_window(page, server, data_file, tmp_
     other.write_text(data_file.read_text(encoding="utf-8").replace("Alex Chen", "Sam Lee"), encoding="utf-8")
     monkeypatch.setenv("STUDIO_FAKE_PICK", json.dumps([str(other)]))
     settings_page(page, "data")
-    page.click(".modal.settings button:has-text('打开其他文件')")
+    page.click(".st-place >> nth=0 >> button[aria-label='更多']")
+    page.click(".float .menu-item:has-text('打开其他数据文件')")
     page.wait_for_selector("#toast.show:has-text('已打开')")
     page.wait_for_selector(".entry")
     wait_rendered(page)
@@ -1981,9 +1984,12 @@ def test_model_effort_and_mode_chips(page, server, fake_claude):
     page.keyboard.press("1")                                                    # number keys pick, like Claude Code
     page.wait_for_selector("#chat-model-btn .lbl:text('Opus 5.5')")
     page.click("#chat-model-btn")                                               # the effort level is in the same menu
-    page.click(".float .pk-chip:text-is('High')")
+    page.click(".float .pk-step[aria-label='High']")
     page.wait_for_selector("#chat-model-btn .eff:text-is('High')", state="attached")
-    page.click("#chat-mode-btn")
+    page.click("#chat-model-btn")                                               # and so is the permission mode
+    page.click(".float .pk-go:has-text('权限模式')")
+    page.click(".float .pk-back")                                               # and back to the models
+    page.click(".float .pk-go:has-text('权限模式')")
     page.click(".float .pk-item:has-text('计划模式')")
     page.wait_for_selector("#chat-mode-btn[data-mode=plan]")
     page.fill("#chat-input", "你好")
@@ -2000,7 +2006,7 @@ def test_model_effort_and_mode_chips(page, server, fake_claude):
     page.click(".float .pk-item:has-text('Haiku 4.5')")
     page.wait_for_selector("#chat-model-btn .lbl:text('Haiku 4.5')")
     page.click("#chat-model-btn")
-    assert page.locator(".float .pk-chip").count() == 0                         # Haiku has no effort levels
+    assert page.locator(".float .pk-step").count() == 0                         # Haiku has no effort levels
     assert "不支持调整推理强度" in page.inner_text(".float .pk-note")
     page.click(".float .pk-more")
     page.fill(".float .pk-custom input", "claude-opus-4-1")
@@ -2191,7 +2197,7 @@ def test_each_chat_shows_what_it_is_doing_in_the_list(page, server, fake_claude)
     page.wait_for_function(f"() => document.querySelector('#chat-select').dataset.value === '{first}'")
     page.click("#chat-select")
     page.wait_for_selector(f".float .lb-opt[data-value='{first}']")
-    assert page.locator(f".float .lb-opt[data-value='{first}'] .chat-mark").count() == 0
+    assert page.locator(f".float .lb-opt[data-value='{first}'] .chat-mark.idle").count() == 1   # at rest: said too, no empty slot
     page.keyboard.press("Escape")
 
 
@@ -2384,7 +2390,7 @@ def test_context_ring_and_limits(page, server, fake_claude):
     pop = page.locator(".float.cx-pop")
     pop.wait_for()
     text = pop.inner_text()
-    assert "40.1k / 200k" in text and "5 小时内" in text and "12%" in text and "34%" in text and "Claude Pro" in text
+    assert "40.1k / 200k" in text and "5 小时内" in text and "12%" in text and "34%" in text and "Pro" in text
 
     pop.locator("button", has_text="压缩上下文").click()                  # the path from the screenshot
     page.wait_for_function("() => (document.querySelector('#chat-ctx-btn').dataset.tip || '').includes('已压缩')")
@@ -7458,3 +7464,40 @@ def test_a_removed_entry_offers_undo_though_a_newer_view_came_first(page_all, se
     pg.click(".fi.copy:has-text('Tutor') button[aria-label='从副本中删除']")
     pg.wait_for_selector("#toast.show button", timeout=5000)
     quiet(pg)
+
+
+def test_lists_are_as_wide_as_what_they_say(page_all, server, fake_claude):
+    """2026-12-29: every list had a width written by hand (220 to 380 px) for one text size and one language, and an
+    empty slot before each name."""
+    page = page_all
+    for title in ("One", "A longer name of a conversation that takes a second line"):
+        cid = server.req("POST", "/api/chats", {})[1]["id"]
+        server.req("PUT", "/api/chats/" + cid, {"title": title})
+    page.reload()
+    open_chat_tab(page)
+    page.wait_for_selector("#chat-select:not([disabled])")
+    wide = """() => { const p = document.querySelector('.float'), r = p.getBoundingClientRect(), text = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+      const row = [...p.querySelectorAll('.lb-opt')], names = [...p.querySelectorAll('.lb-label')].map(text), main = row.map((x) => text(x.querySelector('.lb-label')).width + (x.querySelector('.lb-hint') ? text(x.querySelector('.lb-hint')).width : 0));
+      return { w: r.width, room: r.width - Math.max(...main), indent: Math.min(...names.map((n) => n.left)) - r.left, in: r.left >= 0 && r.right <= innerWidth,
+        cut: [...p.querySelectorAll('.lb-label')].filter((e) => e.scrollWidth > e.clientWidth + 1).length, desc: !!p.querySelector('.lb-desc') }; }"""
+    for button in ("#subset-select", "#tpl-select", "#chat-select"):
+        page.click(button)
+        page.wait_for_selector(".float .lb-opt")
+        m, own = page.evaluate(wide), page.locator(button).bounding_box()["width"]
+        assert m["in"] and not m["cut"] and m["w"] >= own - 1, (button, m)
+        if button == "#subset-select":
+            assert m["indent"] < 20, m                                              # the names start where the button's does
+        page.keyboard.press("Escape")
+    # the chats' list ends with its pane, at any width of it
+    page.click("#chat-select")
+    gap = page.evaluate("() => document.querySelector('.pane.left').getBoundingClientRect().right - document.querySelector('.float').getBoundingClientRect().right")
+    assert 0 <= gap <= 24, gap
+    assert page.locator(".float .lb-opt").count() == page.locator(".float .lb-opt .chat-mark").count()
+
+
+def test_no_list_or_menu_is_given_a_width_by_hand():
+    import re
+    for f in sorted((ROOT / "web").glob("*.js")):
+        text = f.read_text(encoding="utf-8")
+        assert not re.search(r"menuWidth", text), f.name
+        assert not re.search(r"\]\)?[^\n]*\), \{ minWidth: \d+ \}\)", "\n".join(x for x in text.splitlines() if "openMenu(" in x)), f.name

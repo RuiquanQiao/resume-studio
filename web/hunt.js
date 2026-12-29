@@ -1372,7 +1372,7 @@ function editTracks() {
       h("div", { class: "trk-top" },
         h("input", { class: "trk-name", value: r.name, placeholder: t("Track name, e.g. AI 应用工程师"), "aria-label": t("Track name"), spellcheck: "false",
           oninput: (e) => { r.name = e.target.value; } }),
-        uiSelect({ label: t("Resume for this track"), menuWidth: 280, value: choices.some((x) => x.id === r.subset) ? r.subset : null,
+        uiSelect({ label: t("Resume for this track"), value: choices.some((x) => x.id === r.subset) ? r.subset : null,
           placeholder: t("Resume: any"), cls: "trk-subset",
           options: [{ value: null, label: t("Resume: any") }, ...choices.map((x) => ({ value: x.id, label: subsetName(x) }))],
           onChange: (v) => { r.subset = v || ""; } }).el,
@@ -2086,7 +2086,7 @@ function platformsTable() {
 function addCompanySitePick(companies) {
   const open = companies.filter((c) => !companySite(c.id)).sort((a, b) => (b.site ? 1 : 0) - (a.site ? 1 : 0));
   if (!open.length) return null;
-  const pick = uiSelect({ id: "hunt-new-company-site", cls: "hunt-add-pick", placeholder: t("Add a company's careers site"), search: true, menuWidth: 320,
+  const pick = uiSelect({ id: "hunt-new-company-site", cls: "hunt-add-pick", placeholder: t("Add a company's careers site"), search: true,
     label: t("Add a company's careers site"), searchPlaceholder: t("Search companies"),
     options: open.map((c) => ({ value: c.id, label: c.name, hint: c.site ? (c.site || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0] : t("No careers site address"),
       group: c.site ? t("Has a careers site address") : t("Address not given yet") })),
@@ -2359,16 +2359,16 @@ function directoryPage() {
   const search = clearable(h("input", { class: "hunt-search dir-search", type: "search", id: "dir-search", value: DIR.q, spellcheck: "false",
     placeholder: t("Search by name, industry or city"), "aria-label": t("Search by name, industry or city"),
     oninput: (e) => directorySet({ q: e.target.value }, { now: false }) }));
-  const country = uiSelect({ id: "dir-country", label: t("Country or region"), value: DIR.country, menuWidth: 260, cls: "dir-pick",
+  const country = uiSelect({ id: "dir-country", label: t("Country or region"), value: DIR.country, cls: "dir-pick",
     options: [{ value: "", label: t("All countries and regions"), hint: num(all) },
       ...d.countries.map((c) => ({ value: c.code, label: c.name, hint: num(c.employers) }))],
     onChange: (v) => directorySet({ country: v }) });
-  const industry = uiSelect({ id: "dir-industry", label: t("Industry"), value: DIR.industry, menuWidth: 300, search: true, cls: "dir-pick",
+  const industry = uiSelect({ id: "dir-industry", label: t("Industry"), value: DIR.industry, search: true, cls: "dir-pick",
     options: [{ value: "", label: t("All industries") }, ...d.industries.map(([id, n]) => ({ value: id, label: industryName(id), hint: num(n) })),
       ...(DIR.industry && !d.industries.some(([id]) => id === DIR.industry) ? [{ value: DIR.industry, label: industryName(DIR.industry), hint: "0" }] : [])],
     onChange: (v) => directorySet({ industry: v }) });
   const nats = Object.entries(d.natures).sort((a, b) => b[1] - a[1]);
-  const nature = uiSelect({ id: "dir-nature", label: t("Nature"), value: DIR.nature, menuWidth: 300, cls: "dir-pick",
+  const nature = uiSelect({ id: "dir-nature", label: t("Nature"), value: DIR.nature, cls: "dir-pick",
     options: [{ value: "", label: t("All types") }, ...nats.map(([id, n]) => ({ value: id, label: id ? natureName(id) : t("Unclassified"), hint: num(n) }))],
     onChange: (v) => directorySet({ nature: v }) });
   const careers = h("button", { type: "button", class: "dir-toggle" + (DIR.careers ? " on" : ""), id: "dir-careers", "aria-pressed": String(DIR.careers),
@@ -2637,7 +2637,7 @@ function companyPage(v) {
     return ok;
   });
   const choices = subsets().filter((x) => x.id !== ALL);
-  const pick = uiSelect({ id: "company-subset", label: t("Subset"), menuWidth: 300, value: c.subset || null, placeholder: t("Pick a subset"),
+  const pick = uiSelect({ id: "company-subset", label: t("Subset"), value: c.subset || null, placeholder: t("Pick a subset"),
     options: choices.map((x) => ({ value: x.id, label: subsetName(x), hint: (versionStatus(x.id) || {}).last_sent ? "v" + vName(x.id, versionStatus(x.id).last_sent) : "" })),
     onChange: (val) => editCompany(c.id, { subset: val }) });
   const st = c.subset ? versionStatus(c.subset) : null;
@@ -2723,7 +2723,7 @@ function companyPage(v) {
       hfield(t("Business"), c.industry, save("industry"), { hint: keptHint(c, "industry"), multiline: true, rows: 1, placeholder: t("its products, services or fields") }),
       h("div", { class: "field", id: "company-nature" }, h("label", null, t("Nature"),
         h("span", { class: "hint" }, keptHint(c, "nature") || t("tracks for some kinds of company only go by it"))),
-        uiSelect({ id: "company-nature-pick", label: t("Nature"), value: c.nature || "", menuWidth: 320, cls: "co-nature-pick",
+        uiSelect({ id: "company-nature-pick", label: t("Nature"), value: c.nature || "", cls: "co-nature-pick",
           options: [{ value: "", label: t("Not filled in") }, ...companyNatureOptions(c)],
           onChange: (v) => { c.nature = v; save("nature")(v); } }).el,
         c.short_of && h("p", { class: "co-short", id: "company-short-of" }, icon("alert"), h("span", null, shortOfText(c),
@@ -2833,7 +2833,7 @@ function sitesEditor(c, scans = {}, tried = {}, missed = {}) {
   const save = () => editCompany(c.id, { sites });
   const kinds = Object.entries(SITE_KINDS).map(([value, label]) => ({ value, label: t(label) }));
   const rows = sites.map((x, i) => [h("div", { class: "co-site co-site-edit" },
-    uiSelect({ label: t("Kind"), menuWidth: 170, value: x.kind || null, cls: "sm", options: kinds, placeholder: t("Kind not set"),
+    uiSelect({ label: t("Kind"), value: x.kind || null, cls: "sm", options: kinds, placeholder: t("Kind not set"),
       onChange: (v) => { x.kind = v; save(); } }).el,
     h("input", { class: "co-site-input", value: x.url, spellcheck: "false", "aria-label": t("Address"),
       onchange: (e) => { const v = e.target.value.trim(); if (v === x.url) return; if (v) x.url = v; else sites.splice(i, 1); save(); } }),
@@ -3068,15 +3068,15 @@ function appPage(v) {
     if (ok && key === "role") { const hd = $(".hunt-wrap .ed-head h1 .r"); if (hd) hd.textContent = val; }
     return ok;
   });
-  const status = uiSelect({ id: "app-status", label: t("Status"), menuWidth: 220, value: a.status, marks: true, cls: "st-select",
+  const status = uiSelect({ id: "app-status", label: t("Status"), value: a.status, marks: true, cls: "st-select",
     options: ((H.data && H.data.states) || []).map((s) => ({ value: s.id, label: huntState(s.id), mark: () => huntMark(s.id) })),
     onChange: (val) => setAppStatus(a, val) });
   const channel = uiSeg(Object.entries(HCHANNELS).map(([value, label]) => ({ value, label: t(label) })), a.channel || "site",
     (val) => editApp(a.id, { channel: val, ...(val === "platform" && !a.platform && platformSites().length ? { platform: platformSites()[0].id } : {}) }), { cls: "sm", label: t("How") });
-  const plat = a.channel === "platform" && uiSelect({ id: "app-platform", label: t("Platform"), menuWidth: 220, value: a.platform || null, placeholder: t("Pick a platform"),
+  const plat = a.channel === "platform" && uiSelect({ id: "app-platform", label: t("Platform"), value: a.platform || null, placeholder: t("Pick a platform"),
     options: platformSites().map((s) => ({ value: s.id, label: s.name })), onChange: (val) => editApp(a.id, { platform: val }) });
   const subId = a.subset || c.subset || null;
-  const pick = uiSelect({ id: "app-subset", label: t("Subset"), menuWidth: 300, value: a.subset || null,
+  const pick = uiSelect({ id: "app-subset", label: t("Subset"), value: a.subset || null,
     placeholder: c.subset ? t("Like the company: {name}", { name: subsetName(subsets().find((x) => x.id === c.subset)) || c.subset }) : t("Pick a subset"),
     options: subsets().filter((x) => x.id !== ALL).map((x) => ({ value: x.id, label: subsetName(x) })),
     onChange: (val) => editApp(a.id, { subset: val }) });
@@ -3200,7 +3200,7 @@ const KEEP_TRACK = "-";
 function appTrackPick(a) {
   const own = huntTracks().some((tr) => tr.id === a.track);
   const byTitle = own ? [] : (a.tracks || []).map(trackLabel).filter(Boolean);
-  return uiSelect({ id: "app-track", label: t("Track"), menuWidth: 280, value: own ? a.track : null,
+  return uiSelect({ id: "app-track", label: t("Track"), value: own ? a.track : null,
     placeholder: byTitle.length ? t("By its title: {names}", { names: listOf(byTitle) }) : t("In none of your tracks"),
     options: [...(own ? [{ value: "", label: t("By its title") }] : []), ...huntTracks().map((tr) => ({ value: tr.id, label: trackName(tr) }))],
     onChange: (val) => editApp(a.id, { track: val }) });
@@ -3506,7 +3506,7 @@ function factControl(f, value, co = "") {
   const body = (v) => (co ? { field: f.id, value: v } : { value: v });
   const save = (v, typed) => factsCall("PUT", url, body(v), { repaint: !typed });
   if (f.kind === "choice") {
-    return uiSelect({ id, label: factName(f), value: value || "", menuWidth: 260, search: !f.preset || f.options.length > 8,
+    return uiSelect({ id, label: factName(f), value: value || "", search: !f.preset || f.options.length > 8,
       searchPlaceholder: t("Search"), create: !f.preset, placeholder: t("Not answered"),
       options: [{ value: "", label: t("Not answered") }, ...f.options.map((o) => ({ value: o, label: o }))],
       onChange: (v) => save(v, false) }).el;
@@ -3623,7 +3623,7 @@ function relativesCard() {
   const rows = entries.map((e, n) => {
     const isNew = e === FX.newRel;
     const marked = (key) => refused && !isNew && (e[key] || "") !== ((r.entries[n] || {})[key] || "");
-    const pick = uiSelect({ id: "rel-co-" + n, label: t("Company"), value: e.company || e.company_name || "", menuWidth: 300, search: true,
+    const pick = uiSelect({ id: "rel-co-" + n, label: t("Company"), value: e.company || e.company_name || "", search: true,
       searchPlaceholder: t("Search"), create: true, placeholder: t("Choose a company"),
       options: companies.map((c) => ({ value: c.id, label: c.name })),
       onChange: (v) => {

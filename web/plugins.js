@@ -291,9 +291,9 @@ function relPicker(anchor, p, prop, row, save) {
           input.value = "";
           await put(prop.multiple ? [...cur, r.id] : [r.id]);
           if (prop.multiple) fill(); else closeFloat();
-        } }, h("span", { class: "lb-check" }, icon("plus")), t("New {item} “{name}”", { item: L(tc.item), name: q }))] : []),
+        } }, h("span", { class: "lb-check lead" }, icon("plus")), t("New {item} “{name}”", { item: L(tc.item), name: q }))] : []),
       ...(cur.length && !q ? [h("button", { type: "button", role: "option", class: "lb-opt dbv-clearopt", onclick: () => put([]).then(closeFloat) },
-        h("span", { class: "lb-check" }, icon("x")), t("Clear"))] : []),
+        h("span", { class: "lb-check lead" }, icon("x")), t("Clear"))] : []),
       ...(!rows.length && !q ? [h("div", { class: "muted lb-empty" }, t("Nothing in “{items}” yet: type a name to add one.", { items: L(tc.name) }))] : []));
   };
   input.addEventListener("input", fill);

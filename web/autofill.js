@@ -678,7 +678,7 @@ function formGroup(v) {
   const open = rows.filter((x) => x.state !== "ok").length;
   const row = (x, i) => {
     const pick = uiSelect({ id: "ffm-" + i, label: x.label, value: x.how === "site" ? "__site" : x.how === "set" ? x.to : x.how === "auto" ? x.to : "",
-      menuWidth: 300, search: true, searchPlaceholder: t("Search"), placeholder: t("Not matched"), cls: "ffm-pick",
+      search: true, searchPlaceholder: t("Search"), placeholder: t("Not matched"), cls: "ffm-pick",
       options: x.how === "none" ? [{ value: "", label: t("Not matched") }, ...options.slice(1)] : options,
       onChange: (val) => (val === "__site" ? formMatch(x.label, { value: "" }) : val ? formMatch(x.label, { to: val }) : formMatch(x.label, { auto: true })) }).el;
     let said;
@@ -752,7 +752,7 @@ function compareCard(v) {
   // a company's site gets the subset its company's page says ("Filled from"): picking here changes that one
   const co = v.site.kind === "company" ? v.site.company : null;
   const vs = co ? subsets().filter((x) => x.id !== ALL || v.subset_id === ALL) : subsets();
-  const sel = uiSelect({ id: "fill-subset", label: t("Resume subset"), menuWidth: 300, value: v.subset_id,
+  const sel = uiSelect({ id: "fill-subset", label: t("Resume subset"), value: v.subset_id,
     options: vs.map((x) => ({ value: x.id, label: subsetName(x), hint: x.id === ALL ? t("every entry") : null })),
     onChange: (id) => co ? editCompany(co, { subset: id }, { repaint: false }).then(() => loadFillSite(F.site, { quiet: true }))
       : chooseTarget({ subset_id: id }) });

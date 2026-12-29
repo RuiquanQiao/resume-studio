@@ -303,6 +303,7 @@ function renderPickers() {
     pb.disabled = false;
     pb.replaceChildren(icon(mi.icon), h("span", { class: "lbl" }, mi.short));
     pb.dataset.mode = mode;
+    pb.classList.toggle("named", /bypass|full|yolo/i.test(mode));   // acting without asking is said in words, not by a sign alone
     setTip(pb, `${s.mode ? t("Permission mode: {mode}", { mode: mi.label }) : t("Permission mode: {mode} (following {tool}'s setting)", { mode: mi.label, tool: ag.name })} · ${t("Shift+Tab to switch")}`);
   }
   $("#chat-input").placeholder = t("Ask {agent}, or type / for commands", { agent: ag.short });
@@ -359,19 +360,19 @@ function pickerKeys(panel) {
       if (hit) { e.preventDefault(); hit.click(); }
       return;
     }
-    const chip = e.target.closest(".pk-chip"), side = { ArrowLeft: -1, ArrowRight: 1 }[e.key];   // the effort levels sit side by side
+    const chip = e.target.closest(".pk-step"), side = { ArrowLeft: -1, ArrowRight: 1 }[e.key];   // the effort levels sit side by side
     if (chip && side) {
-      const all = [...panel.querySelectorAll(".pk-chip")];
+      const all = [...panel.querySelectorAll(".pk-step")];
       e.preventDefault();
       all[(all.indexOf(chip) + side + all.length) % all.length].focus();
       return;
     }
-    menuKeys(e, panel, ".pk-item:not(:disabled), .pk-more, .pk-custom input, .pk-custom button, .pk-chip");
+    menuKeys(e, panel, ".pk-item:not(:disabled), .pk-more, .pk-custom input, .pk-custom button, .pk-step, .pk-reset, .pk-back, .pk-go");
   });
 }
 function openPicker(anchor, panel) {
   pickerKeys(panel);
-  openFloat(anchor, panel, { place: "top", align: "end", minWidth: 250 });
+  openFloat(anchor, panel, { place: "top", align: "end" });
   // the next key press must land in the panel: the chosen item if it is visible (not inside a collapsed "More models")
   const visible = [...panel.querySelectorAll(".pk-item:not(:disabled)")].filter((b) => b.offsetParent);
   (visible.find((b) => b.getAttribute("aria-checked") === "true") || visible[0] || panel).focus({ preventScroll: true });
@@ -386,7 +387,8 @@ function openModelMenu(anchor = $("#chat-model-btn"), at = "") {
   const panel = h("div", { class: "picker", role: "menu", "aria-label": t("Model") }, h("div", { class: "pk-head" }, t("Model")));
   i.models.forEach((m, n) => {
     const on = s.model ? s.model === m.value : em.follows && m.resolved === (ui.chat.meta && ui.chat.meta.model || i.default_model.resolved);
-    const item = pickerItem({ label: m.name, desc: m.desc && t(m.desc), tag: m.tag && t(m.tag), on, hint: String(n + 1), onClick: () => setChatSetting("model", m.value) });
+    const item = pickerItem({ label: m.name, tag: m.tag && t(m.tag), on, hint: String(n + 1), onClick: () => setChatSetting("model", m.value) });
+    if (m.desc) setTip(item, t(m.desc));
     item.dataset.num = String(n + 1);
     panel.append(item);
   });
@@ -396,7 +398,11 @@ function openModelMenu(anchor = $("#chat-model-btn"), at = "") {
     h("span", null, t("More models")), icon("chevRight"));
   more.append(pickerItem({ label: t("Follow {tool}'s setting", { tool: agentOf().name }), desc: i.default_model.name ? t("currently {name}", { name: t(i.default_model.name) }) : "",
     on: !s.model, onClick: () => setChatSetting("model", null) }));
-  for (const m of i.more_models) more.append(pickerItem({ label: m.name, desc: m.desc && t(m.desc), tag: m.tag && t(m.tag), on: s.model === m.value, onClick: () => setChatSetting("model", m.value) }));
+  for (const m of i.more_models) {
+    const item = pickerItem({ label: m.name, tag: m.tag && t(m.tag), on: s.model === m.value, onClick: () => setChatSetting("model", m.value) });
+    if (m.desc) setTip(item, t(m.desc));
+    more.append(item);
+  }
   const example = { claude: "claude-opus-4-1", codex: "gpt-5.6-terra", pi: "anthropic/claude-sonnet-4-5" }[agentOf().protocol] || "model-id";
   const custom = h("input", { placeholder: t("Model ID, e.g. {id}", { id: example }), spellcheck: "false", "aria-label": t("Model ID"),
     value: s.model && !modelEntry(s.model) ? s.model : "" });
@@ -409,22 +415,35 @@ function openModelMenu(anchor = $("#chat-model-btn"), at = "") {
   custom.addEventListener("input", () => custom.classList.remove("bad"));
   more.append(h("div", { class: "pk-custom" }, custom, h("button", { type: "button", class: "btn sm", onclick: useCustom }, t("Use"))));
   if (s.model && !i.models.some((m) => m.value === s.model)) { more.classList.remove("hidden"); moreBtn.setAttribute("aria-expanded", "true"); }
-  panel.append(h("div", { class: "menu-sep" }), moreBtn, more, h("div", { class: "menu-sep" }), ...effortPart(em, s.effort || ""));
+  panel.append(moreBtn, more, h("div", { class: "menu-sep" }), ...effortPart(em, s.effort || ""));
+  // how it may act belongs to the same choice (user, 2026-12-29); the bar keeps its shield, so what it may do now is
+  // always in sight
+  if (modeList().length) {
+    const mi = modeInfo(effectiveMode());
+    panel.append(h("div", { class: "menu-sep" }), h("button", { type: "button", class: "pk-go", role: "menuitem", "aria-haspopup": "menu", onclick: () => openModeMenu(anchor, () => openModelMenu(anchor)) },
+      h("span", null, t("Permission mode")), h("span", { class: "pk-value" }, mi.short), icon("chevRight")));
+  }
   openPicker(anchor, panel);
-  const chip = at === "effort" && panel.querySelector('.pk-chip[aria-checked="true"]');
+  const chip = at === "effort" && (panel.querySelector('.pk-step[aria-checked="true"]') || panel.querySelector(".pk-step"));
   if (chip) chip.focus();
 }
-// the levels side by side, and under them what the one in hand means
+// the levels as steps on one line, from quick to thorough; the one in hand is named beside the heading, and what it
+// means is said below it while one is pointed at
 function effortPart(em, cur) {
-  const head = h("div", { class: "pk-head" }, t("Effort"));
-  if (!em.efforts.length) return [head, h("div", { class: "pk-note" }, t("{name} has no effort levels", { name: em.name }))];
-  const note = h("div", { class: "pk-note pk-chip-note", "aria-live": "polite" });
-  const say = (lv) => { note.textContent = effortInfo(lv)[1] || effortInfo(lv)[0]; };
-  const chips = h("div", { class: "pk-chips" + (em.efforts.length > 4 ? " two-rows" : ""), role: "group", "aria-label": t("Effort"), onpointerleave: () => say(cur) },
-    ["", ...em.efforts].map((lv) => h("button", { type: "button", role: "menuitemradio", class: "pk-chip", "aria-checked": String(cur === lv), "data-level": lv || "auto",
-      onpointerenter: () => say(lv), onfocus: () => say(lv), onclick: () => { closeFloat(); setChatSetting("effort", lv || null); } }, effortInfo(lv)[0])));
+  if (!em.efforts.length) return [h("div", { class: "pk-head" }, t("Effort")), h("div", { class: "pk-note" }, t("{name} has no effort levels", { name: em.name }))];
+  const at = em.efforts.indexOf(cur);
+  const value = h("span", { class: "pk-value", "aria-live": "polite" });
+  const steps = em.efforts.map((lv, n) => {
+    const b = h("button", { type: "button", role: "menuitemradio", class: "pk-step" + (n <= at ? " in" : ""), "aria-checked": String(cur === lv), "aria-label": effortInfo(lv)[0], "data-level": lv,
+      onpointerenter: () => say(lv), onfocus: () => say(lv), onclick: () => { closeFloat(); setChatSetting("effort", lv); } }, h("i"));
+    setTip(b, effortInfo(lv)[1] || "");
+    return b;
+  });
+  const say = (lv) => { value.textContent = effortInfo(lv)[0]; const n = em.efforts.indexOf(lv); steps.forEach((b, k) => b.classList.toggle("in", k <= n)); };
+  const reset = cur && h("button", { type: "button", class: "pk-reset", onclick: () => { closeFloat(); setChatSetting("effort", null); } }, t("Use default"));
+  const line = h("div", { class: "pk-steps", role: "group", "aria-label": t("Effort"), onpointerleave: () => say(cur) }, steps);
   say(cur);
-  return [head, chips, note];
+  return [h("div", { class: "pk-line" }, h("span", null, t("Effort")), value), line, reset || ""];
 }
 function openEffortMenu() {
   const em = effectiveModel();
@@ -432,11 +451,12 @@ function openEffortMenu() {
   openModelMenu(undefined, "effort");
 }
 
-function openModeMenu(anchor = $("#chat-mode-btn")) {
+function openModeMenu(anchor = $("#chat-mode-btn"), back = null) {
   const s = chatSettings(), em = effectiveModel(), modes = modeList();
   if (!modes.length) return;
   const base = (ui.chat.meta && !ui.chat.meta.mode && ui.chat.meta.mode_actual) || (info() && info().permission_mode) || "default";
-  const panel = h("div", { class: "picker", role: "menu", "aria-label": t("Permission mode") }, h("div", { class: "pk-head" }, t("Permission mode"), h("span", { class: "pk-head-hint" }, t("Shift+Tab to switch"))));
+  const panel = h("div", { class: "picker", role: "menu", "aria-label": t("Permission mode") }, h("div", { class: "pk-head" },
+    back && h("button", { type: "button", class: "pk-back", "aria-label": t("Back"), onclick: back }, icon("chevLeft")), t("Permission mode"), h("span", { class: "pk-head-hint" }, t("Shift+Tab to switch"))));
   modes.forEach((mi, n) => {
     const noAuto = mi.id === "auto" && agentOf().protocol === "claude" && !em.auto;
     const item = pickerItem({ label: mi.label, desc: noAuto ? t("{name} has no auto mode", { name: em.name }) : mi.desc, on: s.mode === mi.id,
@@ -512,12 +532,13 @@ function openContextPanel(anchor = $("#chat-ctx-btn")) {
   const { c, p, known } = contextUse();
   const lim = (ui.claude && ui.claude.limits) || {};
   const acct = info() && info().account;
-  const bar = (p, cls = "") => h("div", { class: "cx-bar " + cls }, h("i", { style: `width:${Math.round(Math.min(1, p) * 100)}%` }));
-  const win =(key, label) => {
+  const level = (p) => (p >= 0.9 ? "bad" : p >= 0.7 ? "warn" : "");
+  // a line each: its name, how much is used, and under them the bar with when it starts anew
+  const row = (name, val, p, note) => h("div", { class: "cx-row" }, h("div", { class: "cx-line" }, h("span", null, name), h("span", { class: "cx-val" }, val)),
+    h("div", { class: "cx-bar " + level(p) }, h("i", { style: `width:${Math.round(Math.min(1, p) * 100)}%` })), note && h("div", { class: "cx-sub" }, note));
+  const win = (key, label) => {
     const w = (lim.windows || {})[key];
-    if (!w) return null;
-    return h("div", { class: "cx-row" }, h("div", { class: "cx-line" }, h("span", null, label), h("span", { class: "cx-val" }, `${Math.round(w.utilization * 100)}%`)),
-      bar(w.utilization, w.utilization >= 0.9 ? "bad" : w.utilization >= 0.7 ? "warn" : ""), w.resetsAt && h("div", { class: "cx-sub" }, t("resets {when}", { when: resetText(w.resetsAt) })));
+    return w ? row(label, `${Math.round(w.utilization * 100)}%`, w.utilization, w.resetsAt && t("resets {when}", { when: resetText(w.resetsAt) })) : null;
   };
   // other agents' windows (Codex's 30-day one on a free plan) by their length
   const otherWins = Object.entries(lim.windows || {}).filter(([k, w]) => !["five_hour", "seven_day"].includes(k) && w && w.minutes)
@@ -526,23 +547,20 @@ function openContextPanel(anchor = $("#chat-ctx-btn")) {
   const hasWins = Object.keys(lim.windows || {}).length > 0;   // a boolean: `{}`'s count 0 must not render as "0"
   const send = (cmd) => { closeFloat(); sendChat(cmd); };
   const canAsk = !!(ui.chat.id && ui.chat.meta && ui.chat.meta.session_id && !ui.chat.meta.archived);
+  const act = (ico, label, cmd) => h("button", { type: "button", class: "menu-item", disabled: !canAsk, onclick: () => send(cmd) }, icon(ico), h("span", { class: "mi-label" }, label), h("span", { class: "mi-hint" }, cmd));
   const panel = h("div", { class: "cx-pop", role: "dialog", "aria-label": t("Context and usage") },
-    h("div", { class: "pk-head" }, t("Context")),
     known
-      ? h("div", { class: "cx-row" }, h("div", { class: "cx-line" }, h("span", null, `${fmtK(c.used)} / ${fmtK(c.window)} tokens`), h("span", { class: "cx-val" }, `${Math.round(p * 100)}%`)),
-        bar(p, p >= 0.9 ? "bad" : p >= 0.7 ? "warn" : ""), h("div", { class: "cx-sub" }, p >= 0.7 ? t("Nearly full: compacting frees room, and {agent} keeps the key points", { agent: agentOf().short }) : t("When it's full, {tool} compacts it automatically", { tool: agentOf().name })))
-      : c && c.compacted
-        ? h("div", { class: "cx-row" }, h("div", { class: "cx-line" }, h("span", null, t("Compacted")), c.window > 0 ? h("span", { class: "cx-val" }, t("window {size}", { size: fmtK(c.window) })) : null),
-          bar(0), h("div", { class: "cx-sub" }, t("Usage updates after the next reply.")))
-        : h("div", { class: "cx-sub" }, t("Send a message to see how much context this chat uses.")),
+      ? row(t("Context"), `${fmtK(c.used)} / ${fmtK(c.window)} · ${Math.round(p * 100)}%`, p, p >= 0.7 && t("Nearly full: compacting frees room, and {agent} keeps the key points", { agent: agentOf().short }))
+      : c && c.compacted ? row(t("Context"), c.window > 0 ? t("window {size}", { size: fmtK(c.window) }) : "", 0, t("Compacted") + " · " + t("Usage updates after the next reply."))
+        : row(t("Context"), "", 0, t("Send a message to see how much context this chat uses.")),
     isClaude && h("div", { class: "cx-acts" },   // Claude Code's own slash commands
-      h("button", { type: "button", class: "btn sm", disabled: !canAsk, onclick: () => send("/compact") }, icon("compress"), t("Compact context")),
-      h("button", { type: "button", class: "btn sm ghost", disabled: !canAsk, onclick: () => send("/context") }, t("Details"))),
-    hasWins ? h("div", { class: "pk-head" }, t("Plan usage")) : null,
+      act("compress", t("Compact context"), "/compact"), act("list", t("Details"), "/context")),
+    hasWins || acct && acct.plan ? h("div", { class: "menu-sep" }) : null,
+    hasWins || acct && acct.plan ? h("div", { class: "pk-head" }, t("Plan usage"), acct && acct.plan && h("span", { class: "pk-tag" }, acct.plan)) : null,
     win("five_hour", t("Last 5 hours")), win("seven_day", t("This week")), ...otherWins,
-    hasWins || !["claude", "codex"].includes(agentOf().protocol) ? null : h("div", { class: "cx-sub" }, t("Plan usage shows after the first reply.")),
-    acct && acct.plan ? h("div", { class: "cx-foot" }, [acct.plan, acct.email].filter(Boolean).join(" · ")) : null);
-  openFloat(anchor, panel, { place: "top", align: "end", minWidth: 270, focus: panel.querySelector("button:not(:disabled)") });
+    hasWins || !["claude", "codex"].includes(agentOf().protocol) ? null : h("div", { class: "cx-sub cx-none" }, t("Plan usage shows after the first reply.")),
+    acct && acct.email ? h("div", { class: "cx-foot" }, acct.email) : null);
+  openFloat(anchor, panel, { place: "top", align: "end", focus: panel.querySelector("button:not(:disabled)") });
 }
 
 // ---------------------------------------------------------------- drafts
@@ -788,6 +806,7 @@ const CHAT_STATES = { running: "{agent} is replying", waiting: "{agent} is waiti
 const chatStateText = (state, id) => t(CHAT_STATES[state], { agent: agentShortOf(id) });
 function chatMark(state, id) {
   if (!state) return null;
+  if (state === "idle") return h("span", { class: "chat-mark idle", "aria-hidden": "true" });
   return h("span", { class: "chat-mark " + state, title: chatStateText(state, id), "aria-label": chatStateText(state, id) });
 }
 // replies that ended in a chat the user wasn't in, kept per viewer until that chat is opened
@@ -813,8 +832,8 @@ function renderChatSelect() {
   const opt = (c) => {
     const state = chatState(c.id);
     return { value: c.id, label: (c.archived ? t("Archived") + " · " : "") + (c.title || t("New chat")), group: mixed ? (inToolFolder(c) ? t("In {name}'s folder", { name: chatPlace(c) }) : "Resume Studio") : undefined,
-      hint: manyAgents ? `${agentOf(agentOfChat(c)).short} · ${relTime(c.updated)}` : relTime(c.updated), hintClass: "chat-time-hint",
-      mark: state ? () => chatMark(state, c.id) : null, tip: state ? chatStateText(state, c.id) : undefined };
+      hint: manyAgents ? `${agentOf(agentOfChat(c)).short} · ${relTime(c.updated)}` : relTime(c.updated),       // every chat has its sign, the quiet ones too: a slot left empty read as something missing (user, 2026-12-29)
+      mark: () => chatMark(state || "idle", c.id), tip: state ? chatStateText(state, c.id) : undefined };
   };
   sel.setOptions([...list.filter((c) => !inToolFolder(c)), ...list.filter(inToolFolder)].map(opt), ui.chat.id);
   $("#chat-more").disabled = !ui.chat.id;
@@ -2178,7 +2197,7 @@ function quoteInto(text) {
 }
 
 function wireChat() {
-  ui.w.chat = uiSelect({ id: "chat-select", cls: "grow", label: t("Chats"), placeholder: t("No chats yet"), menuWidth: 340, marks: true, onChange: (id) => openChat(id),
+  ui.w.chat = uiSelect({ id: "chat-select", cls: "grow", label: t("Chats"), placeholder: t("No chats yet"), within: ".pane.left", marks: true, onChange: (id) => openChat(id),
     // a longer list is searched, by the chats' names and by what was said in them
     search: (list) => list.length > 6, searchPlaceholder: t("Search chats"), searchMoreMin: 2,
     searchMore: async (q) => (await api("GET", "/api/chats/search?q=" + encodeURIComponent(q))).found });

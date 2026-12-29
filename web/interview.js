@@ -1008,7 +1008,7 @@ function renderInterviewTools(el) {
   for (const iv of ivList().filter((x) => !ivIsGeneral(x) && (x.info || {}).gone))
     opts.push({ value: iv.id, label: t("A deleted application"), desc: t("{n} question", { n: ivCount(iv.questions) }, "{n} questions"),
       group: t("Deleted applications"), mark: () => icon("archive") });
-  const pick = uiSelect({ id: "iv-pick", label: t("Interview"), value: IV.cur, menuWidth: 380, search: true, marks: true, cls: "iv-pick",
+  const pick = uiSelect({ id: "iv-pick", label: t("Interview"), value: IV.cur, search: true, marks: true, cls: "iv-pick",
     searchPlaceholder: t("Search a company or a role"), options: opts,
     onChange: async (v) => {
       await ivFlushAll();

@@ -247,9 +247,9 @@ function dbvEdit(td, p, row) {
       const shown = (p.options() || []).filter((o) => !q || o.label.toLowerCase().includes(q.toLowerCase()));
       list.replaceChildren(...shown.map(opt),
         ...(q && !shown.some((o) => o.value === q) ? [h("button", { type: "button", role: "option", class: "lb-opt dbv-newopt", "data-value": q,
-          onclick: () => { closeFloat(); done(q); } }, h("span", { class: "lb-check" }, icon("plus")), t("Add “{name}”", { name: q }))] : []),
+          onclick: () => { closeFloat(); done(q); } }, h("span", { class: "lb-check lead" }, icon("plus")), t("Add “{name}”", { name: q }))] : []),
         ...(cur && !q ? [h("button", { type: "button", role: "option", class: "lb-opt dbv-clearopt", onclick: () => { closeFloat(); done(""); } },
-          h("span", { class: "lb-check" }, icon("x")), t("Clear"))] : []));
+          h("span", { class: "lb-check lead" }, icon("x")), t("Clear"))] : []));
     };
     input.addEventListener("input", fill);
     input.addEventListener("keydown", (e) => {
@@ -361,7 +361,7 @@ function dbvViewMenu(anchor, o, tb, v, repaint) {
       tb.active = tb.views[0].id;
       dbvSave(o.table, repaint);
     } },
-  ], { minWidth: 210 });
+  ]);
 }
 
 const dbvBoardProp = (props, v) => props.find((p) => p.key === v.group && p.type === "select");
@@ -409,7 +409,7 @@ function dbvFilterAdd(anchor, o, view, repaint) {
     view.filters = [...(view.filters || []), f];
     dbvSave(o.table, repaint);
     requestAnimationFrame(() => { const chip = [...document.querySelectorAll(`.dbv-chip[data-key="${CSS.escape(p.key)}"]`)].pop(); if (chip) dbvFilterPanel(chip, o, view, f, repaint); });
-  } }))], { minWidth: 200 });
+  } }))]);
 }
 
 function dbvFilterPanel(anchor, o, view, f, repaint) {
@@ -493,7 +493,7 @@ function dbvGroupMenu(anchor, o, view, repaint) {
   openMenu(anchor, [{ header: t("Group by") },
     ...can.map((p) => ({ label: p.label, icon: view.group === p.key ? "check" : TYPE_ICONS[p.type], onClick: () => { view.group = p.key; view.folded = []; dbvSave(o.table, repaint); } })),
     view.layout !== "board" && "sep",
-    view.layout !== "board" && { label: t("No grouping"), icon: view.group ? "x" : "check", onClick: () => { view.group = ""; dbvSave(o.table, repaint); } }], { minWidth: 200 });
+    view.layout !== "board" && { label: t("No grouping"), icon: view.group ? "x" : "check", onClick: () => { view.group = ""; dbvSave(o.table, repaint); } }]);
 }
 
 function dbvPropsPanel(anchor, o, view, repaint) {
@@ -549,7 +549,7 @@ function dbvHeadMenu(th, o, view, col, repaint) {
         : { label: at === 1 ? t("Freeze this column") : t("Freeze up to this column"), icon: "columns", onClick: () => { view.freeze = at; dbvSave(o.table, repaint); } };
     })(),
     p.type !== "title" && { label: t("Hide this column"), icon: "eyeOff", onClick: () => setCol((c) => { c.hidden = true; }) },
-  ], { minWidth: 200 });
+  ]);
 }
 
 // ---------------------------------------------------------------- the table layout
@@ -1368,7 +1368,7 @@ function dbvRowMenu(e, o) {
   while (items.length && items[items.length - 1] === "sep") items.pop();
   at.classList.add("dbv-ctx");
   DBV.ctx = { table: o.table, id: at.dataset.id };
-  openMenu(pointAnchor(e.clientX, e.clientY), items, { minWidth: 200, onClose: () => {
+  openMenu(pointAnchor(e.clientX, e.clientY), items, { onClose: () => {
     DBV.ctx = null;
     document.querySelectorAll(".dbv-ctx").forEach((x) => x.classList.remove("dbv-ctx"));
   } });

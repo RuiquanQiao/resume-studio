@@ -815,7 +815,7 @@ STATES = [
           prepare=lambda c: (keep_version(c), c.server.req("DELETE", "/api/subsets/RES-TECH-EN"))),
     State("resume, the layout panel", click("#layout-toggle"), ["#layout-panel:not(.hidden)"]),
     *[State(f"settings, {at}", then(js(f"() => openSettings('{at}')"), wait(f".settings-main[data-page={at}]")), [f".settings-main {part}"])
-      for at, part in (("look", ".lk-grid"), ("apply", "#daily-scan"), ("data", ".data-path"))],
+      for at, part in (("look", ".lk-grid"), ("apply", "#daily-scan"), ("data", ".st-rows dd"))],
     State("settings, largest text", js("() => { paintLook({ text: 'lg', look: 'things' }); openSettings('look'); }"), [".settings-main .lk-grid"]),
     # the other states wear the first style; these wear each of the rest, one of them with the largest text
     *[State(f"{ws}, in the style {look}", then(js(f"() => {{ paintLook({{ look: '{look}', text: '{text}' }}); setWorkspace('{ws}'); }}"), wait(shown)), [shown],
@@ -851,7 +851,15 @@ STATES = [
             ui.claude.agents = agentList().map((a) => a.id === "pi" ? { ...a, installed: false } : a.id === "qwen" ? { ...a, signed_in: false } : a);
             renderPickers(); openAgentMenu(); }""")), [".float.picker .pk-tag", ".float.picker .pk-more"]),
     State("chat, the model and effort menu", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started && ui.claude && ui.claude.info"),
-                                                  js("() => openModelMenu()")), [".float.picker .pk-chip"]),
+                                                  js("() => openModelMenu()")), [".float.picker .pk-step"]),
+    State("chat, the permission modes from the model menu", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started && ui.claude && ui.claude.info"), 
+                                                                 js("() => { openModelMenu(); document.querySelector('.pk-go').click(); }")), [".float.picker .pk-back", ".float.picker .pk-desc"]),
+    State("chat, context and usage", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started && ui.claude && ui.claude.info"), js("""() => {
+            const now = Date.now() / 1000;
+            ui.claude = { ...ui.claude, info: { ...ui.claude.info, account: { plan: 'Claude Max 20x', email: 'a.rather.long.name@students.example.edu' } },
+              limits: { windows: { five_hour: { utilization: 0.42, resetsAt: now + 7200 }, seven_day: { utilization: 0.93, resetsAt: now + 300000 } } } };
+            ui.chat.meta = { ...(ui.chat.meta || {}), context: { used: 160000, window: 1000000 } };
+            openContextPanel(); }""")), [".float.cx-pop .cx-acts .menu-item", ".float.cx-pop .cx-foot"]),
     State("chat, its actions", then(say("你好"), wait("#chat-more:not([disabled])"), lambda pg, c: pg.click("#chat-more")), [".float.menu .menu-item.danger"]),
     State("chat, a long list searched", then(wait("#chat-input"), lambda pg, c: pg.wait_for_function("() => ui.started"), js("""() => {
             ui.chat.list = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, title: "第 " + i + " 段对话，" + "名称较长时完整换行显示".repeat(3), updated: Date.now() / 1000 - 9e5 * i, session_id: "x", agent: i % 2 ? "codex" : "claude" }));

@@ -356,7 +356,7 @@ function postingView() {
   if (a.error) return [h("div", { class: "banner warn" }, icon("alert"), a.error)];
   const s = a.summary || {};
   const states = (J.data && J.data.states) || [];
-  const status = uiSelect({ id: "posting-status", cls: "state-select", label: t("Status"), menuWidth: 220, value: a.status || null,
+  const status = uiSelect({ id: "posting-status", cls: "state-select", label: t("Status"), value: a.status || null,
     placeholder: a.status_label || t("Status"),
     options: states.map((x) => ({ value: x.id, label: stateName(x.id, x.label) })),
     onChange: (v) => setPostingStatus(a.id, v) });

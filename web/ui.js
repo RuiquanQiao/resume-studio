@@ -468,16 +468,18 @@ function initTips() {
 // flips above its anchor when there is no room below and closes on outside click,
 // Escape, scrolling elsewhere or resize.
 const Float = { cur: null };
-function openFloat(anchor, panel, { place = "bottom", align = "start", minWidth = 0, onClose = null, focus = null } = {}) {
+function openFloat(anchor, panel, { place = "bottom", align = "start", minWidth = 0, within = null, hold = false, onClose = null, focus = null } = {}) {
   closeFloat();
   panel.classList.add("float");
   panel.classList.toggle("from-chat", !!(anchor.closest && anchor.closest(".pane.left")));   // the chat's type sizes (style.css)
   document.body.append(panel);
-  const f = { anchor, panel, place, align, minWidth, onClose };
+  const f = { anchor, panel, place, align, minWidth, within, onClose };
   Float.cur = f;
   if (anchor.setAttribute) anchor.setAttribute("aria-expanded", "true");
   hideTip();
   placeFloat(f);
+  // a list that is searched keeps the width it opened with: it does not shrink and grow with every letter typed
+  if (hold) { panel.style.width = Math.ceil(panel.getBoundingClientRect().width) + "px"; placeFloat(f); }
   requestAnimationFrame(() => panel.classList.add("in"));
   if (focus) focus.focus({ preventScroll: true });   // at once: the next key press must land in the panel
   return f;
@@ -485,7 +487,12 @@ function openFloat(anchor, panel, { place = "bottom", align = "start", minWidth 
 function placeFloat(f) {
   const p = f.panel, r = f.anchor.getBoundingClientRect();
   const W = innerWidth, H = innerHeight, gap = 5, pad = 8;
-  p.style.minWidth = (f.minWidth === "anchor" ? r.width : f.minWidth || 0) + "px";
+  // As wide as what it holds, never narrower than what opened it, never a width guessed for one text size and one
+  // language (docs/SETTINGS.md, Lists and menus). `within`: from the anchor to the right edge of the pane it is in.
+  const pane = f.within && f.anchor.closest && f.anchor.closest(f.within);
+  if (pane) p.style.width = p.style.maxWidth = Math.max(r.width, pane.getBoundingClientRect().right - r.left - 10) + "px";
+  const least = f.minWidth === "anchor" ? r.width : f.minWidth;
+  p.style.minWidth = least ? `max(${least}px, var(--least, 0px))` : "";   // a list's own least width (--least) counts too
   p.style.maxHeight = "";
   // never over the window's title bar (the top bar, where the minimise / maximise / close buttons sit) unless the
   // anchor is in it: a list that grew upward covered those buttons (2026-11-14)
@@ -678,7 +685,7 @@ function menuPanel(items, { cls = "" } = {}) {
 }
 function openMenu(anchor, items, opts = {}) {
   const panel = menuPanel(items, opts);
-  const f = openFloat(anchor, panel, { minWidth: 200, ...opts, focus: opts.focusFirst || byKeys ? panel.querySelector(MENU_ITEMS) : null });
+  const f = openFloat(anchor, panel, { minWidth: 160, ...opts, focus: opts.focusFirst || byKeys ? panel.querySelector(MENU_ITEMS) : null });
   f.menu = true;
   return f;
 }
@@ -784,7 +791,7 @@ function stepTo(e, all, from, upDown = true) {
 
 // ================================================================ select
 // uiSelect({id, options: [{value, label, hint, desc, group, disabled, mark}], value, onChange,
-//           placeholder, cls, title, label, place, align, menuWidth, marks})
+//           placeholder, cls, title, label, place, align, within, marks})
 // `marks`: the slot left of each option shows its `mark` (a state, as a small sign) instead of a tick; the chosen
 // one is still coloured, and the trigger shows the chosen one's mark before its label.
 // The trigger is a <button>: `el.dataset.value` mirrors the value for tests and CSS.
@@ -822,7 +829,7 @@ function uiSelect(o) {
       const sel = same(x.value, val);
       const item = h("button", { type: "button", role: "option", class: "lb-opt" + (sel ? " on" : ""), "aria-selected": String(sel),
         "data-value": x.value ?? "", disabled: x.disabled, title: x.tip, onclick: () => choose(x.value) },
-        h("span", { class: "lb-check" }, o.marks ? (x.mark ? x.mark() : null) : sel ? icon("check") : null),
+        h("span", { class: "lb-check" + (o.marks ? " lead" : "") }, o.marks ? (x.mark ? x.mark() : null) : sel ? icon("check") : null),
         h("span", { class: "lb-main" }, h("span", { class: "lb-label" }, x.label), x.desc && h("span", { class: "lb-desc" }, x.desc)),
         x.hint && h("span", { class: "lb-hint" + (x.hintClass ? " " + x.hintClass : "") }, x.hint));
       if (sel) active = item;
@@ -863,7 +870,7 @@ function uiSelect(o) {
         nodes.push(h("button", { type: "button", role: "option", tabindex: "-1", "data-value": x.value ?? "", title: x.tip,
           class: "lb-opt" + (sel ? " on" : "") + (i === active ? " sel-hl" : "") + (x.created ? " sel-create" : ""), "aria-selected": String(i === active),
           onmousedown: (e) => e.preventDefault(), onclick: () => choose(x.value) },
-        h("span", { class: "lb-check" }, x.created ? icon("plus") : o.marks ? (x.mark ? x.mark() : null) : sel ? icon("check") : null),
+        h("span", { class: "lb-check" + (o.marks || x.created ? " lead" : "") }, x.created ? icon("plus") : o.marks ? (x.mark ? x.mark() : null) : sel ? icon("check") : null),
         h("span", { class: "lb-main" }, h("span", { class: "lb-label" }, x.label), desc && h("span", { class: "lb-desc" }, desc)),
         x.hint && h("span", { class: "lb-hint" + (x.hintClass ? " " + x.hintClass : "") }, x.hint)));
       });
@@ -906,7 +913,7 @@ function uiSelect(o) {
     active = at < 0 ? 0 : at;
     paintList();
     open = true;
-    openFloat(btn, panel, { place: o.place, align: o.align, minWidth: o.menuWidth || "anchor", onClose: () => { open = false; refill = null; }, focus: input });
+    openFloat(btn, panel, { place: o.place, align: o.align, minWidth: "anchor", within: o.within, hold: true, onClose: () => { open = false; refill = null; }, focus: input });
     const act = list.querySelector(".lb-opt.sel-hl");
     if (act) act.scrollIntoView({ block: "center" });
   };
@@ -926,7 +933,7 @@ function uiSelect(o) {
       menuKeys(e, list, ".lb-opt:not(:disabled)");
     });
     open = true;
-    openFloat(btn, list, { place: o.place, align: o.align, minWidth: o.menuWidth || "anchor",
+    openFloat(btn, list, { place: o.place, align: o.align, minWidth: "anchor", within: o.within,
       onClose: () => { open = false; shown = null; }, focus: active || list.querySelector(".lb-opt:not(:disabled)") });
   };
   btn.addEventListener("click", () => (open ? closeFloat() : show()));
@@ -1038,7 +1045,7 @@ function initContextMenu() {
       field && "sep",
       field && { label: t("Select all"), icon: "selectAll", hint: "Ctrl+A", keepFocus: true, onClick: () => { field.focus(); field.select(); } },
     ];
-    openMenu({ ...pointAnchor(e.clientX, e.clientY), focus: back }, items, { minWidth: 168 });
+    openMenu({ ...pointAnchor(e.clientX, e.clientY), focus: back }, items);
   });
 }
 async function pasteInto(field) {
