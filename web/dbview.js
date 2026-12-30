@@ -46,8 +46,16 @@ const OPS_FOR = {
 };
 const TYPE_ICONS = { title: "text", text: "text", select: "option", date: "calendar", relation: "link", custom: "list" };
 
+// a column that was replaced: a saved view's sorts and filters go on with the new one; the column itself is laid out as
+// a new one is (Latest was on every table; Last updated shows only when asked for)
+const OLD_KEYS = { apps: { last: "updated" } };
 async function loadViews() {
   try { DBV.tables = await api("GET", "/api/hunt/views"); } catch (e) { DBV.tables = DBV.tables || {}; }
+  for (const [table, keys] of Object.entries(OLD_KEYS)) {
+    for (const v of (DBV.tables[table] || {}).views || []) {
+      for (const x of [...(v.sorts || []), ...(v.filters || [])]) x.key = keys[x.key] || x.key;
+    }
+  }
 }
 
 // an editor or a view panel is open: a repaint would close it, so it waits

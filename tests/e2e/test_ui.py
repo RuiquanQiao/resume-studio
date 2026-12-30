@@ -3737,12 +3737,13 @@ def test_text_not_saved_yet_stays_when_the_page_is_drawn_anew(page_all, server):
     assert pg.input_value("#company-add-site") == ""
 
     pg.evaluate(f"() => openHunt('app', '{aid}')")
-    pg.wait_for_selector(".bk-new .bk-title")
+    pg.wait_for_selector("#app-add-booked")
     quiet(pg)
+    pg.click("#app-add-booked")
     pg.fill(".bk-new .bk-title", "主管面")
     pg.click("#app-places .pl-add button:has-text('远程')")
     pg.fill("#app-places .pl-input", "亚太")
-    pg.click("#app-note-new")
+    pg.click("#app-jd")
     redraw()
     assert pg.input_value(".bk-new .bk-title") == "主管面"
     assert pg.input_value("#app-places .pl-input") == "亚太"
@@ -3903,9 +3904,9 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     wait_until(lambda: views()["apps"]["views"][0]["sorts"] == [{"key": "role", "dir": "desc"}], msg="sort saved")
     # hide a column in Properties; move one by dragging its heading; resize one by its edge
     pg.click("#dbv-apps-props")
-    pg.click(".float .dbv-proprow[data-key=last] .btn:not(.drag-handle)")
+    pg.click(".float .dbv-proprow[data-key=sent] .btn:not(.drag-handle)")
     pg.keyboard.press("Escape")
-    pg.wait_for_selector(".dbv-th[data-key=last]", state="detached")
+    pg.wait_for_selector(".dbv-th[data-key=sent]", state="detached")
     # dragged in a wide window: at 1440px the Chinese table (a size larger since 2026-11-16) scrolls sideways, and
     # bringing Referral into view slides Company under the frozen title, where nothing can be dropped on it
     size = pg.viewport_size
@@ -3925,7 +3926,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.mouse.up()
     def saved_col(key):
         return next(c for c in views()["apps"]["views"][0]["columns"] if c["key"] == key)
-    wait_until(lambda: abs(saved_col("status")["width"] - (before + 80)) <= 2 and saved_col("last")["hidden"], msg="width and hidden saved")
+    wait_until(lambda: abs(saved_col("status")["width"] - (before + 80)) <= 2 and saved_col("sent")["hidden"], msg="width and hidden saved")
     assert saved_col("role")["width"]                                           # the others keep the widths they had on screen
     assert pg.locator(".dbv-body[data-scrolls] table.sized").count() == 1
     pg.set_viewport_size(size)
@@ -4001,6 +4002,7 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.wait_for_selector(".bk-item:has-text('一面')")
     quiet(pg)   # the role page's own repaints land before the form is filled
     # on the role's page: a common one picked, a date and time, Add
+    pg.click("#app-add-booked")
     pg.click(".bk-new .bk-chip:has-text('二面')")
     no_native(pg)                                                              # no system calendar, clock or spinner
     pick_date(pg, ".bk-new .bk-day", "2030-01-15")
@@ -4030,12 +4032,16 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     wait_until(lambda: [(e.get("kind"), e["title"]) for e in booked()] == [("round1", ""), ("round2", "")], msg="booked from the page")
     assert booked()[1]["at"] == "2030-01-15 10:15"
     pg.wait_for_selector(".bk-item:has-text('二面')")
+    assert pg.locator(".bk-new").count() == 0                                  # added: its form is gone
+    pg.click("#app-add-booked")
     assert pg.evaluate("() => document.querySelector('.bk-new .bk-day').value") == ""   # no date filled in for the user
-    # its 投递, added by hand: it opens for its date; then 招满即止 from its own edit (the date goes)
+    # its 投递, added by hand, is one of the common ones; then 招满即止 from its own edit (the date goes)
     assert pg.locator(".bk-item.is-due").count() == 0
-    pg.click("#bk-add-due")
-    pick_date(pg, ".bk-edit .bk-day", "2030-01-10")
-    pg.click(".bk-edit .btn.primary")
+    assert not pg.locator(".bk-new .dl-rolling").is_visible()                  # only applying may have no date
+    pg.click(".bk-new .bk-chip:has-text('投递截止')")
+    assert pg.locator(".bk-new .dl-rolling").is_visible()
+    pick_date(pg, ".bk-new .bk-day", "2030-01-10")
+    pg.click("#bk-add")
     wait_until(lambda: due(app(a1))["at"] == "2030-01-10", msg="apply-by dated from the page")
     pg.hover(".bk-item.is-due")
     pg.click(".bk-item.is-due .btn[aria-label='修改']")
@@ -4045,7 +4051,8 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     wait_until(lambda: (due(app(a1))["at"], due(app(a1))["rolling"]) == ("", True), msg="招满即止, said by the user")
     pg.wait_for_selector(".bk-item.is-due .bk-when:has-text('招满即止')")
     server.req("PUT", f"/api/hunt/apps/{a1}", {"apply_by": "2030-01-10"})
-    # in interviews, the next round waits in the Add row; booking one moves the status forward, with Undo
+    # in interviews, the next round waits in the form; booking one moves the status forward, with Undo
+    pg.click("#app-add-booked")
     pg.wait_for_function("() => document.querySelector('.bk-new .bk-title').value === '三面'")
     server.req("POST", f"/api/hunt/apps/{a1}/status", {"status": "applied"})
     pg.wait_for_function("() => document.querySelector('.bk-new .bk-title').value === ''")
@@ -4056,6 +4063,9 @@ def test_the_tables_work_like_a_notion_database(page_all, server):
     pg.click("#toast.show:has-text('状态已改为') .btn:has-text('撤销')")
     wait_until(lambda: app(a1)["status"] == "applied", msg="undone")
     server.req("POST", f"/api/hunt/apps/{a1}/status", {"status": "interview"})
+    pg.wait_for_function("() => H.view.application.status === 'interview'")
+    quiet(pg)
+    pg.click("#app-add-booked")
     pg.wait_for_function("() => document.querySelector('.bk-new .bk-title').value === '终面'")
     assert pg.evaluate("() => { const w = document.querySelector('.bk-item').closest('.hunt-wrap'); return w.offsetWidth >= w.parentNode.clientWidth - 2; }")   # the page uses the whole pane
     pg.screenshot(path=str(ART / "hunt-role-events-light.png"))
@@ -5476,6 +5486,96 @@ def test_role_search_finds_every_word_a_row_shows(page, server):
     pg.wait_for_selector(".hunt-wrap:not(.is-page)")
 
 
+def test_a_roles_progress_is_one_card_with_what_is_ahead_and_what_is_over(page, server):
+    """User, 2026-12-30: Events and Progress on a role's page were two cards for one thing. One card: what is ahead,
+    soonest first, then the history, where a round that is over stands among the other lines by its day."""
+    import datetime
+    pg = page
+    hunt = server.inst.hunt
+    day = lambda n: (datetime.date.today() + datetime.timedelta(n)).isoformat()  # noqa: E731
+    hunt.add_company({"name": "进度测试公司"})
+    aid = hunt.add_application("进度测试公司", {"role": "研发岗"})["id"]
+    hunt.set_status(aid, "applied", on=day(-20))
+    hunt.add_note(aid, "笔试已提交", on=day(-10))
+    for title, at in (("终面", day(9)), ("二面", day(2) + " 14:30"), ("一面", day(-5) + " 10:00"), ("笔试", day(-15))):
+        hunt.add_booked(aid, {"title": title, "at": at})
+    hunt.add_booked(aid, {"title": "投递截止", "at": day(1)})
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('app', '{aid}')")
+    pg.wait_for_selector("#app-ahead .bk-item")
+    names = lambda box: pg.eval_on_selector_all(f"{box} .bk-item b", "(xs) => xs.map((x) => x.textContent)")  # noqa: E731
+    assert names("#app-ahead") == ["二面", "终面", "投递截止"]                       # applied to: its closing date asks for nothing
+    assert names("#app-past") == ["一面", "笔试"]
+    past = pg.eval_on_selector_all("#app-past li", "(xs) => xs.map((x) => x.textContent)")
+    where = lambda word: next(i for i, x in enumerate(past) if word in x)  # noqa: E731
+    assert where("10:00") < where("笔试已提交") < past.index(next(x for x in past if x.startswith("笔试") and "已提交" not in x)) < len(past) - 1
+    assert pg.locator(".bk-new, .tl-new").count() == 0                              # nothing to fill in until asked for
+    # each part adds its own; a round that is over is edited where it stands
+    pg.click("#app-add-note")
+    focus_is(pg, "() => document.activeElement.id", "app-note-new")
+    pg.keyboard.type("电话沟通")
+    pg.evaluate("() => loadHunt({ quiet: true }).then(() => paintHunt())")
+    assert pg.input_value("#app-note-new") == "电话沟通"
+    pg.keyboard.press("Control+Enter")
+    wait_until(lambda: any(e["note"] == "电话沟通" for e in hunt.events(aid)), msg="note added")
+    pg.wait_for_selector(".tl-new", state="detached")
+    pg.hover("#app-past .bk-item >> nth=0")
+    pg.click("#app-past .bk-item >> nth=0 >> .btn[aria-label='修改']")
+    pg.fill("#app-past .bk-edit .bk-where", "线上")
+    pg.press("#app-past .bk-edit .bk-where", "Enter")
+    pg.wait_for_selector("#app-past .bk-more:has-text('线上')")
+    # nothing ahead: the table's Next step cell opens the page with the form ready
+    b = hunt.add_application("进度测试公司", {"role": "测试岗"})["id"]
+    pg.evaluate("() => loadHunt({ quiet: true })")
+    pg.evaluate(f"() => openEvents(H.data.applications.find((x) => x.id === '{b}'))")
+    focus_is(pg, "() => document.activeElement.classList.contains('bk-title')")
+    pg.keyboard.press("Escape")
+    pg.wait_for_selector(".bk-new", state="detached")
+    no_native(pg)
+
+
+def test_applying_and_the_directory_are_fetched_before_they_are_opened(page, server):
+    """User, 2026-12-30: could the tables load faster, the employer directory above all? What each shows first is asked
+    for ahead: Applying's while another workspace is open, the directory's while the companies are."""
+    pg = page
+    server.inst.hunt.add_company({"name": "预先读取测试公司"})
+    pg.evaluate("() => { H.data = null; setWorkspace('resume'); }")
+    pg.reload()
+    pg.wait_for_function("() => typeof ui !== 'undefined' && ui.started && H.data")
+    assert pg.evaluate("() => W.ws !== 'fill' && !DIR.data")
+    pg.evaluate("() => { setWorkspace('fill'); return setHuntTab('companies'); }")
+    pg.wait_for_function("() => DIR.data && DIR.rows.length === 50 && !H.page")
+    asked = []
+    pg.on("request", lambda r: "/api/hunt/directory?" in r.url and asked.append(r.url))
+    assert pg.evaluate("() => { openHunt('directory', 'all'); return new Promise((ok) => requestAnimationFrame(() => setTimeout(() => ok(document.querySelectorAll('#dir-list [role=list] .dir-row').length), 0))); }") == 50
+
+
+def test_latest_leaves_the_progress_table_and_a_saved_sort_by_it_stays(page, server):
+    """User, 2026-12-30: Latest ("Applied → Interview") said the Status over again. It is Last updated now, shown only
+    when asked for, on tables saved with Latest too; their sort by it goes on."""
+    pg = page
+    hunt = server.inst.hunt
+    hunt.add_company({"name": "列测试公司"})
+    ids = [hunt.add_application("列测试公司", {"role": r})["id"] for r in ("甲岗", "乙岗")]
+    hunt.add_note(ids[0], "更早", on="2026-01-02")
+    col = lambda k: {"key": k, "width": None, "hidden": False, "wrap": True}  # noqa: E731
+    view = {"id": "v1", "name": "Active", "layout": "table", "columns": [col("role"), col("status"), col("last"), col("events")],
+            "filters": [], "sorts": [{"key": "last", "dir": "asc"}], "group": "", "folded": []}
+    assert server.req("PUT", "/api/hunt/views/apps", {"active": "v1", "views": [view]})[0] == 200
+    pg.reload()
+    pg.wait_for_function("() => window.ui !== undefined || (typeof ui !== 'undefined' && ui.started)")
+    pg.keyboard.press("Control+3")
+    pg.evaluate("() => setHuntTab('apps')")
+    pg.wait_for_selector(".dbv-th[data-key=events]")
+    keys = pg.eval_on_selector_all(".dbv-th", "(xs) => xs.map((x) => x.dataset.key)")
+    assert "last" not in keys and "updated" not in keys and "status" in keys
+    assert pg.evaluate("() => DBV.tables.apps.views[0].sorts[0].key") == "updated"
+    pg.click("#dbv-apps-props")
+    pg.click(".float .dbv-proprow[data-key=updated] .btn:not(.drag-handle)")
+    pg.keyboard.press("Escape")
+    pg.wait_for_selector(".dbv-th[data-key=updated]")
+
+
 def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
     """User, 2026-12-18: an offer received the day before was put in today, and its time could not be changed.
     Each line of the timeline has Edit (and a note Delete): its date, time and text, with Esc and Ctrl+Enter."""
@@ -5503,11 +5603,13 @@ def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
     pg.fill(line + " .tl-note-edit", "邮件通知")
     pick_date(pg, line + " .tl-day", "2026-12-17")
     # the page drawn anew under the form (the list read again) keeps what is in it (it lost the date, 2026-12-22)
+    pg.click("#app-add-booked")
     pg.evaluate("() => { document.querySelector('.bk-new .pick-field').value = '2026-12-30'; return loadHunt({ quiet: true }).then(() => paintHunt()); }")
     assert pg.evaluate(f"() => document.querySelector(\"{line} .tl-day\").value") == "2026-12-17"
     assert pg.input_value(line + " .tl-note-edit") == "邮件通知"
     assert pg.evaluate("() => document.querySelector('.bk-new .pick-field').value") == "2026-12-30"
-    pg.screenshot(path=str(ART / "hunt-timeline-edit.png"), clip=box_of(pg.locator(".timeline")))
+    pg.screenshot(path=str(ART / "hunt-timeline-edit.png"), clip=box_of(pg.locator("#app-past")))
+    pg.focus(line + " .tl-note-edit")
     pg.keyboard.press("Control+Enter")
     wait_until(lambda: any(e["n"] == offer["n"] and e["at"].startswith("2026-12-17") and e["note"] == "邮件通知" for e in hunt.events(a["id"])),
                msg="the offer dated the day it came")
@@ -6457,8 +6559,8 @@ def test_table_values_filter_and_sort_as_they_read(page_all, server):
       y.schedule = [{ id: 'E1', kind: 'interview', at: '2030-11-05' }];
       const pass = (key, op, value, r) => dbvPass({ key, op, value }, P[key], r);
       const cos = dbvRows({ sorts: [{ key: 'fact_cap', dir: 'desc' }] }, companyProps(), H.data.companies).map((c) => c.name).join('');
-      return [pass('fit', 'empty', '', y), pass('fit', 'contains', '1', y), pass('fit', 'contains', '71', x), pass('last', 'contains', '已沟通', y),
-        pass('last', 'contains', 'T', y), pass('events', 'contains', '11月', y), cos];
+      return [pass('fit', 'empty', '', y), pass('fit', 'contains', '1', y), pass('fit', 'contains', '71', x), pass('updated', 'contains', '已沟通', y),
+        pass('updated', 'contains', 'T', y), pass('events', 'contains', '11月', y), cos];
     }""", [a1, a2])
     assert got == [True, False, True, True, False, True, "乙甲丙"]
 

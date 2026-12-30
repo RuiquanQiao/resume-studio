@@ -1339,3 +1339,20 @@ def test_a_copy_read_by_an_older_version_counts_as_read(server, data_file):
     row = next(s for s in server.req("GET", "/api/autofill")[1]["sites"] if s["id"] == "linkedin")
     v = server.req("GET", "/api/autofill/linkedin")[1]
     assert v["synced"] and v["synced_at"] == st["read_at"] and row["synced_at"] == st["read_at"]
+
+def test_the_sites_summary_only_looks_at_the_resume(server, monkeypatch):
+    """The Applying tables ask for every site's pending changes: each field of a form copied the whole resume, 35
+    copies a look on a real one, four fifths of the time the tables waited for (2026-12-30)."""
+    fill = server.inst.fill
+    server.req("PUT", "/api/facts/political", {"value": "共青团员"})
+    fill.save("linkedin", base={"items": [], "basics": {}, "skills": [], "form": {"政治面貌": "", "籍贯": ""}, "attachment": ""},
+              local={"items": [], "basics": {}, "skills": []})
+    before = json.dumps(server.inst.studio.store.load()[0], default=str, sort_keys=True)
+    copies = []
+    real = server.inst.studio.store.load
+    monkeypatch.setattr(server.inst.studio.store, "load", lambda: (copies.append(1), real())[1])
+    st, r = server.req("GET", "/api/hunt")
+    assert st == 200 and next(p for p in r["platforms"] if p["id"] == "linkedin")
+    assert any(p["section"] == "form" for p in fill.pending(fill.site("linkedin")))
+    assert not copies
+    assert json.dumps(real()[0], default=str, sort_keys=True) == before        # looked at, never changed

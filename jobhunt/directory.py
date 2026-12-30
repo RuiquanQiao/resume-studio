@@ -296,11 +296,15 @@ def _place_names() -> frozenset[str]:
     return _places
 
 
+def _has_form(key: str) -> bool:
+    return key.replace(",", "").replace("，", "").endswith(_FORM_ENDS)
+
+
 def core_name(name: str) -> str:
     """A registered name without the place in front (上海, 深圳市, a bracketed (深圳)) and the legal form behind
     (有限公司, Co., Ltd., Pty Ltd), as a key. "" for a name with no legal form (北京大学 is not 北京 + 大学) or
     when what is left is less than a trade name (two characters, three letters)."""
-    if not _key(str(name or "")).replace(",", "").replace("，", "").endswith(_FORM_ENDS):
+    if not _has_form(_key(str(name or ""))):
         return ""   # most names have no legal form: no more work (29,000 rows are matched on each search)
     k = str(name or "").casefold()
     k = re.sub(r"[（(]\s*([一-鿿]{2,8})\s*[)）]", lambda m: "" if m.group(1) in _place_names() else m.group(0), k)
@@ -392,6 +396,7 @@ class Matcher:
     def __init__(self, companies: list[dict]):
         self.by_name: dict[str, list[dict]] = {}
         self.by_core: dict[str, list[dict]] = {}
+        self._seen: dict[str, dict | None] = {}   # directory row id -> what find said: a list matches 40,000 rows a search
         for c in companies:
             for n in [c.get("name") or "", *(c.get("aliases") or [])]:
                 for index, k in ((self.by_name, _key(n)), (self.by_core, core_name(n))):
@@ -399,6 +404,14 @@ class Matcher:
                         index.setdefault(k, []).append(c)
 
     def find(self, r: dict) -> dict | None:
+        rid = r.get("id") if "_keys" in r else None   # a row of the directory in hand (one matcher, one copy of it)
+        if rid is None:
+            return self._find(r)
+        if rid not in self._seen:
+            self._seen[rid] = self._find(r)
+        return self._seen[rid]
+
+    def _find(self, r: dict) -> dict | None:
         keys = r.get("_keys")
         if keys is None:
             keys = {_key(n) for n in row_names(r)}
@@ -410,9 +423,8 @@ class Matcher:
                 if len(shared) > 1 or _borne_out(c, r, shared[0]):
                     return c
         cores = r.get("_cores")
-        if cores is None:   # worked out once per row, the first time it is matched
+        if cores is None:
             cores = {c for c in (core_name(n) for n in row_names(r)) if c}
-            r["_cores"] = cores
         # registered names on both sides. Never the row's registered name against a name the company is known by:
         # a group's arm abroad is often registered under the bare group name (Northwind Japan as Northwind
         # Corporation), and the group name is how the user knows their own arm of it (2026-12-16)
@@ -433,6 +445,7 @@ class Directory:
         self.fetch = fetch
         self.log = log or self._log_file
         self.lock = threading.Lock()
+        self._reading = threading.Lock()   # one reads the files at a time: two questions at once read them all twice
         self._rows: dict[str, list[dict]] = {}   # code -> records, read once
         self._index: dict | None = None
         self.checking = False
@@ -473,9 +486,13 @@ class Directory:
 
     def rows(self, code: str) -> list[dict]:
         code = code.lower()
-        with self.lock:
-            if code in self._rows:
-                return self._rows[code]
+        got = self._rows.get(code)
+        if got is not None:
+            return got
+        with self._reading:
+            return self._rows.get(code) or self._read_rows(code)
+
+    def _read_rows(self, code: str) -> list[dict]:
         p = self._file(code)
         raw = _read_json(p) if p else None
         out: list[dict] = []
@@ -486,11 +503,16 @@ class Directory:
                 if not str(rec.get("name") or "").strip():
                     continue
                 rec["country"], rec["id"] = code, f"{code}-{i}"
-                names = [rec["name"], rec.get("full_name") or "", *(rec.get("aliases") or [])]
+                names = [str(n) for n in [rec["name"], rec.get("full_name"), *(rec.get("aliases") or [])] if n]
+                # worked out here once, not for all 40,000 rows on every search: its industries and nature as the
+                # app's own, and its names as keys (all of a row's in one pass)
+                rec["_inds"], rec["_nat"] = industries_of(rec), nature_of(rec.get("nature") or "", rec.get("parent") or "")
                 rec["_find"] = " ".join(str(x) for x in [*names, rec.get("industry"), rec.get("sub"), rec.get("business"), rec.get("hq"),
-                                                         *(n for i in industries_of(rec) for n in strength.industries()[i][:2]),
+                                                         *(n for i in rec["_inds"] for n in strength.industries()[i][:2]),
                                                          *(rec.get("cities") or [])] if x).casefold()
-                rec["_keys"] = {k for k in (_key(str(n)) for n in names if n) if k}
+                keys = _key("\0".join(names)).split("\0")
+                rec["_keys"] = {k for k in keys if k}
+                rec["_cores"] = {c for n, k in zip(names, keys) if _has_form(k) and (c := core_name(n))}
                 out.append(rec)
         with self.lock:
             self._rows[code] = out
@@ -518,9 +540,8 @@ class Directory:
         words = [w for w in str(q or "").casefold().split() if w]
         base = [r for code in ([country] if country else codes) for r in self.rows(code)
                 if all(w in r["_find"] for w in words) and (not careers or r.get("campus_site"))]
-        nat = lambda r: nature_of(r.get("nature") or "", r.get("parent") or "")  # noqa: E731
         is_in = lambda r: not industry or industry in (r.get("industries") or [])  # noqa: E731
-        hits = [r for r in base if is_in(r) and (not nature or nat(r) == nature)]
+        hits = [r for r in base if is_in(r) and (not nature or r["_nat"] == nature)]
         added = None   # of the rows the filters leave, how many are on the user's list (shown, or left out)
         if mine is not None:
             on = {id(r) for r in hits if mine.find(r)}
@@ -530,13 +551,13 @@ class Directory:
                 base = [r for r in base if not mine.find(r)]
         inds: dict[str, int] = {}
         for r in base:
-            if not nature or nat(r) == nature:
-                for i in industries_of(r):
+            if not nature or r["_nat"] == nature:
+                for i in r["_inds"]:
                     inds[i] = inds.get(i, 0) + 1
         nats: dict[str, int] = {}
         for r in base:
             if is_in(r):
-                n = nat(r)
+                n = r["_nat"]
                 nats[n] = nats.get(n, 0) + 1
         offset = max(0, int(offset or 0))
         return {"total": len(hits), "offset": offset, "rows": hits[offset:offset + max(1, min(int(limit or PAGE), MOST))],

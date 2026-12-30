@@ -459,6 +459,22 @@ and none is 招满即止.
 - **Claude** sets it with `--apply-by YYYY-MM-DD` (the field is `apply_by`), only when the posting gives a date.
   A scanned posting's closing date goes into the new role's 投递 event the same way.
 
+## 2026-12-30: one Progress card, no Latest column, tables that open at once
+
+- **The role's page had two cards for one thing**: Events (what is booked) and Progress (what happened). A round that is
+  over is history as much as "Applied" is. One card, **Progress**, in two parts: **Upcoming**, soonest first, and
+  **History**, newest first, where past rounds stand among the other lines by their day. Each part has its own button to
+  add to it (Add to schedule, Add a note); the form opens in place. "Apply by" is one of the common ones in that form.
+  An apply event of a role already applied to is kept, quiet, after what is still ahead.
+- **Status and Latest said the same thing**: Latest showed the last event, which is mostly the status change itself.
+  Status stays (it is what is filtered, grouped and dragged on the board), Next step stays, and Latest became **Last
+  updated**: only when, not shown until asked for. Saved views follow (`OLD_KEYS` in web/dbview.js): the column goes,
+  a sort or filter by it goes on.
+- **Speed**: the overview copied the whole resume once per field of every site's form (35 copies a look: 0.43 s, now
+  0.09 s); a page of the employer directory was held 1.5 s for the day's market values, which now come after the rows;
+  the user's list is matched to the directory once per change of either. The window asks for Applying's data and the
+  directory's first page before they are opened.
+
 ## 2026-10-21: booking a round moves the status
 
 The question: are the status and the events linked? They weren't: setting Interviewing booked nothing, and booking

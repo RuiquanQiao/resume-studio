@@ -294,7 +294,7 @@ class Autofill:
     def target(self, site: Site, st: dict | None = None) -> tuple[Any, str]:
         """(subset, lang) for this site: the user's choice, else ALL in the site's usual language."""
         st = self.load(site.id) if st is None else st
-        doc, _ = self.studio.store.load()
+        doc = self.studio.store.peek()   # only read
         chosen = st.get("subset_id") or st.get("version_id")   # version_id: saved before subsets were named
         if site.kind == "company":
             # what goes to the company is the subset its page says ("Filled from"), the one "Mark as sent" keeps
@@ -309,7 +309,7 @@ class Autofill:
         return subset, lang
 
     def desired(self, site: Site, st: dict | None = None) -> dict:
-        doc, _ = self.studio.store.load()
+        doc = self.studio.store.peek()   # only read
         subset, lang = self.target(site, st)
         return profile.desired(doc, subset, lang, site)
 
@@ -365,7 +365,7 @@ class Autofill:
         "value", "field" (the field it is, or None)}. A recorded match wins over the wording."""
         st = self.load(site.id) if st is None else st
         if doc is None:
-            doc, _ = self.studio.store.load()
+            doc = self.studio.store.peek()   # only read
         _, lang = self.target(site, st)
         m = (st.get("form_map") or {}).get(label) or {}
         if "value" in m:
@@ -396,7 +396,7 @@ class Autofill:
         form = (base or {}).get("form")
         if not isinstance(form, dict):
             return []
-        doc, _ = self.studio.store.load()
+        doc = self.studio.store.peek()   # only read
         out = []
         for label, now in form.items():
             t = self.form_target(site, label, st, doc)
@@ -468,7 +468,7 @@ class Autofill:
         if not isinstance(form, dict):
             return []
         pushed = st.get("form_pushed") or {}
-        doc, _ = self.studio.store.load()
+        doc = self.studio.store.peek()   # only read
         out = []
         for label, now in form.items():
             t = self.form_target(site, label, st, doc)
@@ -491,7 +491,7 @@ class Autofill:
     def attachment_want(self, site: Site, st: dict | None = None) -> dict:
         """What the site's attachment should be: {"subset", "lang", "key" (the PDF's content: changes when the resume
         does), "name" (姓名_简历.pdf)}."""
-        doc, _ = self.studio.store.load()
+        doc = self.studio.store.peek()   # only read
         subset, lang = self.target(site, st)
         v = dict(subset)
         v["lang"] = lang

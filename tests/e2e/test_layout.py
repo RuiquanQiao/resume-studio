@@ -944,9 +944,9 @@ STATES = [
     State("applying, an application's page", then(applying("apps"), click(".dbv-title >> nth=0")), ["#app-status"],
           prepare=companies),
     # the booking row's date and time: the app's own panels, never the system's (2026-12-17)
-    State("applying, an event's date being picked", then(applying("apps"), click(".dbv-title >> nth=0"), wait(".bk-new .bk-day"),
+    State("applying, an event's date being picked", then(applying("apps"), click(".dbv-title >> nth=0"), click("#app-add-booked"),
           click(".bk-new .bk-day")), [".date-pop .dp-d"], prepare=companies),
-    State("applying, an event's time being picked", then(applying("apps"), click(".dbv-title >> nth=0"), wait(".bk-new .bk-time"),
+    State("applying, an event's time being picked", then(applying("apps"), click(".dbv-title >> nth=0"), click("#app-add-booked"),
           click(".bk-new .bk-time")), [".time-pop .tp-t", ".time-pop .tp-type"], prepare=companies),
     # 2026-12-22: industries as chips and strength as points, in the table, on the page, and their pickers and dialog
     State("applying, companies with industries and strength", then(applying("companies"), wait(".str-lines"), wait(".ind-chips")),

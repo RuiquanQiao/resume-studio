@@ -1779,10 +1779,7 @@ input[type=search]::-webkit-search-cancel-button, input[type=search]::-webkit-se
 .htable .c-company .linkish { font-weight: 600; }
 .htable .c-muted { color: var(--text-2); white-space: nowrap; }
 .htable .c-alias { display: block; font-weight: 400; font-size: var(--fs-meta); color: var(--text-3); }
-.htable .c-last { min-width: 130px; max-width: 300px; }
 .htable .c-when { display: block; font-size: var(--fs-meta); color: var(--text-3); }
-.htable .c-what { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text-2); }
-.htable .c-next { min-width: 100px; max-width: 240px; color: var(--text-2); }
 .htable .c-due { display: block; font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .htable .late, .htable .late .c-due { color: var(--warn); }
 .state-chip.s-saved { color: var(--text-2); }
@@ -1912,8 +1909,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .dbv-td:not(.wrap) .dbv-title .c-main-name, .dbv-td:not(.wrap) .dbv-title .c-alias { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dbv-td.wrap .dbv-title .c-main-name { white-space: normal; overflow-wrap: anywhere; }
 .dbv-td:not(.wrap) .role-chips { overflow: hidden; text-overflow: ellipsis; }
-.dbv-in .c-last { display: block; }
-.htable.dbv .c-last, .htable.dbv .c-next { min-width: 0; max-width: none; }   /* the column's width rules here, not the old table's */
 /* a status chip in a column narrower than the chip (wrapped or not) stays in its cell: a chip is one line, so it ends
    in an ellipsis and its hover shows the rest, like every compact label (2026-11-16: "需要登录" ran 5px past a 72px
    Sign-in column the user had narrowed) */
@@ -2024,9 +2019,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .about-point b { margin-right: 6px; }
 .about-src { margin-left: 4px; font-size: var(--fs-meta); }
 .about-src a { color: var(--accent); text-decoration: none; margin-left: 2px; }
-.timeline { list-style: none; margin: 12px 0 0; padding: 0; }
+.timeline { list-style: none; margin: 0; padding: 0; }
 .timeline li { position: relative; display: flex; gap: 10px; padding: 0 0 12px 2px; }
 .timeline li::before { content: ""; position: absolute; left: 6px; top: 14px; bottom: 0; width: 1px; background: var(--line); }
+.timeline li:last-child { padding-bottom: 0; }
 .timeline li:last-child::before { display: none; }
 .tl-dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--line-strong); }
 .tl-status .tl-dot, .tl-sent .tl-dot { background: var(--accent); }
@@ -2038,9 +2034,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* a line's Edit (and a note's Delete): shown on the line under the pointer, or reached by Tab */
 .tl-acts { flex: none; display: flex; gap: 2px; margin-top: -4px; opacity: 0; transition: opacity .12s; }
 .timeline li:hover > .tl-acts, .tl-acts:focus-within { opacity: 1; }
-.tl-edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; margin: -6px 0 0; padding: 8px 10px; border-radius: var(--r); background: var(--panel-2); }
+.tl-edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; margin: -4px 0 6px; }
 .tl-edit > .row { flex-wrap: wrap; gap: 8px; }
 .tl-note-edit { width: 100%; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--panel); color: var(--text); font: inherit; resize: vertical; }
+.tl-new textarea { width: 100%; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--panel); color: var(--text); font: inherit; resize: vertical; }
 .tl-day { width: auto; min-width: 150px; }   /* the whole date shows, in any language */
 .tl-time { width: 132px; }
 .hunt-hint { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--panel-2);
@@ -2241,22 +2238,23 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 .htable .c-booked { display: block; }
 .htable .c-booked .c-when { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .htable .c-booked .c-more { display: block; font-size: var(--fs-meta); color: var(--text-3); }
-.bk-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 12px; }
-.bk-item { display: flex; align-items: flex-start; gap: 14px; padding: 9px 10px 9px 12px; }
-.bk-item + .bk-item, .bk-list > .bk-edit + .bk-item, .bk-list > .bk-item + .bk-edit { border-top: 1px solid var(--line); }
-.bk-item.past { color: var(--text-3); }
+/* the Progress card: what is ahead, then what has happened, each with its own way to add; one kind of line for both */
+.pg-part + .pg-part { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.pg-head { display: flex; align-items: center; gap: 4px; min-height: 30px; margin-bottom: 8px; }
+.pg-head h4 { margin: 0; font-size: var(--fs-body); font-weight: 600; }
+.pg-none { margin: 0; color: var(--text-3); }
+.bk-item.ahead .tl-dot { background: var(--panel); box-shadow: inset 0 0 0 2px var(--accent); }   /* not there yet: a ring */
+.bk-item.late .tl-dot { box-shadow: inset 0 0 0 2px var(--warn); }
+.bk-item.ahead .tl-head { font-size: var(--fs-body); }
+.bk-item.ahead .tl-acts { opacity: .55; }
+.bk-item.ahead:hover > .tl-acts, .bk-item.ahead > .tl-acts:focus-within { opacity: 1; }
 .bk-item.past b { font-weight: 500; }
-.bk-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.bk-when { font-size: var(--fs-meta); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.bk-when { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.bk-left, .bk-more { font-size: var(--fs-meta); color: var(--text-3); }
+.bk-item.late .bk-when, .bk-item.late .bk-left { color: var(--warn); }
 .bk-item.past .bk-when { color: var(--text-3); }
-.bk-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
-.bk-what .muted { font-size: var(--fs-meta); }
-.bk-notes { font-size: var(--fs-body); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.bk-acts { display: flex; gap: 2px; opacity: .55; }
-.bk-item:hover .bk-acts, .bk-acts:focus-within { opacity: 1; }
-.bk-new, .bk-edit { display: flex; flex-direction: column; gap: 8px; }
-.bk-edit { padding: 10px 12px; background: var(--panel-2); }
-.bk-list > .bk-edit:first-child { border-radius: var(--r) var(--r) 0 0; }
+.bk-new, .bk-edit, .tl-new { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }   /* no box of its own: its fields line up with the lines around it */
+.timeline .bk-edit { flex: 1; min-width: 0; margin: -4px 0 6px; }
 .bk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .bk-chip { height: 24px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--panel); color: var(--text-2); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
 .bk-chip:hover { background: var(--hover); color: var(--text); }
@@ -2264,13 +2262,13 @@ body[data-ws="plan"][data-chat="off"] .workspace { grid-template-columns: minmax
 /* a deadline that is no date: the role closes when it is filled (招满即止) */
 .dl-rolling { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-pill);
   background: var(--panel); color: var(--text-2); font: inherit; font-size: var(--fs-meta); cursor: pointer; white-space: nowrap; }
+.dl-rolling[hidden] { display: none; }
 .dl-rolling:hover { background: var(--hover); color: var(--text); }
 .dl-rolling.on { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 
 .dl-rolling .icon { width: 14px; height: 14px; }
-.dbv-in .c-booked .c-left { color: var(--text-3); }
+.dbv-in .c-booked .c-left { display: block; font-size: var(--fs-meta); color: var(--text-3); }
 .dbv-in .c-booked.late .c-when, .dbv-in .c-booked.late .c-left { color: var(--warn); }
-.bk-item.is-due .bk-when.muted { color: var(--text-3); }
 .bk-row { gap: 8px; flex-wrap: wrap; }
 .bk-row input, .bk-where, .bk-note { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--panel); color: var(--text); font: inherit; }
 .bk-title { flex: 1 1 200px; min-width: 140px; }

@@ -1030,13 +1030,25 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         return company_view(c["id"])
 
     # ---- the employer directory (公司库, jobhunt/directory.py): read-only, apart from the user's list ----
+    matcher_kept: dict[str, Any] = {}
+
+    def my_matcher() -> directory.Matcher:
+        """The user's companies ready to match, kept until the list or the directory changes: each search, filter and
+        "Load more" matched every row anew."""
+        key = (stat_key(hunt._file("companies.json")), directory.version(employers.index()))
+        if matcher_kept.get("key") != key:
+            matcher_kept.update(m=directory.Matcher(hunt.companies()), key=key)
+        return matcher_kept["m"]
+
     def directory_rows(rows: list[dict], mine: directory.Matcher | None = None) -> list[dict]:
         """Rows for the window, each saying whether the user's list has it already: by one of its names, as
         written or as a registered name (directory.Matcher)."""
-        mine = mine or directory.Matcher(hunt.companies())
+        mine = mine or my_matcher()
         out = []
         facts = [directory.facts_of(r) for r in rows]
-        market.want(tickers([{"facts": f} for f in facts]), wait=1.5)   # a page of rows: held briefly for today's values
+        # today's values come after the rows (the window reads the page again once they are in): held for them, every
+        # search with an unread listing in it took a second and a half (2026-12-30)
+        market.want(tickers([{"facts": f} for f in facts]))
         for r, f in zip(rows, facts):
             hit = mine.find(r)
             out.append({**directory.public(r), "nature": directory.nature_of(r.get("nature") or "", r.get("parent") or ""),
@@ -1052,7 +1064,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
             offset, limit = int(q("offset") or 0), int(q("limit") or directory.PAGE)
         except ValueError:
             offset, limit = 0, directory.PAGE
-        mine = directory.Matcher(hunt.companies())
+        mine = my_matcher()
         found = employers.search(q("q"), country=q("country"), industry=q("industry"), nature=q("nature"),
                                  careers=q("careers") in ("1", "true"), offset=offset, limit=limit,
                                  mine=mine, unadded=q("unadded") in ("1", "true"))

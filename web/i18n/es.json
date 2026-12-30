@@ -83,7 +83,6 @@
  "Add them": "Añadirlas",
  "Add to my calendar": "Añadir a mi calendario",
  "Add to the copy": "Añadir a la copia",
- "Add to the timeline": "Añadir a la cronología",
  "Add to this subset": "Añadir a este subconjunto",
  "Added": "Añadidos",
  "Added as {status}": "Añadida como {status}",
@@ -397,7 +396,6 @@
  "Evaluate: {posting}": "Evaluar: {posting}",
  "Evaluated": "Evaluada",
  "Evaluated on": "Evaluada el",
- "Events": "Citas",
  "Every entry in the current subset already has {lang}": "Todas las entradas del subconjunto actual ya tienen {lang}",
  "Every entry starts ticked; untick the ones this subset doesn't need.": "Todas las entradas empiezan marcadas; desmarca las que este subconjunto no necesite.",
  "Every interview, test and deadline as an .ics file, opened in your calendar app (Outlook…)": "Todas las entrevistas, pruebas y plazos en un archivo .ics, abierto en tu calendario (Outlook…)",
@@ -581,7 +579,6 @@
  "Last 5 hours": "Últimas 5 horas",
  "Last checked": "Última comprobación",
  "Last scanned {when}": "Último escaneo: {when}",
- "Latest": "Lo último",
  "Latin font": "Fuente latina",
  "Layout": "Diseño",
  "Leave it empty to clear it.": "Déjelo vacío para borrarlo.",
@@ -1456,7 +1453,6 @@
  "git was not found. Install Git for Windows (git-scm.com) first.": "No se encontró git. Instala antes Git for Windows (git-scm.com).",
  "goes from {site} when you push": "se quita de {site} al enviar",
  "index must be a number": "index debe ser un número",
- "interviews, tests: anything with a date": "entrevistas, pruebas: todo lo que tenga fecha",
  "is": "es",
  "is after": "es posterior a",
  "is before": "es anterior a",
@@ -1611,7 +1607,6 @@
   "{n} candidatura",
   "{n} candidaturas"
  ],
- "{n} booked": "{n} previsto(s)",
  "{n} bullet": [
   "{n} punto",
   "{n} puntos"
@@ -3381,5 +3376,10 @@
  "The breakdown can't be read right now": "No se puede leer el desglose en este momento",
  "Tools loaded on demand": "Herramientas cargadas bajo demanda",
  "MCP server instructions": "Instrucciones de servidores MCP",
- "The data file can't be read at the moment, so the content from the last time it was read is shown.": "El archivo de datos no se puede leer en este momento; se muestra el contenido de la última lectura."
+ "The data file can't be read at the moment, so the content from the last time it was read is shown.": "El archivo de datos no se puede leer en este momento; se muestra el contenido de la última lectura.",
+ "Add a note": "Añadir una nota",
+ "Add to schedule": "Añadir a la agenda",
+ "Last updated": "Última actualización",
+ "Nothing scheduled": "Sin citas previstas",
+ "Upcoming": "Próximamente"
 }

@@ -263,7 +263,7 @@ async function openHunt(kind, id, { tab = null } = {}) {
     return;
   }
   H.tab = kind === "company" || kind === "directory" ? "companies" : "apps";
-  H.page = { kind, id }; H.view = null; H.editing = null;
+  H.page = { kind, id }; H.view = null; H.editing = null; H.adding = null;
   storeHunt();
   huntGo(paintFill);
   await loadHuntPage();
@@ -320,14 +320,17 @@ function keepOpenForms(old, sc) {
   const mark = (f) => f.className + "|" + (f.dataset.id || (f.closest("li[data-n]") || { dataset: {} }).dataset.n || "");
   const now = [...sc.querySelectorAll(".tl-edit, .bk-edit, .bk-new")];
   for (const f of old.querySelectorAll(".tl-edit, .bk-edit, .bk-new")) {
-    // the row to book a round is always there: only once something is filled in it, and not after it was added
-    if (f.matches(".bk-new") && (H.booked || !(f.dataset.typed || [...f.querySelectorAll(".pick-field")].some((x) => x.value)))) continue;
+    // a new one: only once something is filled in it; else it is drawn anew, with the round that comes next now
+    if (f.matches(".bk-new") && !(f.dataset.typed || [...f.querySelectorAll(".pick-field")].some((x) => x.value))) {
+      const anew = now.find((x) => x.matches(".bk-new"));
+      if (anew && f.contains(document.activeElement)) focus = anew.querySelector(".bk-title");
+      continue;
+    }
     const spot = now.find((x) => mark(x) === mark(f));
     if (!spot) continue;
     if (f.contains(document.activeElement)) focus = document.activeElement;
     spot.replaceWith(f);
   }
-  H.booked = false;
   return focus;
 }
 function paintHuntNow(el) {
@@ -365,7 +368,7 @@ function paintHuntNow(el) {
   else body = H.tab === "companies" ? companiesTable() : H.tab === "platforms" ? platformsTable() : H.tab === "picked" ? pickedPage()
  : appsTable();
   const sc = h("div", { class: "hunt-scroll", "data-page": key }, h("div", { class: "hunt-wrap" + (H.page ? " is-page" : "") }, body));
-  if (key.startsWith("table:") && H.data) sc._stamp = huntStamp();
+  if (key.startsWith("table:") && H.data) { sc._stamp = huntStamp(); directoryAhead(); }
   reopenFolds(sc, opened);
   const refocus = old && old.dataset.page === key ? keepOpenForms(old, sc) : null;
   el.replaceChildren(huntBar(), sc);
@@ -489,9 +492,12 @@ function appProps() {
     { key: "sent", label: t("Resume sent"), type: "custom", width: 190, min: 130, get: (a) => (a.sent && a.sent.length ? sentText(a.sent[a.sent.length - 1]) : ""),
       render: (a) => h("span", { class: "c-muted c-resume" }, a.sent && a.sent.length ? sentText(a.sent[a.sent.length - 1]) : "", resumeButton(a)),
       edit: (td, a) => openSentPop(td, a) },
-    { key: "last", label: t("Latest"), type: "custom", width: 220, get: (a) => (a.last ? a.last.at : ""),
+    // when anything last happened, and only when: what it was is the Status again most of the time ("Applied → Interview"
+    // beside "Interview": the user could not tell the two columns apart, 2026-12-30). Not shown until asked for; the
+    // role's page has the whole history. Its key was "last" (dbview.js OLD_KEYS)
+    { key: "updated", label: t("Last updated"), type: "custom", width: 120, min: 90, hidden: true, get: (a) => (a.last ? a.last.at : ""),
       text: (a) => (a.last ? huntWhen(a.last.at) + " " + lastText(a.last) : ""),
-      render: (a) => a.last ? h("span", { class: "c-last" }, h("span", { class: "c-when" }, huntWhen(a.last.at)), h("span", { class: "c-what" }, lastText(a.last))) : "" },
+      render: (a) => a.last ? h("span", { class: "c-muted", title: lastText(a.last) }, huntWhen(a.last.at)) : "" },
     // one cell for one thing to do: what and when together, sorted by when (an apply with no date, 招满即止, last)
     { key: "events", label: t("Next step"), type: "custom", width: 220, get: (a) => { const e = nextSteps(a)[0]; return e ? `${e.at || "~"} ${evTitle(e)}` : ""; },
       // a filter searches the cell as it reads, and the steps after the first ("+1 more")
@@ -694,8 +700,9 @@ function nextSteps(a) {
 function daysTo(at) { return Math.round((dbvDay(at.slice(0, 10)) - dbvDay(today())) / 864e5); }
 async function openEvents(a) {   // the role's page, at its events
   await openHunt("app", a.id);
-  const box = document.querySelector(".bk-list") || document.querySelector(".bk-new");
-  if (box) box.scrollIntoView({ block: "center" });
+  if (!nextSteps(a).length) addToProgress("booked");   // nothing yet: the one thing to do there
+  const box = $("#app-ahead");
+  if (box) box.scrollIntoView({ block: "nearest" });
 }
 
 function bookedWhen(at, { weekday = true } = {}) {
@@ -712,7 +719,7 @@ function bookedCell(a) {
   const left = n === null ? null : n < 0 ? t("{n} day late", { n: -n }, "{n} days late") : n === 0 ? t("Today") : t("{n} day left", { n }, "{n} days left");
   return h("span", { class: "c-booked" + (n !== null && n < 0 ? " late" : "") }, h("b", null, evTitle(e)), " ",
     h("span", { class: "c-when" }, bookedWhenOf(e)),
-    left && h("span", { class: "c-left" }, " · " + left),
+    left && h("span", { class: "c-left" }, left),
     steps.length > 1 && h("span", { class: "c-more" }, t("+{n} more", { n: steps.length - 1 })));
 }
 // for the calendar and the Gantt chart: from when it went in (or was added) to now, or to its last event once it is over
@@ -739,7 +746,7 @@ async function bookedCall(method, path, body) {
   try {
     H.view = await api(method, path, body);
     H.editing = null;
-    H.booked = method === "POST";   // its row starts empty again
+    if (method === "POST") H.adding = null;
     paintHunt();
     loadHunt({ quiet: true });
     // booking a round moves the status forward (the server does it): say so, and offer it back
@@ -760,88 +767,136 @@ function nextRound(a) {
   return k ? t(BOOKED_KINDS[k]) : "";
 }
 
-// the card on a role's page: what is booked, each with its own edit, and an Add row like the timeline's
-function bookedCard(a) {
+// ---- the Progress card on a role's page: what is ahead (soonest first), then what has happened (newest first) ----
+// One card since 2026-12-30: Events and Progress were two, each with its own list and its own row to add to, though a
+// round that is over is as much the role's history as "Applied". Each part adds its own: a dated thing, or a note.
+function bookedForm(a, e) {   // `e`: the one being edited; none: a new one
   const base = `/api/hunt/apps/${encodeURIComponent(a.id)}/schedule`;
-  const list = a.schedule || [];
-  const builtin = CHIP_KINDS.map((k) => t(BOOKED_KINDS[k]));
-  const used = [...new Set(((H.data && H.data.applications) || []).flatMap((x) => (x.schedule || []).filter((e) => !e.kind && e.title).map((e) => e.title)))];
+  const applyBy = t(BOOKED_KINDS.apply);
+  const builtin = [...CHIP_KINDS.map((k) => t(BOOKED_KINDS[k])), ...(!e && !applyEvent(a) ? [applyBy] : [])];
+  const used = [...new Set(((H.data && H.data.applications) || []).flatMap((x) => (x.schedule || []).filter((x) => !x.kind && x.title).map((x) => x.title)))];
   const titles = [...builtin, ...used.filter((x) => !builtin.includes(x))];
-  const chips = (input) => h("div", { class: "bk-chips", role: "group", "aria-label": t("Common ones") }, titles.map((x) =>
-    h("button", { type: "button", class: "bk-chip" + (input.value === x ? " on" : ""), onclick: (e) => {
-      input.value = x;
-      for (const c of e.currentTarget.parentNode.children) c.classList.toggle("on", c === e.currentTarget);
-      input.focus();
-    } }, x)));
-  const form = (e) => {
-    const title = h("input", { type: "text", class: "bk-title", value: e ? evTitle(e) : nextRound(a), placeholder: t("What: 一面, 笔试…"), spellcheck: "false", "aria-label": t("What") });
-    // no date until one is picked: a date filled in for the user reads like a date someone said
-    const day = pickerField("date", { cls: "bk-day", value: e ? e.at.slice(0, 10) : "", label: t("Date") });
-    const time = pickerField("time", { cls: "bk-time", value: e && e.at.length > 10 ? e.at.slice(11, 16) : "", label: t("Time") });
-    const due = !!e && e.kind === "apply";   // applying: the date the posting gives, or 招满即止 when it says so
-    let rolling = due && !!e.rolling;
-    const roll = due && h("button", { type: "button", class: "dl-rolling" + (rolling ? " on" : ""), "aria-pressed": String(rolling), title: rollingText(),
-      onclick: (ev) => { rolling = !rolling; ev.currentTarget.classList.toggle("on", rolling); ev.currentTarget.setAttribute("aria-pressed", String(rolling)); if (rolling) { day.value = ""; time.value = ""; } } },
-      t("No date (until filled)"));
-    if (due) day.addEventListener("change", () => { if (day.value && rolling) roll.click(); });   // a date it closes on: not 招满即止
-    const fields = () => ({ title: title.value.trim(), at: day.value ? day.value + (time.value ? " " + time.value : "") : "", ...(due ? { rolling } : {}) });
-    title.addEventListener("input", () => { const box = title.parentNode && title.parentNode.parentNode.querySelector(".bk-chips"); if (box) for (const c of box.children) c.classList.toggle("on", c.textContent === title.value); });
-    if (!e) {   // a new one: what, when, Add
-      const add = () => {
-        const f = fields();
-        if (!f.title) { title.focus(); return; }
-        if (!day.value) { day.focus(); return; }
-        bookedCall("POST", base, f);
-      };
-      title.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) add(); });
-      const named = (ev) => { if (ev.type === "input" || ev.target.closest(".bk-chip")) ev.currentTarget.dataset.typed = "1"; };
-      return h("div", { class: "bk-new", oninput: named, onclick: named }, chips(title),
-        h("div", { class: "row bk-row" }, title, day, time, h("span", { class: "spacer" }),
-          h("button", { class: "btn sm primary", id: "bk-add", onclick: add }, icon("plus"), t("Add"))));
-    }
-    // digits only, in a plain box (no spinner arrows): how long it takes, in minutes
-    const minutes = h("input", { type: "text", inputmode: "numeric", class: "bk-min", value: e.minutes || "", placeholder: "60", spellcheck: "false", autocomplete: "off", "aria-label": t("Minutes"),
-      oninput: (ev) => { const d = ev.target.value.replace(/\D/g, "").slice(0, 4); if (d !== ev.target.value) ev.target.value = d; } });
-    const where = h("input", { type: "text", class: "bk-where", value: e.where || "", placeholder: t("Where: a room, a meeting link…"), spellcheck: "false", "aria-label": t("Where") });
-    const note = h("textarea", { rows: 2, class: "bk-note", placeholder: t("Notes: who, what to prepare…"), spellcheck: "false", "aria-label": t("Notes") }, e.note || "");
-    const save = () => {
-      const f = fields();
-      if (!f.title) { title.focus(); return; }
-      if (!day.value && !due) { day.focus(); return; }
-      bookedCall("PUT", `${base}/${encodeURIComponent(e.id)}`, { ...f, minutes: minutes.value || 0, where: where.value.trim(), note: note.value.trim() });
-    };
-    return h("div", { class: "bk-edit", "data-id": e.id }, !due && chips(title),
-      h("div", { class: "row bk-row" }, title, day, time, roll,
-        !due && h("label", { class: "bk-minl" }, minutes, h("span", { class: "muted" }, t("min")))),
-      !due && where, note,
-      h("div", { class: "row" }, h("span", { class: "spacer" }),
-        h("button", { class: "btn sm ghost", onclick: () => { H.editing = null; paintHunt(); } }, t("Cancel")),
-        h("button", { class: "btn sm primary", onclick: save }, t("Save"))));
+  const title = h("input", { type: "text", class: "bk-title", value: e ? evTitle(e) : nextRound(a), placeholder: t("What: 一面, 笔试…"), spellcheck: "false", "aria-label": t("What") });
+  const isDue = () => (e ? e.kind === "apply" : builtin.includes(applyBy) && title.value.trim() === applyBy);
+  const chips = !(e && e.kind === "apply") && h("div", { class: "bk-chips", role: "group", "aria-label": t("Common ones") }, titles.map((x) =>
+    h("button", { type: "button", class: "bk-chip", onclick: () => { title.value = x; named(); title.focus(); } }, x)));
+  // no date until one is picked: a date filled in for the user reads like a date someone said
+  const day = pickerField("date", { cls: "bk-day", value: e ? e.at.slice(0, 10) : "", label: t("Date") });
+  const time = pickerField("time", { cls: "bk-time", value: e && e.at.length > 10 ? e.at.slice(11, 16) : "", label: t("Time") });
+  // applying: the date the posting gives, or 招满即止 when it says so
+  let rolling = isDue() && !!(e && e.rolling);
+  const roll = h("button", { type: "button", class: "dl-rolling" + (rolling ? " on" : ""), "aria-pressed": String(rolling), title: rollingText(),
+    onclick: () => { rolling = !rolling; roll.classList.toggle("on", rolling); roll.setAttribute("aria-pressed", String(rolling)); if (rolling) { day.value = ""; time.value = ""; } } },
+    t("No date (until filled)"));
+  day.addEventListener("change", () => { if (day.value && rolling) roll.click(); });   // a date it closes on: not 招满即止
+  const named = () => {   // the chip it is called by, and what only applying has
+    if (chips) for (const c of chips.children) c.classList.toggle("on", c.textContent === title.value.trim());
+    roll.hidden = !isDue();
+    if (!isDue() && rolling) roll.click();
   };
-  const row = (e) => h("div", { class: "bk-item" + (bookedPast(e) ? " past" : "") + (e.kind === "apply" ? " is-due" : ""), "data-id": e.id },
-    h("span", { class: "bk-what" }, h("span", { class: "bk-line" }, h("b", null, evTitle(e)), h("span", { class: "bk-when" + (e.at ? "" : " muted") }, bookedWhenOf(e))),
-      (e.minutes || e.where) && h("span", { class: "muted" }, [e.minutes ? t("{n} min", { n: e.minutes }) : "", e.where].filter(Boolean).join(" · ")),
-      e.note && h("span", { class: "bk-notes" }, e.note)),
-    h("span", { class: "bk-acts" },
-      e.at && h("button", { class: "btn icon sm ghost", title: t("Add to my calendar"), "aria-label": t("Add to my calendar"), onclick: () => exportIcs({ app: a.id, event: e.id }) }, icon("calendar")),
-      h("button", { class: "btn icon sm ghost", title: t("Edit"), "aria-label": t("Edit"), onclick: () => { H.editing = e.id; paintHunt(); } }, icon("pen")),
-      h("button", { class: "btn icon sm ghost", title: t("Delete"), "aria-label": t("Delete"), onclick: async () => {
-        if (await modal({ title: t("Delete “{what}”?", { what: evTitle(e) }), message: bookedWhenOf(e), ok: t("Delete"), danger: true }))
-          bookedCall("DELETE", `${base}/${encodeURIComponent(e.id)}`);
-      } }, icon("trash"))));
-  return card(t("Events"), list.length ? t("{n} booked", { n: list.length }) : t("interviews, tests: anything with a date"), [
-    list.length > 0 && h("div", { class: "bk-list" }, list.map((e) => (H.editing === e.id ? form(e) : row(e)))),
-    form(null),
-    (!applyEvent(a) || list.some((e) => e.at)) && h("div", { class: "row" },
-      // made by the user, it opens for its date (or 招满即止) right away
-      !applyEvent(a) && h("button", { class: "btn sm ghost", id: "bk-add-due", onclick: async () => {
-        if (!(await bookedCall("POST", base, { kind: "apply" }))) return;
-        const due = applyEvent(H.view.application);
-        if (due) { H.editing = due.id; paintHunt(); }
-      } }, icon("plus"), t("Add “{name}”", { name: t("Apply by") })),
-      h("span", { class: "spacer" }),
-      list.some((e) => e.at) && h("button", { class: "btn sm ghost", onclick: () => exportIcs({ app: a.id }) }, icon("calendar"), t("Add all to my calendar"))),
-  ], { fold: "app-events" });
+  title.addEventListener("input", named);
+  named();
+  // digits only, in a plain box (no spinner arrows): how long it takes, in minutes
+  const minutes = e && h("input", { type: "text", inputmode: "numeric", class: "bk-min", value: e.minutes || "", placeholder: "60", spellcheck: "false", autocomplete: "off", "aria-label": t("Minutes"),
+    oninput: (ev) => { const d = ev.target.value.replace(/\D/g, "").slice(0, 4); if (d !== ev.target.value) ev.target.value = d; } });
+  const where = e && h("input", { type: "text", class: "bk-where", value: e.where || "", placeholder: t("Where: a room, a meeting link…"), spellcheck: "false", "aria-label": t("Where") });
+  const note = e && h("textarea", { rows: 2, class: "bk-note", placeholder: t("Notes: who, what to prepare…"), spellcheck: "false", "aria-label": t("Notes") }, e.note || "");
+  const close = () => { if (e) H.editing = null; else H.adding = null; paintHunt(); };
+  const save = () => {
+    const f = { title: title.value.trim(), at: day.value ? day.value + (time.value ? " " + time.value : "") : "", ...(isDue() ? { rolling } : {}) };
+    if (!f.title) { title.focus(); return; }
+    // an apply already there may be left with no date (not known yet); a new one says its date, or that it has none
+    if (!day.value && !(isDue() && (e || rolling))) { day.focus(); return; }
+    if (e) bookedCall("PUT", `${base}/${encodeURIComponent(e.id)}`, { ...f, minutes: minutes.value || 0, where: where.value.trim(), note: note.value.trim() });
+    else bookedCall("POST", base, { ...f, ...(isDue() ? { kind: "apply" } : {}) });
+  };
+  const typed = (ev) => { if (ev.type === "input" || ev.target.closest(".bk-chip")) ev.currentTarget.dataset.typed = "1"; };
+  return h("div", { class: e ? "bk-edit" : "bk-new", "data-id": e && e.id, oninput: typed, onclick: typed, onkeydown: formKeys(save, close) }, chips,
+    h("div", { class: "row bk-row" }, title, day, time, roll,
+      e && !isDue() && h("label", { class: "bk-minl" }, minutes, h("span", { class: "muted" }, t("min")))),
+    e && !isDue() && where, note,
+    h("div", { class: "row" }, h("span", { class: "spacer" }),
+      h("button", { class: "btn sm ghost", onclick: close }, t("Cancel")),
+      h("button", { class: "btn sm primary", id: e ? null : "bk-add", onclick: save }, e ? t("Save") : t("Add"))));
+}
+
+// as in any editor: Esc puts it back, Ctrl+Enter saves, and Enter does in a box of one line
+function formKeys(save, close) {
+  return (ev) => {
+    if (ev.isComposing || Float.cur) return;   // a picker open: its own Esc
+    if (ev.key === "Escape") { ev.preventDefault(); close(); }
+    else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey || ev.target.matches("input[type=text]"))) { ev.preventDefault(); save(); }
+  };
+}
+
+// one booked thing as a line of the time line: ahead, or over (`past`)
+function bookedLine(a, e, past) {
+  const url = `/api/hunt/apps/${encodeURIComponent(a.id)}/schedule/${encodeURIComponent(e.id)}`;
+  const due = e.kind === "apply";
+  const done = due && a.status !== "saved";   // applied to already: its closing date asks for nothing any more
+  const n = e.at && !past && !done ? daysTo(e.at) : null;
+  const left = n === null ? "" : n < 0 ? t("{n} day late", { n: -n }, "{n} days late") : n === 0 ? t("Today") : t("{n} day left", { n }, "{n} days left");
+  const act = (label, ic, fn) => h("button", { class: "btn icon sm ghost", title: label, "aria-label": label, onclick: fn }, icon(ic));
+  const editing = H.editing === e.id;
+  return h("li", { class: "bk-item" + (past || done ? " past" : " ahead") + (due ? " is-due" : "") + (n !== null && n < 0 ? " late" : "") + (editing ? " editing" : ""), "data-id": e.id },
+    h("span", { class: "tl-dot" }),
+    editing ? bookedForm(a, e) : h("div", { class: "tl-body" },
+      h("div", { class: "tl-head" }, h("b", null, evTitle(e)), h("span", { class: "bk-when" }, bookedWhenOf(e)), left && h("span", { class: "bk-left" }, left)),
+      (e.minutes || e.where) && h("div", { class: "bk-more" }, [e.minutes ? t("{n} min", { n: e.minutes }) : "", e.where].filter(Boolean).join(" · ")),
+      e.note && h("div", { class: "tl-note" }, e.note)),
+    !editing && h("span", { class: "tl-acts" },
+      e.at && act(t("Add to my calendar"), "calendar", () => exportIcs({ app: a.id, event: e.id })),
+      act(t("Edit"), "pen", () => { H.editing = e.id; paintHunt(); }),
+      act(t("Delete"), "trash", async () => {
+        if (await modal({ title: t("Delete “{what}”?", { what: evTitle(e) }), message: bookedWhenOf(e), ok: t("Delete"), danger: true })) bookedCall("DELETE", url);
+      })));
+}
+
+function noteForm(a) {
+  // a repaint (a refresh from the server, Claude's edits) rebuilds these, so what is typed lives in H.notes, not only in the box
+  const draft = H.notes[a.id] || (H.notes[a.id] = { text: "", on: today() });
+  const save = () => addAppNote(a, note.value, when.value);
+  const close = () => { H.adding = null; delete H.notes[a.id]; paintHunt(); };
+  const note = h("textarea", { id: "app-note-new", "data-draft": "note:" + a.id, rows: 2, placeholder: t("What happened? e.g. 笔试已交"), spellcheck: "false", "aria-label": t("Add a note"),
+    oninput: (e) => { draft.text = e.target.value; add.disabled = !draft.text.trim(); } }, draft.text);
+  // nothing to add yet: the button says so by being off, never a click that does nothing
+  const add = h("button", { class: "btn sm primary", id: "app-note-add", disabled: !draft.text.trim(), onclick: save }, t("Add"));
+  const when = pickerField("date", { id: "app-note-on", value: draft.on, label: t("When") });
+  when.addEventListener("change", () => { draft.on = when.value; });
+  return h("div", { class: "tl-new", onkeydown: formKeys(save, close) }, note,
+    h("div", { class: "row" }, when, h("span", { class: "spacer" }), h("button", { class: "btn sm ghost", onclick: close }, t("Cancel")), add));
+}
+
+function addToProgress(what) {   // its form opens with the caret in it
+  H.adding = what;
+  paintHunt();
+  const box = document.querySelector(what === "note" ? "#app-note-new" : ".bk-new .bk-title");
+  if (box) box.focus();
+}
+
+function progressCard(a, events) {
+  const list = a.schedule || [];
+  const applied = a.status !== "saved";
+  const over = (e) => (e.kind === "apply" ? applied && bookedPast(e) : bookedPast(e));
+  // what is ahead, soonest first; the apply of a role applied to already has nothing left to do: after the rest
+  const rank = (e) => (e.kind === "apply" && applied ? "1" : "0") + (e.at || "~");
+  const ahead = list.filter((e) => !over(e)).sort((x, y) => rank(x).localeCompare(rank(y)));
+  const add = (what, label) => h("button", { class: "btn sm ghost", id: what === "note" ? "app-add-note" : "app-add-booked", "aria-expanded": String(H.adding === what),
+    onclick: () => addToProgress(what) }, icon("plus"), label);
+  return card(t("Progress"), a.applied ? t("applied {date}", { date: a.applied }) : t("not applied yet"), [
+    h("section", { class: "pg-part", id: "app-ahead" },
+      h("div", { class: "pg-head" }, h("h4", null, t("Upcoming")), h("span", { class: "spacer" }),
+        list.some((e) => e.at) && h("button", { class: "btn icon sm ghost", id: "app-ics", title: t("Add all to my calendar"), "aria-label": t("Add all to my calendar"),
+          onclick: () => exportIcs({ app: a.id }) }, icon("calendar")),
+        add("booked", t("Add to schedule"))),
+      H.adding === "booked" && bookedForm(a, null),
+      ahead.length ? h("ol", { class: "timeline bk-list" }, ahead.map((e) => bookedLine(a, e, false)))
+        : H.adding !== "booked" && h("p", { class: "pg-none" }, t("Nothing scheduled"))),
+    h("section", { class: "pg-part", id: "app-past" },
+      h("div", { class: "pg-head" }, h("h4", null, t("History")), h("span", { class: "spacer" }), add("note", t("Add a note"))),
+      H.adding === "note" && noteForm(a),
+      timeline(events, [a], list.filter(over).map((e) => ({ at: e.at, line: () => bookedLine(a, e, true) })))),
+  ], { fold: "app-progress" });
 }
 
 function appsTable() {
@@ -2321,9 +2376,20 @@ async function historyModal({ target = "", name = "" } = {}) {
 // ---- the employer directory (公司库, jobhunt/directory.py): every employer of the open campus-employers database,
 // read-only and apart from the user's own list, which only gets the ones they add (2026-11-20). The server pages and
 // filters it (9,000 rows and more): the window holds one page at a time, and "Load more" adds the next.
-const DIR = { q: "", country: "", industry: "", nature: "", careers: false, unadded: false, data: null, rows: [], error: "", shownFor: null, seq: 0, timer: null, busy: new Set() };
+const DIR = { q: "", country: "", industry: "", nature: "", careers: false, unadded: false, data: null, rows: [], error: "", shownFor: null, seq: 0, timer: null, asking: null, ahead: null, busy: new Set() };
 
-async function loadDirectory({ more = false, again = false } = {}) {
+function loadDirectory(how = {}) {
+  if (how.again && !DIR.data && DIR.asking) return DIR.asking;   // its first page is on the way
+  const p = DIR.asking = askDirectory(how).finally(() => { if (DIR.asking === p) DIR.asking = null; });
+  return p;
+}
+// its first page is fetched while the companies are looked at: the server reads its 40,000 rows then, and the
+// directory opens with them (2026-12-30: "Loading…" for two to three seconds on its first look)
+function directoryAhead() {
+  if (DIR.data || DIR.asking || DIR.ahead || H.tab !== "companies") return;
+  DIR.ahead = setTimeout(() => { DIR.ahead = null; if (!DIR.data && W.ws === "fill") loadDirectory({ again: true }); }, 800);
+}
+async function askDirectory({ more = false, again = false } = {}) {
   const seq = ++DIR.seq;
   const keep = again ? Math.max(50, DIR.rows.length) : 50;   // read again: as many as are on the page, which stays where it is
   const q = new URLSearchParams({ q: DIR.q, country: DIR.country, industry: DIR.industry, nature: DIR.nature,
@@ -2355,7 +2421,7 @@ function directoryPage() {
   const failed = () => h("div", { class: "dir-none", id: "dir-failed", role: "alert" }, h("div", { class: "t" }, t("The employer directory could not be loaded")),
     h("p", null, DIR.error), h("button", { class: "btn", id: "dir-retry", onclick: (e) => { e.currentTarget.disabled = true; loadDirectory(); } }, icon("refresh"), t("Try again")));
   if (!d && DIR.error) return [backTo("companies", t("Employer directory")), failed()];
-  if (!d) { loadDirectory(); return [backTo("companies", t("Employer directory")), h("div", { class: "muted" }, t("Loading…"))]; }
+  if (!d) { loadDirectory({ again: true }); return [backTo("companies", t("Employer directory")), h("div", { class: "muted" }, t("Loading…"))]; }
   const all = d.countries.reduce((n, c) => n + c.employers, 0);
   const search = clearable(h("input", { class: "hunt-search dir-search", type: "search", id: "dir-search", value: DIR.q, spellcheck: "false",
     placeholder: t("Search by name, industry or city"), "aria-label": t("Search by name, industry or city"),
@@ -3086,14 +3152,6 @@ function appPage(v) {
     placeholder: c.subset ? t("Like the company: {name}", { name: subsetName(subsets().find((x) => x.id === c.subset)) || c.subset }) : t("Pick a subset"),
     options: subsets().filter((x) => x.id !== ALL).map((x) => ({ value: x.id, label: subsetName(x) })),
     onChange: (val) => editApp(a.id, { subset: val }) });
-  // a repaint (a refresh from the server, Claude's edits) rebuilds these, so what is typed lives in H.notes, not only in the box
-  const draft = H.notes[a.id] || (H.notes[a.id] = { text: "", on: today() });
-  const note = h("textarea", { id: "app-note-new", rows: 2, placeholder: t("What happened? e.g. 笔试已交"), spellcheck: "false",
-    oninput: (e) => { draft.text = e.target.value; add.disabled = !draft.text.trim(); } }, draft.text);
-  // nothing to add yet: the button says so by being off, never a click that does nothing
-  const add = h("button", { class: "btn sm primary", id: "app-note-add", disabled: !draft.text.trim(), onclick: () => addAppNote(a, note.value, when.value) }, icon("plus"), t("Add"));
-  const when = pickerField("date", { id: "app-note-on", value: draft.on, label: t("When") });
-  when.addEventListener("change", () => { draft.on = when.value; });
   return [
     backTo("apps", { label: c.name, go: () => openHunt("company", c.id) }, a.role),
     h("div", { class: "ed-head" }, h("h1", null, h("span", { class: "co" }, c.name, " / "), h("span", { class: "r" }, a.role)),
@@ -3104,12 +3162,7 @@ function appPage(v) {
         a.co_app && jobsReady() && { label: t("Its evaluation in {name}", { name: jobsTool().name }), icon: "bolt", onClick: () => openPosting(String(a.co_app)) },
         { label: t("What the AI changed"), icon: "history", onClick: () => historyModal({ target: a.id, name: `${c.name} / ${a.role}` }) },
         { label: t("Delete this application"), icon: "trash", danger: true, onClick: () => deleteApp(a) }], { align: "end" }) }, icon("more")))),
-    bookedCard(a),
-    card(t("Progress"), a.applied ? t("applied {date}", { date: a.applied }) : t("not applied yet"), [
-      h("div", { class: "field" }, h("label", { for: "app-note-new" }, t("Add to the timeline")), note,
-        h("div", { class: "row" }, when, h("span", { class: "spacer" }), add)),
-      timeline(v.events, [a]),
-    ], { fold: "app-progress" }),
+    progressCard(a, v.events),
     card(t("The role"), "", [
       h("div", { class: "grid2" }, hfield(t("Role"), a.role, save("role")), hfield(t("Link"), a.url, save("url"), { placeholder: "https://…", link: true })),
       huntTracks().length > 0 && h("div", { class: "field" }, h("label", null, t("Track")), appTrackPick(a).el),
@@ -3299,6 +3352,7 @@ async function addAppNote(a, text, on) {
   try {
     H.view = await api("POST", `/api/hunt/apps/${encodeURIComponent(a.id)}/note`, { note: text, on: on === today() ? "" : on });
     delete H.notes[a.id];
+    H.adding = null;
     paintHunt();
     loadHunt({ quiet: true });
   } catch (e) { toast(e.message); }
@@ -3332,8 +3386,9 @@ async function deleteApp(a) {
 // ================================================================ the timeline (newest first)
 // each line can be corrected (2026-12-18: an offer received yesterday, put in today, is dated yesterday): when it
 // happened and what it says; a note the user wrote can also be deleted
-function timeline(events, apps) {
-  if (!events.length) return h("p", { class: "muted card-p" }, t("Nothing yet."));
+// `also`: other dated lines to lay among them ([{at, line()}]: the rounds that are over)
+function timeline(events, apps, also = []) {
+  if (!events.length && !also.length) return h("p", { class: "muted card-p" }, t("Nothing yet."));
   const roles = Object.fromEntries(apps.map((a) => [a.id, a.role]));
   const many = apps.length > 1;
   const url = (e) => `/api/hunt/apps/${encodeURIComponent(e.app)}/events/${e.n}`;
@@ -3359,15 +3414,10 @@ function timeline(events, apps) {
         loadHunt({ quiet: true });
       } catch (err) { toast(err.message); }
     };
-    // as in any editor: Esc puts it back, Ctrl+Enter saves; the text (or, with none, the date) is ready to type
+    // the text (or, with none, the date) is ready to type
     if (note) setTimeout(() => { if (note.isConnected) { note.focus(); note.setSelectionRange(note.value.length, note.value.length); } });
     else setTimeout(() => { if (day.isConnected) day.focus(); });
-    const keys = (ev) => {
-      if (ev.isComposing || Float.cur) return;   // a picker open: its own Esc
-      if (ev.key === "Escape") { ev.preventDefault(); H.editing = null; paintHunt(); }
-      else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); save(); }
-    };
-    return h("div", { class: "tl-edit", onkeydown: keys }, head(e).some(Boolean) && h("div", { class: "tl-head" }, head(e)), note,
+    return h("div", { class: "tl-edit", onkeydown: formKeys(save, () => { H.editing = null; paintHunt(); }) }, head(e).some(Boolean) && h("div", { class: "tl-head" }, head(e)), note,
       h("div", { class: "row" }, day, time, h("span", { class: "spacer" }),
         h("button", { class: "btn sm ghost", onclick: () => { H.editing = null; paintHunt(); } }, t("Cancel")),
         h("button", { class: "btn sm primary", "data-tl-save": "", onclick: save }, t("Save"))));
@@ -3380,16 +3430,24 @@ function timeline(events, apps) {
       loadHunt({ quiet: true });
     } catch (err) { toast(err.message); }
   };
-  return h("ol", { class: "timeline" }, [...events].reverse().map((e) => h("li", { class: "tl-" + e.kind + (H.editing === "ev:" + e.n ? " editing" : ""), "data-n": e.n },
+  const line = (e) => h("li", { class: "tl-" + e.kind + (H.editing === "ev:" + e.n ? " editing" : ""), "data-n": e.n },
     h("span", { class: "tl-dot" }),
     H.editing === "ev:" + e.n ? editor(e) : h("div", { class: "tl-body" },
       h("div", { class: "tl-head" }, head(e),
-        h("span", { class: "tl-when", title: e.at }, e.at.endsWith("T00:00:00") ? e.at.slice(0, 10) : fmtWhen(e.at)),
+        h("span", { class: "tl-when", title: e.at }, bookedWhen(e.at.endsWith("T00:00:00") ? e.at.slice(0, 10) : e.at.slice(0, 16).replace("T", " "))),
         e.source === "chat" && h("span", { class: "tl-src" }, t("by AI"))),
       e.note && e.kind !== "sent" && h("div", { class: "tl-note" }, e.note)),
     H.editing !== "ev:" + e.n && e.n && h("span", { class: "tl-acts" },
       h("button", { class: "btn icon sm ghost", title: t("Edit"), "aria-label": t("Edit"), onclick: () => { H.editing = "ev:" + e.n; paintHunt(); } }, icon("pen")),
-      e.kind === "note" && h("button", { class: "btn icon sm ghost", title: t("Delete"), "aria-label": t("Delete"), onclick: () => remove(e) }, icon("trash"))))));
+      e.kind === "note" && h("button", { class: "btn icon sm ghost", title: t("Delete"), "aria-label": t("Delete"), onclick: () => remove(e) }, icon("trash"))));
+  // the events keep the order they are in; each other line goes before the first that is not later than it
+  const rest = [...also].sort((x, y) => y.at.localeCompare(x.at));
+  const out = [];
+  for (const e of [...events].reverse()) {
+    while (rest.length && rest[0].at.replace(" ", "T") >= e.at.slice(0, rest[0].at.length)) out.push(rest.shift().line());
+    out.push(line(e));
+  }
+  return h("ol", { class: "timeline" }, out, rest.map((x) => x.line()));
 }
 
 // ================================================================ Settings: which tracker the applications go into (saved on Done)

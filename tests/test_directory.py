@@ -504,3 +504,42 @@ def test_a_figure_from_a_published_list_keeps_its_own_period_and_page():
     assert f["revenue"] == {"value": 5000000000, "currency": "CNY", "as_of": "2025", "source": "https://e.com/top500"}
     assert f["valuation"] == {"value": 12000000000, "currency": "USD", "as_of": "2026-06", "source": "https://e.com/unicorns"} and f["funding"] == "Series D"
     assert f["employees"]["as_of"] == "2024" and "wikidata" in f["employees"]["source"]
+
+
+# ---------------------------------------------------------------- how soon it answers (2026-12-30)
+def test_a_page_of_the_directory_never_waits_for_todays_market_values(server):
+    """A page with a listing not read yet was held for a second and a half: every search was."""
+    import threading
+    import time
+    q = server.inst.hunt.quotes
+    asked, go = threading.Event(), threading.Event()
+
+    def slow(url):
+        asked.set()
+        go.wait(20)
+        return "v_sz300750=\"51~宁德时代~300750~400\";".encode("gbk")
+    q.off, q.fetch = False, slow
+    try:
+        server.req("GET", "/api/hunt/directory?country=cn&q=zzz")       # the rows read
+        t = time.perf_counter()
+        st, r = server.req("GET", "/api/hunt/directory?country=cn&limit=50")
+        assert st == 200 and len(r["rows"]) == 50
+        # answered with none of the values it held 1.5 s for: they are still being read
+        assert time.perf_counter() - t < 1 and asked.wait(5) and not go.is_set()
+    finally:
+        go.set()
+        q.off = True
+
+
+def test_the_list_is_matched_once_until_it_changes(server, monkeypatch):
+    """Each search, filter and "Load more" matched all 40,000 rows to the user's companies anew."""
+    made = []
+    real = directory.Matcher.__init__
+    monkeypatch.setattr(directory.Matcher, "__init__", lambda self, cs: (made.append(1), real(self, cs))[1])
+    for q in ("", "q=bank", "country=cn", "country=cn&offset=50"):
+        assert server.req("GET", "/api/hunt/directory?" + q)[0] == 200
+    assert len(made) == 1
+    st, c = server.req("POST", "/api/hunt/companies", {"name": "宁德时代"})
+    from urllib.parse import quote
+    st, r = server.req("GET", "/api/hunt/directory?q=" + quote("宁德时代"))
+    assert next(x for x in r["rows"] if x["name"] == "宁德时代")["added"]["id"] == c["company"]["id"]   # and at once after a change

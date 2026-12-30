@@ -3613,4 +3613,6 @@ window.addEventListener("unhandledrejection", (ev) => {
   // tests wait for this before setting a state that the first loads (chats, the evidence check, the catch-up once
   // the events connect) would overwrite
   Promise.allSettled([chats, connected]).then(() => { ui.started = true; });
+  // Applying's data, before it is opened: its tables then show at once (its first look took one to two seconds, 2026-12-30)
+  if (W.ws !== "fill") setTimeout(() => { if (!H.data && !H.loading) loadHunt({ quiet: true }); }, 300);
 })();

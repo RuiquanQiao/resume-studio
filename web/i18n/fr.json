@@ -83,7 +83,6 @@
  "Add them": "Les ajouter",
  "Add to my calendar": "Ajouter à mon agenda",
  "Add to the copy": "Ajouter à la copie",
- "Add to the timeline": "Ajouter à l'historique",
  "Add to this subset": "Ajouter à ce sous-ensemble",
  "Added": "Ajoutés",
  "Added as {status}": "Ajoutée : {status}",
@@ -397,7 +396,6 @@
  "Evaluate: {posting}": "Évaluer : {posting}",
  "Evaluated": "Évaluée",
  "Evaluated on": "Évaluée le",
- "Events": "Rendez-vous",
  "Every entry in the current subset already has {lang}": "Toutes les entrées du sous-ensemble actuel ont déjà le {lang}",
  "Every entry starts ticked; untick the ones this subset doesn't need.": "Toutes les entrées sont cochées au départ ; décochez celles dont ce sous-ensemble n'a pas besoin.",
  "Every interview, test and deadline as an .ics file, opened in your calendar app (Outlook…)": "Chaque entretien, test et date limite dans un fichier .ics, ouvert dans votre agenda (Outlook…)",
@@ -581,7 +579,6 @@
  "Last 5 hours": "5 dernières heures",
  "Last checked": "Dernière vérification",
  "Last scanned {when}": "Dernière analyse : {when}",
- "Latest": "Dernier",
  "Latin font": "Police latine",
  "Layout": "Mise en page",
  "Leave it empty to clear it.": "Laissez vide pour effacer.",
@@ -1456,7 +1453,6 @@
  "git was not found. Install Git for Windows (git-scm.com) first.": "git est introuvable. Installez d'abord Git for Windows (git-scm.com).",
  "goes from {site} when you push": "disparaît de {site} à l’envoi",
  "index must be a number": "index doit être un nombre",
- "interviews, tests: anything with a date": "entretiens, tests : tout ce qui a une date",
  "is": "est",
  "is after": "est après",
  "is before": "est avant",
@@ -1611,7 +1607,6 @@
   "{n} candidature",
   "{n} candidatures"
  ],
- "{n} booked": "{n} prévu(s)",
  "{n} bullet": [
   "{n} point",
   "{n} points"
@@ -3381,5 +3376,10 @@
  "The breakdown can't be read right now": "Le détail ne peut pas être lu pour le moment",
  "Tools loaded on demand": "Outils chargés à la demande",
  "MCP server instructions": "Instructions des serveurs MCP",
- "The data file can't be read at the moment, so the content from the last time it was read is shown.": "Le fichier de données est illisible pour le moment ; le contenu affiché est celui de la dernière lecture."
+ "The data file can't be read at the moment, so the content from the last time it was read is shown.": "Le fichier de données est illisible pour le moment ; le contenu affiché est celui de la dernière lecture.",
+ "Add a note": "Ajouter une note",
+ "Add to schedule": "Ajouter au calendrier",
+ "Last updated": "Dernière mise à jour",
+ "Nothing scheduled": "Aucune échéance prévue",
+ "Upcoming": "À venir"
 }
