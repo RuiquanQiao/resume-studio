@@ -5534,6 +5534,22 @@ def test_a_roles_progress_is_one_card_with_what_is_ahead_and_what_is_over(page, 
     no_native(pg)
 
 
+def test_a_meeting_link_wraps_inside_the_progress_card(page, server):
+    """A round's place and notes are often a meeting's address with no space in it: it stays inside its line."""
+    pg = page
+    hunt = server.inst.hunt
+    hunt.add_company({"name": "长链接测试公司"})
+    aid = hunt.add_application("长链接测试公司", {"role": "测试岗"})["id"]
+    link = "https://meeting.example.com/" + "a1b2c3d4" * 40
+    hunt.add_booked(aid, {"title": "一面", "at": "2099-01-05 10:00", "where": link, "note": link})
+    hunt.add_note(aid, link)
+    pg.keyboard.press("Control+3")
+    pg.evaluate(f"() => openHunt('app', '{aid}')")
+    pg.wait_for_selector("#app-ahead .tl-note")
+    over = pg.eval_on_selector_all("#app-ahead .tl-body, #app-past .tl-body", "(xs) => xs.map((x) => x.scrollWidth - x.clientWidth)")
+    assert len(over) >= 2 and max(over) <= 1, over
+
+
 def test_applying_and_the_directory_are_fetched_before_they_are_opened(page, server):
     """User, 2026-12-30: could the tables load faster, the employer directory above all? What each shows first is asked
     for ahead: Applying's while another workspace is open, the directory's while the companies are."""

@@ -2026,7 +2026,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .timeline li:last-child::before { display: none; }
 .tl-dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--line-strong); }
 .tl-status .tl-dot, .tl-sent .tl-dot { background: var(--accent); }
-.tl-body { flex: 1; min-width: 0; }
+.tl-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }   /* a meeting link has no space to break at */
 .tl-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: var(--fs-meta); }
 .tl-when { font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .tl-src { font-size: var(--fs-meta); color: var(--accent); }
