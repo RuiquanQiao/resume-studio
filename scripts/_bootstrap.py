@@ -1,7 +1,7 @@
 """Run every entry point inside the skill's own virtual environment.
 
-The skill never installs anything globally: dependencies live in <skill>/.venv
-and pip's cache in <skill>/.cache/pip. The first run creates them.
+The skill never installs anything globally: dependencies live in <skill>/.venv.
+The first run creates it. What pip downloads is kept in pip's own cache, one for the whole computer.
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def _install() -> None:
     quiet = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
     if not venv_python().exists():
         subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True, capture_output=True, **quiet)
-    env = {**os.environ, "PIP_CACHE_DIR": str(ROOT / ".cache" / "pip"), "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
+    env = {**os.environ, "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
     proc = subprocess.run([str(venv_python()), "-m", "pip", "install", "-q", "-r", str(REQUIREMENTS)],
                           env=env, capture_output=True, text=True, **quiet)
     if proc.returncode:

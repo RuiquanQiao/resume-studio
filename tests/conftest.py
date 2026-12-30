@@ -29,12 +29,32 @@ FAKE = Path(__file__).resolve().parent / "fake_claude.py"
 PYTEST_CACHE = ROOT / ".cache" / "pytest"   # every run's --basetemp sits in here (see pytest.ini)
 
 
+LEFT_OVER = 2 * 3600   # seconds: longer than any run takes, so what is older belongs to no run
+
+
+def remove(folder: Path, wait: float = 5):
+    """Remove a folder a program just closed was using: Windows lets go of its files a moment later, and does not
+    delete a read-only file (git's objects) until it is made writable."""
+    def writable(fn, path, _):
+        try:
+            os.chmod(path, 0o700)
+            fn(path)
+        except OSError:
+            pass
+    end = time.time() + wait
+    while folder.exists():
+        shutil.rmtree(folder, onexc=writable)
+        if time.time() > end:
+            return
+        time.sleep(0.1)
+
+
 def pytest_configure(config):
     """Keep every temp file of the run (and of tools it starts) inside the repo, and let nothing pile up.
 
     A run's TMP is <basetemp>.tmp, emptied at the start like the basetemp itself. Runs side by side
-    pass their own --basetemp=.cache/pytest/<name>; anything in .cache/pytest untouched for a day is
-    a finished run's and goes."""
+    pass their own --basetemp=.cache/pytest/<name>; a run in which everything
+    passed removes both when it ends, and what a failed or killed run left goes after two hours."""
     if sys.platform == "win32" and not os.environ.get("CI"):
         # on someone's own computer the tests take only the time its other programs leave; what a process of this
         # class starts (servers, the browser, LaTeX) is in it too
@@ -46,10 +66,10 @@ def pytest_configure(config):
     tmp = base.with_name(base.name + ".tmp")
     PYTEST_CACHE.mkdir(parents=True, exist_ok=True)
     if base.parent == PYTEST_CACHE.resolve():
-        old = time.time() - 86400
+        old = time.time() - LEFT_OVER
         for p in PYTEST_CACHE.iterdir():
             if p not in (base, tmp) and p.stat().st_mtime < old:
-                shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+                remove(p, 0) if p.is_dir() else p.unlink(missing_ok=True)
     end_browsers(base)   # an earlier run cut short leaves its browsers holding files in here
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True, exist_ok=True)
@@ -130,8 +150,13 @@ def pytest_runtest_makereport(item, call):
             pass
 
 
-def pytest_sessionfinish(session):
-    end_browsers(Path(session.config.option.basetemp or PYTEST_CACHE / "main").resolve())
+@pytest.hookimpl(trylast=True)   # after the servers and browsers of the whole run are closed
+def pytest_sessionfinish(session, exitstatus):
+    base = Path(session.config.option.basetemp or PYTEST_CACHE / "main").resolve()
+    end_browsers(base)
+    if exitstatus == 0 and base.parent == PYTEST_CACHE.resolve():
+        remove(base)
+        remove(base.with_name(base.name + ".tmp"))
 
 
 def browsers_in(base: Path) -> list[tuple[int, str]]:
@@ -224,10 +249,10 @@ def e2e_browser(p, name: str, **options):
     own Chromium elsewhere. Its profile is a new folder under .cache/pw-profiles, so two runs in one checkout never
     share one, and the browser is closed and the folder removed even when a test fails."""
     PROFILES.mkdir(parents=True, exist_ok=True)
-    old = time.time() - 86400                     # a run killed outright leaves its folder: gone after a day
+    old = time.time() - LEFT_OVER                 # a run killed outright leaves its folder
     for d in PROFILES.iterdir():
         if d.stat().st_mtime < old:
-            shutil.rmtree(d, ignore_errors=True)
+            remove(d, 0)
     profile = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=PROFILES))
     _OUR_PROFILES.append(profile)
     shell = headless_shell()
@@ -247,7 +272,7 @@ def e2e_browser(p, name: str, **options):
         try:
             ctx.close()
         finally:
-            shutil.rmtree(profile, ignore_errors=True)
+            remove(profile)
 
 
 def edge_args() -> list[str]:

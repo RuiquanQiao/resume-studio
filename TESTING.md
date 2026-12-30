@@ -81,8 +81,8 @@ Notes
 - Everything temporary stays in the repo: `.cache/` (pytest temp, Edge profile, TMP) and
   `tests/artifacts/` (screenshots). Both are git-ignored.
 - Runs side by side each pass `--basetemp=.cache/pytest/<name>` — never a new folder straight under
-  `.cache/`. A run empties its own basetemp and TMP (`<basetemp>.tmp`) at the start, and removes what
-  other runs left in `.cache/pytest/` more than a day ago. One-off scripts and copies made while
+  `.cache/`. A run empties its own basetemp and TMP (`<basetemp>.tmp`) at the start, removes both
+  when everything passed, and removes what a failed or killed run left there more than two hours ago. One-off scripts and copies made while
   checking something go in the session's scratchpad, not in `.cache/`; delete them when done.
 
 ## Layout checks (how a squeezed notice can't come back)
