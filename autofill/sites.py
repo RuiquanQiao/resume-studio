@@ -58,8 +58,8 @@ class Site:
     plain_window: bool = False
     # the user's own account page on the site, where all their resumes are listed (个人中心 / 简历管理), recorded by a
     # read: "Open {site}" goes there. Never a single resume's edit page: that address carries one resume's id, and
-    # once that resume is gone the page says 简历不存在 and saves nothing (立讯精密 on HotJob, 2026-12-17: the user
-    # filled a whole form there for nothing)
+    # once that resume is gone the page says 简历不存在 and saves nothing (seen on HotJob, 2026-12-17: a whole
+    # form was filled in there for nothing)
     account: str = ""
 
     def open_url(self, last_read: str = "") -> str:

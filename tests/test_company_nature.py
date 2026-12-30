@@ -29,7 +29,7 @@ def test_a_track_for_state_employers_takes_no_role_of_a_private_company(hunt):
     ps.settings(tracks=[ANY_IT, SOE_IT])
     trs = ps.tracks()
     assert trs[1]["natures"] == list(CN_STATE)
-    # the 2026-11-13 case: 沐瞳 (a private company in China) and its 后端开发工程师
+    # the 2026-11-13 case: 星瞳 (a private company in China) and its 后端开发工程师
     assert P.tracks_of("后端开发工程师", trs, "cn.private") == ["T1"]
     assert P.tracks_of("后端开发工程师", trs, "cn.central_soe") == ["T1", "T4"]
     assert P.tracks_of("后端开发工程师", trs, "cn.public") == ["T1", "T4"]      # a track for several natures takes each
@@ -55,7 +55,7 @@ def test_a_kind_takes_every_countrys_own_kinds_of_it_and_a_subtype_only_itself(h
 def test_the_table_and_the_picked_roles_go_by_each_companys_nature(hunt):
     ps = Postings(hunt)
     ps.settings(tracks=[SOE_IT])
-    mt = hunt.add_company({"name": "沐瞳科技", "nature": "民企"})
+    mt = hunt.add_company({"name": "星瞳科技", "nature": "民企"})
     cs = hunt.add_company({"name": "中国电信", "nature": "央企"})
     blank = hunt.add_company({"name": "某公司"})
     for c in (mt, cs, blank):
@@ -70,7 +70,7 @@ def test_the_table_and_the_picked_roles_go_by_each_companys_nature(hunt):
 
 
 def test_natures_are_kept_by_id_and_a_word_not_in_the_catalog_is_refused(hunt):
-    c = hunt.add_company({"name": "沐瞳科技"})
+    c = hunt.add_company({"name": "星瞳科技"})
     assert c["nature"] == ""
     for word, kept in (("央企", "cn.central_soe"), ("国企", "soe"), ("外企", "cn.foreign"), ("高校/科研院所", "cn.university"),
                        ("Foreign", "foreign"), ("AU.APS", "au.aps"), ("intl_org", "intl_org"), ("", "")):
@@ -86,7 +86,7 @@ def test_natures_are_kept_by_id_and_a_word_not_in_the_catalog_is_refused(hunt):
 
 
 def test_fill_needs_a_source_for_the_nature_and_leaves_the_users_own(hunt):
-    c = hunt.add_company({"name": "沐瞳科技"})
+    c = hunt.add_company({"name": "星瞳科技"})
     with pytest.raises(ValueError, match="source"):
         hunt.fill(c["id"], {"nature": "cn.private"})
     with pytest.raises(ValueError, match="source"):
@@ -101,7 +101,7 @@ def test_fill_needs_a_source_for_the_nature_and_leaves_the_users_own(hunt):
 
 def test_an_undo_puts_the_nature_back(hunt):
     h = History(hunt)
-    c = hunt.add_company({"name": "沐瞳科技"})
+    c = hunt.add_company({"name": "星瞳科技"})
     before = h.snapshot("company", c["id"])
     hunt.fill(c["id"], {"nature": "soe", "sources": {"nature": "https://example.com/wrong"}})
     e = h.record("company", c["id"], before, h.snapshot("company", c["id"]), cmd="fill")
@@ -130,7 +130,7 @@ def test_an_employer_that_takes_only_citizens_says_so_to_who_isnt_one():
     au_citizen = N.clean_work({"rights": [{"country": "au", "status": "citizen"}], "targets": "CN, AU"})
     assert au_citizen == {"rights": [{"country": "AU", "status": "citizen"}]}      # where they look: the records say it
     cn = N.clean_work({"rights": [{"country": "CN", "status": "citizen"},
-                                  {"country": "AU", "status": "work", "visa": "485", "from": "2027-07~", "until": "2029-07~"}]})
+                                  {"country": "AU", "status": "work", "visa": "485", "from": "2028-03~", "until": "2030-03~"}]})
     assert N.short_of("cn.civil", "", au_citizen) == "citizen"          # a subtype's own country, not the company's hq
     assert N.short_of("cn.civil", "", cn) == ""
     assert N.short_of("au.aps", "", cn) == "citizen"                    # a work visa isn't citizenship
@@ -144,16 +144,16 @@ def test_an_employer_that_takes_only_citizens_says_so_to_who_isnt_one():
 
 
 def test_work_rights_are_one_record_per_country_with_rough_dates():
-    """2026-11-13: one record per country (China: citizen; Australia: a 485 visa, from about 2027-07 for two
+    """2026-11-13: one record per country (China: citizen; Australia: a 485 visa, from about 2028-03 for two
     years), and a date only roughly known is kept as such (EDTF "~")."""
     w = N.clean_work({"rights": [
         {"country": "CN", "status": "citizen", "visa": "ignored", "from": "2001"},
-        {"country": "AU", "status": "work", "visa": " 485  Temporary Graduate ", "from": "2027.07~", "until": "2029-07～"},
+        {"country": "AU", "status": "work", "visa": " 485  Temporary Graduate ", "from": "2028.03~", "until": "2030-03～"},
         {"country": "AU", "status": "work"},                                 # the same twice: the first is kept
         {"country": "NZ", "status": "study", "from": "July", "until": "2026-13"},   # unreadable dates are left out
         {"country": "XX1", "status": "citizen"}, {"country": "US", "status": "tourist"}, "nonsense"]})
     assert w["rights"] == [{"country": "CN", "status": "citizen"},
-                           {"country": "AU", "status": "work", "visa": "485 Temporary Graduate", "from": "2027-07~", "until": "2029-07~"},
+                           {"country": "AU", "status": "work", "visa": "485 Temporary Graduate", "from": "2028-03~", "until": "2030-03~"},
                            {"country": "NZ", "status": "study"}]
     assert N.status(w, "NZ") == "work"                                       # a student visa's work rights count
     # a visa that ended, known exactly, no longer counts; one whose end is only rough still does
@@ -163,8 +163,8 @@ def test_work_rights_are_one_record_per_country_with_rough_dates():
     rough = N.clean_work({"rights": [{"country": "AU", "status": "work", "until": "2026~"}]})
     assert N.short_of("private", "AU", rough, today="2027-03-01") == ""
     # the first shape (lists per status, one note) reads as records
-    old = N.clean_work({"citizen": ["CN"], "visa": ["AU"], "targets": ["AU"], "note": "485 until 2028-03"})
-    assert old == {"rights": [{"country": "CN", "status": "citizen"}, {"country": "AU", "status": "work", "visa": "485 until 2028-03"}]}
+    old = N.clean_work({"citizen": ["CN"], "visa": ["AU"], "targets": ["AU"], "note": "485 until 2029-05"})
+    assert old == {"rights": [{"country": "CN", "status": "citizen"}, {"country": "AU", "status": "work", "visa": "485 until 2029-05"}]}
 
 
 def test_the_window_says_what_an_employer_asks_from_the_profile(live, data_file):
@@ -193,21 +193,21 @@ def test_the_window_says_what_an_employer_asks_from_the_profile(live, data_file)
 
 
 def test_claude_sets_and_reads_the_nature_from_its_command(live, data_file):
-    cli(data_file, "add-company", "沐瞳科技")
-    code, out = cli(data_file, "fill", "沐瞳科技", "--stdin", stdin=json.dumps({"nature": "cn.private"}))
+    cli(data_file, "add-company", "星瞳科技")
+    code, out = cli(data_file, "fill", "星瞳科技", "--stdin", stdin=json.dumps({"nature": "cn.private"}))
     assert code != 0 and "sources.nature" in out
     f = {"nature": "民企", "sources": {"nature": "https://www.qcc.com/mt"}}
-    code, out = cli(data_file, "fill", "沐瞳科技", "--stdin", stdin=json.dumps(f, ensure_ascii=False))
+    code, out = cli(data_file, "fill", "星瞳科技", "--stdin", stdin=json.dumps(f, ensure_ascii=False))
     assert code == 0 and "nature: cn.private (Private company (民企))  [https://www.qcc.com/mt]" in out
     hid = out.split("kept as change ")[1].split()[0]
     code, out = cli(data_file, "tracks", "--stdin", stdin=json.dumps({"tracks": [ANY_IT, SOE_IT]}, ensure_ascii=False))
     assert code == 0 and "only at: cn.central_soe (Central SOE (央企))" in out
     assert cli(data_file, "undo", hid)[0] == 0
-    out = cli(data_file, "show", "沐瞳科技")[1]
+    out = cli(data_file, "show", "星瞳科技")[1]
     assert "nature:" not in out.split("roles")[0] and "nature" in out.split("not filled yet:")[1].split("\n")[0]
-    assert cli(data_file, "edit-company", "沐瞳科技", "--nature", "外企")[0] == 0
-    assert "nature: cn.foreign" in cli(data_file, "show", "沐瞳科技")[1]
-    assert cli(data_file, "edit-company", "沐瞳科技", "--nature", "大厂")[0] != 0
+    assert cli(data_file, "edit-company", "星瞳科技", "--nature", "外企")[0] == 0
+    assert "nature: cn.foreign" in cli(data_file, "show", "星瞳科技")[1]
+    assert cli(data_file, "edit-company", "星瞳科技", "--nature", "大厂")[0] != 0
     helped = cli(data_file, "fill", "--help")[1]
     assert '"nature"' in helped and "Companies House" in helped and "ASIC" in helped and "企查查" in helped
     assert "au.aps" in cli(data_file, "tracks", "--help")[1]
@@ -216,10 +216,10 @@ def test_claude_sets_and_reads_the_nature_from_its_command(live, data_file):
 def test_claude_lists_the_companies_whose_nature_is_still_empty(live, data_file):
     """2026-11-14: the user asks the window's own Claude to fill every company's nature; it had no way to find the
     ones still empty but `show` on each of thousands. `list --missing nature` gives them one a line."""
-    cli(data_file, "add-company", "沐瞳科技", "--site", "https://career.mt.example/")
+    cli(data_file, "add-company", "星瞳科技", "--site", "https://career.mt.example/")
     cli(data_file, "add-company", "中国移动", "--nature", "cn.central_soe")
     code, out = cli(data_file, "list", "--missing", "nature")
-    assert code == 0 and "沐瞳科技" in out and "https://career.mt.example/" in out and "中国移动" not in out
+    assert code == 0 and "星瞳科技" in out and "https://career.mt.example/" in out and "中国移动" not in out
     assert out.strip().splitlines()[-1].startswith("1 of ")
 
 

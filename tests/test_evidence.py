@@ -170,7 +170,7 @@ def test_update_from_project_flow(server, data_file, fake_claude, repo):
     assert "feat: evaluation harness" not in r["text"]                 # the agent reads the commits itself
     assert "resume-writing.md" in r["text"]                           # and rewrites the entry by the writing rules
     assert "--lang zh" in r["text"] and "--lang en" in r["text"]       # both languages get checked
-    # the new commits only point where to look: the whole project is read and ranked (user, 2026-12-17: an update
+    # the new commits only point where to look: the whole project is read and ranked (2026-12-17: an update
     # that followed the new commits wrote about the small things)
     assert "never the whole story" in r["text"] and "git log --oneline --reverse" in r["text"] and "never just add the newest change" in r["text"]
     server.wait_idle(chat["id"])
@@ -189,7 +189,7 @@ def test_update_from_project_flow(server, data_file, fake_claude, repo):
 
 @needs_git
 def test_rewrite_writes_every_language_from_the_whole_project(server, data_file, fake_claude, repo):
-    """User, 2026-12-17: the languages are not paired bullet by bullet, so rewriting an entry means writing every
+    """2026-12-17: the languages are not paired bullet by bullet, so rewriting an entry means writing every
     language again; there was no button for it. The rewrite reads the whole project; what changed since the last
     read goes along only as a pointer. It works with nothing changed too, and counts the project as read."""
     p = str(repo).replace("\\", "/")

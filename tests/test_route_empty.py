@@ -1,5 +1,5 @@
 """A read route's "came back empty" rule (autofill/route.py): a section that had entries and now reads as empty means
-a page that signed out or a redesign. 拼多多 (2026-11-30): the online resume was still empty, the first read kept
+a page that signed out or a redesign. 2026-11-30: a site's online resume was still empty, the first read kept
 basics as {"headline": "", "about": ""}, and every "Check for updates" after it failed with "basics came back empty"
 (an empty dict of empty values counted as "had"), so the window asked the user, who was signed in, to sign in again."""
 from __future__ import annotations
@@ -44,4 +44,4 @@ def test_a_section_that_had_something_and_reads_empty_still_fails():
     with pytest.raises(route.RouteBroken):
         read(EMPTY, {"basics": {"headline": "", "about": "Builds agents."}, "items": [], "skills": []})
     with pytest.raises(route.RouteBroken):
-        read(EMPTY, {"basics": {}, "items": [{"section": "education", "fields": {"org": "ANU"}}], "skills": []})
+        read(EMPTY, {"basics": {}, "items": [{"section": "education", "fields": {"org": "HCU"}}], "skills": []})

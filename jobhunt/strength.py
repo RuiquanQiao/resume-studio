@@ -1,4 +1,4 @@
-"""What a company is in, and how strong it is, as data rather than a paragraph (user, 2026-12-22).
+"""What a company is in, and how strong it is, as data rather than a paragraph (2026-12-22).
 
 `industries`: up to 6 ids of one shared list (jobhunt/data/industries.tsv, the campus-employers database's own), the
 main one first, so a table can be grouped and the directory filtered by them. Who owns a company is its `nature`

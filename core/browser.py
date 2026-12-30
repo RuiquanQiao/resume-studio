@@ -1126,7 +1126,7 @@ class ManagedBrowser:
             pages = [t for t in reversed(self.pages) if not self._taken(t, key)]
             if self.shown and key is not None:
                 # the user can see the window: a chat's work opens a tab of its own and never takes the page the user
-                # is on (user, 2026-11-30: the AI navigated away the careers page they were reading); that page stays
+                # is on (2026-11-30: the AI navigated away the careers page they were reading); that page stays
                 # as it was in its tab. The new tab is in front, not in the background: a hidden tab isn't drawn and
                 # its timers slow to once a second, so work there stalls (a recipe push timed out), and the user
                 # watches and takes over there. Past MAX_TABS it reuses one left by finished work, never the window's
@@ -1403,7 +1403,7 @@ class ManagedBrowser:
     # window, a posting's page (read_page(unseen=True)) and a signed-out look go to a second browser of the same
     # kind with no window, closed a minute after its last read. It never gets this one's cookies: recruiting
     # systems hand out a new session token at each visit, and the second browser using the user's sign-in signed
-    # them out of the first (立讯精密 on wecruit, the same day, at every click). A posting that shows nothing to a
+    # them out of the first (seen on wecruit, the same day, at every click). A posting that shows nothing to a
     # visitor is read here, as before.
     def _background(self) -> "ManagedBrowser | None":
         if self.headless or not self.shown or self.conn is None or self.conn.closed:
@@ -1416,7 +1416,7 @@ class ManagedBrowser:
             return bg
 
     # ---- one visit at a time on a site the user is on -----------------------------
-    # Some recruiting systems keep one session per visit: 立讯精密 on wecruit (2026-12-18) signed the user out at their
+    # Some recruiting systems keep one session per visit: a site on wecruit (2026-12-18) signed the user out at their
     # next click when, a moment after they signed in, a check for updates read the site in a tab of its own. So while
     # the user has a tab open on a site, work there goes to that tab (a check or a push the user asked for, the AI) or
     # waits for them to leave it (a scan, a read nobody asked for); it never opens a second tab on the same site.

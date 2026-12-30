@@ -37,7 +37,7 @@ SCROLLED = (Path(__file__).resolve().parent / "layout_scrolled.js").read_text(en
 LOOKS = [((1280, 800), "zh"), ((1440, 900), "zh"), ((800, 860), "zh"), ((1280, 800), "en"), ((1920, 1080), "en"),
          ((1280, 800), "de")]
 # ... and once more with the side panes dragged to their widest, the middle at its 600px floor: a wide window
-# whose chat and preview were pulled open, as the user works (2026-12-15: 大纲 stacked in the outline strip,
+# whose chat and preview were pulled open (2026-12-15: 大纲 stacked in the outline strip,
 # 教育背景 in Interviews, at none of the sizes above)
 TIGHT = [((1920, 1080), "zh")]
 SQUEEZE_MIDDLE = """() => {
@@ -307,7 +307,7 @@ def ai_changes(c):
     do = lambda cmd, args: c.server.req("POST", "/api/hunt/do", {"cmd": cmd, "args": args, "chat": "layout"})[1]  # noqa: E731
     do("fill", {"ref": "C1", "fields": {
         "industry": "智能卫浴及家居制造、商用车自动驾驶、人工智能与物流科技、跨境电商、消费电子配件" * 2,
-        "aliases": ["苏州智加科技有限公司", "九牧集团有限公司", "JOMOO", "Shenzhen Sinexcel Electric Co., Ltd."],
+        "aliases": ["苏州远驰科技有限公司", "临川集团有限公司", "LINCHUAN", "Shenzhen Example Electric Co., Ltd."],
         "sources": {"industry": "https://www.example.com/front/95fb9a2da3de485698f23b46b101a99f/" + "a" * 120}}})
     aid = do("add-role", {"company": "C1", "role": "算法工程师（自动驾驶规划控制方向，2027届校园招聘，苏州 / 上海 / 北京）"})["app"]["application"]["id"]
     do("status", {"ref": aid, "status": "interview"})
@@ -465,8 +465,8 @@ def a_site_read_nothing(c):
 
 
 def sites_the_ai_tried(c):
-    """A company with open roles whose other sites can't be read: one the AI was asked to learn and couldn't (思摩尔国际,
-    2026-11-04), one never tried, with a long address. The table says so beside the count, every place tells them apart."""
+    """A company with open roles whose other sites can't be read: one the AI was asked to learn and couldn't
+    (2026-11-04), one never tried, with a long address. The table says so beside the count, every place tells them apart."""
     filled_companies(c)
     hunt = c.server.inst.hunt
     intern = "https://careers.xinghe.example/intern"
@@ -523,7 +523,7 @@ def role_with_fit(c):
           "Spark、Flink、Hadoop、Elasticsearch；熟悉 VeryLongDistributedTrainingFrameworkNameWithNoSpaces 与 Docker")
     c.server.inst.hunt.update_application("A1", {"subset": "RES-TECH-EN", "jd": jd, "fit_ai": {
         "score": 64, "subset": "RES-TECH-EN", "why": "推荐算法岗，偏召回与排序的工程落地。" * 6,
-        "have": ["PyTorch 迁移学习项目（准确率 98%）", "多阶段 AI Agent（题库生成）", "U-Net inpainting"],
+        "have": ["PyTorch 商品图像分类项目（准确率 91%）", "多阶段数据流水线（报表生成）", "LightGBM ranking"],
         "gaps": ["没有线上推荐系统经验", "没有 Spark / Flink 大数据处理经验", "VeryLongDistributedTrainingFrameworkNameWithNoSpaces", "没有 A/B 实验"]}})
 
 
@@ -592,24 +592,24 @@ def linkedin_in_trouble(c):
 
 
 # ---- the plan (docs/PLAN.md): a long document, with versions
-PLAN_DOC = """# 2026-11 到 2027-02：找到一份实习，一个很长很长的标题看它会不会好好换行而不是撑出去
+PLAN_DOC = """# 2026-11 到 2027-03：转岗做数据分析师，一个很长很长的标题看它会不会好好换行而不是撑出去
 
 ## 现在的处境
-- 时间：离春季实习招聘还有大约 **4 个月**，期间还有期末考试（11 月中）。
-- 缺的是底子：算法题练得少，数学基础还要补。
+- 时间：离计划的跳槽时间还有大约 **4 个月**，期间还有年终结算（12 月底）。
+- 缺的是经验：SQL 题练得少，统计基础还要补。
 - 一个没有空格的长链接 https://leetcode.cn/problem-list/2cktkvj/very-long-path-without-any-spaces-at-all-to-break-it
 
-> 先补底子，再谈投递。
+> 先补经验，再谈投递。
 
-| 要过的关 | 现在 | 2 月前要到 | 备注 | 另一列 | 再一列 |
+| 要过的关 | 现在 | 3 月前要到 | 备注 | 另一列 | 再一列 |
 | --- | --- | --- | --- | --- | --- |
-| 算法题 | 刚开始 | hot 100 中等题 30 分钟写出 | 每天一道，周日复盘 | 很长的一格内容很长的一格内容 | x |
+| SQL 题 | 刚开始 | 中等难度题 30 分钟写出 | 每天一道，周日复盘 | 很长的一格内容很长的一格内容 | x |
 
 ---
 
 ## 这周
-- [x] 选定方向：全栈 / AI 应用
-- [ ] 每天 2 道 LeetCode（数组、双指针），做不出就看题解再默写一遍，第二天再做一次
+- [x] 选定方向：数据分析 / 商业分析
+- [ ] 每天 2 道 SQL 题（窗口函数、多表连接），做不出就看题解再默写一遍，第二天再做一次
 - [ ] 读懂一个开源项目的数据库 schema
 
 ```
@@ -647,12 +647,12 @@ def phd_records(c):
     add = lambda col, f: s.req("POST", f"/api/plugins/phd-applications/records/{col}", f)[1]["id"]
     long_uni = "Eidgenössische Technische Hochschule Zürich (ETH Zürich) — Department of Computer Science"
     uni = add("universities", {"title": long_uni, "country": "Switzerland", "city": "Zürich", "shortlist": "applying"})
-    anu = add("universities", {"title": "Australian National University", "country": "Australia", "shortlist": "considering"})
+    hcu = add("universities", {"title": "Harbour City University", "country": "Australia", "shortlist": "considering"})
     sup = [add("supervisors", {"title": n, "university": u, "contact": "emailed", "first_email": "2026-11-02"})
-           for n, u in (("Prof. Maximilian Alexander von Hohenzollern-Sigmaringen", uni), ("Dr. Lin", anu))]
+           for n, u in (("Prof. Maximilian Alexander von Hohenzollern-Sigmaringen", uni), ("Dr. Lin", hcu))]
     progs = [add("programs", {"title": t, "university": u, "supervisors": sup, "stage": st, "apply_by": d})
              for t, u, st, d in (("Doctoral position in trustworthy multi-agent systems for large language models", uni, "preparing", "2026-12-15"),
-                                 ("PhD in Computer Science (RTP scholarship round 2)", anu, "researching", "2027-03-31"))]
+                                 ("PhD in Computer Science (RTP scholarship round 2)", hcu, "researching", "2027-03-31"))]
     add("referees", {"title": "Prof. Wang", "programs": progs, "stage": "asked"})
 
 
@@ -671,7 +671,7 @@ def plugin_ws(pid="civil-service", collection="positions"):
 
 def plan_versions(c):
     st = c.server.req("GET", "/api/plan")[1]
-    st = c.server.req("PUT", "/api/plan", {"text": PLAN_DOC, "why": "第一次盘点：定下全栈 / AI 应用方向", "base": st["digest"]})[1]
+    st = c.server.req("PUT", "/api/plan", {"text": PLAN_DOC, "why": "第一次盘点：定下数据分析 / 商业分析方向", "base": st["digest"]})[1]
     c.server.req("PUT", "/api/plan", {"text": PLAN_DOC.replace("每天 2 道", "每天 1 道"),
                                        "why": "期末周，每天两道太多，先减到一道；这条原因写得很长，看版本列表里会不会好好换行", "base": st["digest"]})
 
@@ -848,7 +848,7 @@ STATES = [
           ["#chat-log .trow-diff", "#chat-log .trow-cmd", "#chat-log .trow-steps", "#chat-log .code-block", "#chat-log .ai-tools"]),
     # steps folding into a group while the reply runs: the summary wraps, the step under way sits on its own line
     State("chat, a group of steps running", then(wait("#chat-log"), js("""() => {
-            const long = "E:/Forge/resume-studio/.cache/a-very-long-folder-name-for-testing/another-very-long-folder-name/file.yaml";
+            const long = "E:/work/resume-studio/.cache/a-very-long-folder-name-for-testing/another-very-long-folder-name/file.yaml";
             ui.chat.running = true;
             ui.chat.live = { started_at: Date.now() / 1000, blocks: [
               { type: "tool", id: "g1", name: "Read", hint: long, status: "done", result: "x", input: {} },
@@ -903,7 +903,7 @@ STATES = [
     # name, four browser actions in one card): each stays inside the pane and reads top to bottom
     State("chat, long steps opened", then(wait("#chat-log"), lambda pg, c: pg.wait_for_function("() => ui.started"), js("""() => {
             const url = "https://cxmt.zhiye.com/campus-recruitment/metax-tech/58123/jobs?page=1&size=100&verylongparameter=abcdefghijklmnopqrstuvwxyz";
-            const res = "ok: 长鑫存储技术有限公司 – " + url + "\\n" + "x".repeat(300);
+            const res = "ok: 云川存储技术有限公司 – " + url + "\\n" + "x".repeat(300);
             ui.chat.messages = [{ role: "user", text: "看看 " + url, files: [] }, { role: "assistant", blocks: [
               { type: "tool", name: url, status: "done", hint: "Get-Content " + url, result: res },
               { type: "tool", name: "Bash", status: "done", input: { browser: [{ cmd: "open", url }, { cmd: "text" },
@@ -1083,7 +1083,7 @@ STATES = [
     State("applying, platforms, one signed out", then(applying("platforms"), wait(".dbv-view tbody tr"),
                                                       js("() => { F.sites[0].signed_out = true; paintHunt(); }")),
           [".htable .state-chip.s-warn"]),
-    # the user's own view, 2026-11-16: the Sign-in column narrowed to 72px and wrapped; "需要登录" ran past its cell
+    # 2026-11-16: the Sign-in column narrowed to 72px and wrapped; "需要登录" ran past its cell
     State("applying, platforms, signed out in a narrow wrapped column", then(applying("platforms"), wait(".dbv-view tbody tr"),
           js("""() => { const v = DBV.tables.platforms.views[0];
               v.columns = [{key: 'name', width: 211, hidden: false, wrap: true}, {key: 'profile', width: 151, hidden: false, wrap: true},
@@ -1252,7 +1252,7 @@ def test_a_panel_over_the_header_does_not_move_the_window(win, server):
 
 def test_every_empty_spot_of_the_header_moves_the_window(win, server):
     """The header row is the title bar: anywhere between its controls drags the window, a control never does
-    (user report 2026-11-11: most of 网申's header couldn't be dragged)."""
+    (2026-11-11: most of 网申's header couldn't be dragged)."""
     open_window(win, server, "zh")
     problems = []
     for w in (1100, 1440, 1920):
@@ -1299,7 +1299,7 @@ async () => {
 
 def test_many_plugins_keep_room_to_drag_the_window(win, server):
     """Each plugin is a workspace in the top bar, which is the window's title bar: however many are on, what doesn't
-    fit goes into a menu, the one on screen keeps its button, and room to drag the window stays (user 2026-11-12)."""
+    fit goes into a menu, the one on screen keeps its button, and room to drag the window stays (2026-11-12)."""
     open_window(win, server, "zh")
     win.wait_for_function("() => PL.loaded")
     problems = []
@@ -1340,7 +1340,7 @@ def pick(win, typed):
 
 
 def test_where_you_can_work_is_one_record_per_country_with_rough_dates(win, server):
-    """2026-11-13: one record per country (China: citizen; Australia: a 485 visa from about 2027-07), each date
+    """2026-11-13: one record per country (China: citizen; Australia: a 485 visa from about a month to come), each date
     marked when only roughly known; the first shape (a list per status) is read as records and saved as them.
     2026-11-14: the country and the visa are picked from lists, and "where you look for work" went: a record is it."""
     st = next(s for s in STATES if s.name == "resume, the profile's where you can work")
@@ -1431,7 +1431,7 @@ def test_a_visa_not_listed_is_typed_whole_and_a_listed_one_never_kept_misspelt(w
 
 def test_a_companys_nature_is_picked_from_the_profiles_countries_in_groups(win, server):
     """2026-11-14: the nature list showed every country's kinds in one indented run with no group names, and
-    the profile's countries weren't read (it still looked for the first shape's lists). Then (user, the same day):
+    the profile's countries weren't read (it still looked for the first shape's lists). Then (the same day):
     the kinds every country has repeated what a country names its own way (民企 and "Private company"). Now: the
     company's own country's kinds when it has a list, else those of each country in the profile; then only the
     common kinds those lists leave out (Australia names no private company, so it keeps "Private company")."""
@@ -1476,8 +1476,8 @@ def test_a_list_opens_downward_while_it_has_room_and_never_over_the_title_bar(wi
 
 
 def test_typing_in_a_field_lays_out_only_its_own_part_of_the_window(win, server):
-    """2026-11-14: "输入框输入字符的时候很卡". The panes sat in grid rows sized by their content (the default "auto"
-    row), so each keystroke laid out the whole pane again: 55 ms a key against 5 with the user's own 15,000px
+    """2026-11-14: typing in a text field lagged. The panes sat in grid rows sized by their content (the default "auto"
+    row), so each keystroke laid out the whole pane again: 55 ms a key against 5, with a 15,000px
     document. No pane that scrolls may sit in a grid row sized by its content, in any workspace."""
     open_window(win, server, "en")
     bad = []
@@ -1525,7 +1525,7 @@ def test_a_long_tracks_button_is_cut_at_its_end_not_its_start(win, server):
 
 
 def test_right_hand_tools_sit_next_to_the_settings_button(win, server):
-    """Applying's browser chip stood halfway along the header, neither left nor right (user report 2026-11-11):
+    """Applying's browser chip stood halfway along the header, neither left nor right (2026-11-11):
     the workspace's tools and the row each had a spacer, and they split the free room."""
     open_window(win, server, "zh")
     gaps = {}
@@ -1544,7 +1544,7 @@ def test_right_hand_tools_sit_next_to_the_settings_button(win, server):
 
 
 def test_a_number_in_a_round_badge_sits_in_its_middle(win, server):
-    """BOSS直聘's ① had its 1 near the bottom of the circle (user report 2026-11-15): the badge centred the font's
+    """BOSS直聘's ① had its 1 near the bottom of the circle (2026-11-15): the badge centred the font's
     whole line box, and Noto Sans SC has far more room above its digits than below. Measured on the ink: the
     digits' top and bottom gaps differ by at most a pixel, in every round badge that holds a number."""
     open_window(win, server, "zh")

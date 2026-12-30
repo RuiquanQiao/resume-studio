@@ -1,7 +1,7 @@
 """Who drives a browser tab, the AI or the user (core/handoff.py), and whether the user is signed in, asked of the
 site itself (autofill/signin.py). Against a fake careers site in a headless Edge.
 
-零跑 (北森, 2026-11-15): the site's "登录/注册" opened a dialog on the same page with a phone number and an SMS
+A careers site on 北森 (2026-11-15): its "登录/注册" opened a dialog on the same page with a phone number and an SMS
 code and no password field; the wait took that for "signed in", and the AI went on clicking while the user was
 typing the code. Then the AI switched the browser to sign-in mode by itself, which closed the page the user was on.
 """
@@ -43,7 +43,7 @@ def auth_site():
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path.startswith("/api/account/"):   # POST only, like 拼多多's
+            if self.path.startswith("/api/account/"):   # POST only, as some sites have it
                 return self._json(400, {"error": "method not allowed"})
             if self.path.startswith("/api/me"):
                 signed = "sess=ok" in (self.headers.get("Cookie") or "")
@@ -102,7 +102,7 @@ def test_a_sign_in_without_a_password_field_waits_for_the_user(live, data_file, 
     say so, the AI's commands on it are refused meanwhile, and the user's "I've signed in" gives it back. The old wait
     returned at once here (no password field, no /login in the address) and the AI clicked on."""
     b = live.inst.browser
-    chat = live.inst.chats.store.create(title="Read 零跑汽车")["id"]
+    chat = live.inst.chats.store.create(title="Read 远航汽车")["id"]
     home = auth_site + "/auth/home.html"
     snap = out(cli(data_file, "open", home, chat=chat))
     assert "ok:" in snap
@@ -141,7 +141,7 @@ def test_no_code_arriving_during_the_wait_is_the_users_switch(live, data_file, a
     """While the tab is handed over, the user picks "No code arriving?" (the browser without remote control) and later
     switches back: the wait follows them through it, instead of taking the restarted browser for a closed tab."""
     b = live.inst.browser
-    chat = live.inst.chats.store.create(title="Read 零跑汽车")["id"]
+    chat = live.inst.chats.store.create(title="Read 远航汽车")["id"]
     home = auth_site + "/auth/home.html"
     cli(data_file, "open", home, chat=chat)
     live.inst.fill.sign_in_wait = 60.0
@@ -164,7 +164,7 @@ def test_a_recorded_sign_in_check_asks_the_site(live, data_file, auth_site):
     """`requests` shows the page's own "who am I" call; a check built on it is tried both ways before it is kept
     (true signed in, false in a fresh browser with no sign-in), and from then on the wait asks the site."""
     b = live.inst.browser
-    chat = live.inst.chats.store.create(title="Read 零跑汽车")["id"]
+    chat = live.inst.chats.store.create(title="Read 远航汽车")["id"]
     home = auth_site + "/auth/home.html"
     cli(data_file, "open", home, chat=chat)
     tid = tab_of(live, chat)
@@ -214,7 +214,7 @@ POST_CHECK = ("async (h) => { const r = await fetch('/api/account/info', {method
 
 
 def test_a_sign_in_check_may_post_where_the_page_itself_does(live, data_file, auth_site):
-    """拼多多 (2026-11-30): the only call that says who is signed in (account/info) answers a POST only, and a check
+    """On some sites (2026-11-30) the only call that says who is signed in (account/info) answers a POST only, and a check
     could only GET, so none could be recorded and the window kept asking the user to confirm the sign-in. A check
     may now POST to an address it names, when the page itself made that POST and the address doesn't name a change
     (log out, delete, save...); anything else the script tries to send is refused as it runs."""
@@ -260,7 +260,7 @@ def test_a_sign_in_check_may_post_where_the_page_itself_does(live, data_file, au
 
 
 def test_a_check_while_the_user_signs_in_waits_and_says_nothing_of_it_in_the_window(live, data_file, fake_site):
-    """拼多多 (2026-11-30): the AI ran `sync` while the user was signing in on its tab. The refusal, an instruction
+    """2026-11-30: the AI ran `sync` while the user was signing in on its tab. The refusal, an instruction
     written for the AI ("paused: … Run `python …browser.py …` wait-signed-in …"), was recorded as the check's failure
     and shown on the card in English, after "上次检查未完成。". Waiting for a sign-in is no failed check: the AI gets
     the instruction, the window records nothing, and what an old copy recorded is not shown."""
@@ -433,9 +433,9 @@ def test_the_bar_says_who_drives_and_stop_ends_the_reply(live, data_file, fake_s
     assert h.state(tid)["text"] == "Clicking “Save”"                    # a moment longer, not a flicker
     h.activity[tid] = ("Clicking “Save”", time.time() - 5)
     assert h.state(tid)["text"] == t("The AI is deciding the next step.") and not h.state(tid)["acting"]
-    h.ask_sign_in(tid, "零跑汽车")
+    h.ask_sign_in(tid, "远航汽车")
     st = h.state(tid)
-    assert st["mode"] == "signin" and "零跑汽车" in st["text"] and not st["glow"] and st["buttons"][0]["id"] == "done"
+    assert st["mode"] == "signin" and "远航汽车" in st["text"] and not st["glow"] and st["buttons"][0]["id"] == "done"
     h.detected(tid, "likely")
     assert h.state(tid)["sub"] == t("Sign-in activity detected on this page.")
     # the user dragged the bar aside: it stays there whoever drives, and a double click puts it back

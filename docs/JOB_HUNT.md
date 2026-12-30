@@ -1,12 +1,12 @@
 # Job hunt: applications, companies and platforms
 
 Status (2026-10-18): **step 1 is built** (the three tables, the data, `scripts/hunt.py`, the tracker choice
-in Settings; see "Building it, in order"). On 2026-10-18 the user asked for the tracker to find things itself
+in Settings; see "Building it, in order"). Since 2026-10-18 the tracker finds things itself
 (next section); steps A–C come first, then the old steps 2–5.
 
-## The vision (2026-10-16)
+## The aims (2026-10-16)
 
-Recorded so it is never asked again. The rest of this file is the design that answers it.
+The rest of this file is the design that meets them.
 
 - Build our own tracker for 网申 sign-ups and application progress, next to career-ops rather than
   instead of it, with every operation open to an agent like Claude.
@@ -31,7 +31,7 @@ Earlier decisions this builds on (same day, see also SKILL.md):
 - A company site is filled straight from the chosen subset version.
 - career-ops stays. A tracker of our own is an alternative, chosen in Settings.
 
-What the user wants, point by point:
+The requirements, point by point:
 
 1. **Our own tracker**, next to career-ops (not replacing it): applications per company and role, with
    their progress.
@@ -49,7 +49,7 @@ What the user wants, point by point:
 
 ## 2026-10-18: the tracker finds things itself
 
-The request, after Claude had researched a company and written only its About:
+Requirements, after Claude had researched a company and written only its About:
 
 - The About text is wanted, but its facts must also be parsed into the fields.
 - Ideally the user never gives the careers-site URL: they add a role, and Claude works out the company
@@ -63,8 +63,8 @@ The request, after Claude had researched a company and written only its About:
   it fits.
 - Far less for the user to manage by hand.
 
-The design below was approved as proposed: write it into docs/JOB_HUNT.md first, then build company
-auto-fill and the table, link parsing, and the open-roles scan, in that order.
+The design below is built in this order: company auto-fill and the table, link parsing, and the
+open-roles scan.
 
 ### Why it was not agent enough
 
@@ -127,7 +127,7 @@ the company (creating and filling it when new), adds the posting with its detail
 - **北森** portals (`<x>.zhiye.com`, or a company's own domain on it, found by its page naming a portal whose list
   answers) are read by the scan itself (`jobhunt/beisen.py`): the list API, every page to the end, each portal
   once and whole, checked against the list's own `Count`. Before (2026-11-05) each needed an AI-written route,
-  and 鹏芯微's read the drawn page, which shows 20 of its 24 roles and sometimes none. A role kept under a route's
+  and one company's read the drawn page, which shows 20 of its 24 roles and sometimes none. A role kept under a route's
   older spelling of its link keeps that link.
 - **飞书** tenants on any domain (`jobhunt/feishu.py`, 小米's `xiaomi.jobs.f.mioffice.cn`) and **HotJob** portals
   (`jobhunt/hotjob.py`, 2026-11-11: `wecruit.hotjob.cn`, `<x>.hotjob.cn` or a company's own domain, any address
@@ -159,7 +159,7 @@ the company (creating and filling it when new), adds the posting with its detail
   each API path the routes of 2 or more of the user's companies call (and the hosts 2 or more of them call it on):
   the user reads the whole text, in their language, then submits it as a GitHub issue filled in for them (needs a
   GitHub account) or copies it to send any other way, or ignores it; `hunt/reported.json` keeps it from being
-  offered again. Only what companies share goes out: in a real tracker, one company's API host
+  offered again. Only what companies share goes out: in one case, a company's API host
   (`job-api.<company>.com`) and one path (`/indexes/<company>_jobs/query`) named the company, and a host on
   another domain than the company's sites was still the company's own. No company name, note or account.
 - **阿里's talent sites** (`jobhunt/alitalent.py`, 2026-11-11, the second system `systems.py` found): a company's
@@ -233,7 +233,7 @@ All three were built on 2026-10-18. Choices made on the way:
   jobs collected so far"); the scan took that for the whole list and closed 800 of Tencent's roles. `co_scan.mjs`
   now keeps each provider's warnings while it reads and marks a list `partial` when one says so (a page failed, a
   cap was hit), and the scan keeps what came and closes nothing. Each request waits as long as `patience.py` says
-  for that site (careers.tencent.com answers in 9 s from Australia; the providers' own limit was 10 s) and is asked
+  for that site (careers.tencent.com can take 9 s from abroad; the providers' own limit was 10 s) and is asked
   again once when it doesn't answer; the answers it took are kept for the next wait.
 - *Built:* **keywords** (career-ops' title filter): the roles the user looks for, on the Companies tab. Postings
   without one are kept but folded away, and don't count as news. Tencent alone lists thousands.
@@ -243,9 +243,9 @@ All three were built on 2026-10-18. Choices made on the way:
   "Today" with one button that asks Claude, for all of them at once.
 - *Built:* adding a company in the window asks Claude to fill it in right away (in the open chat). A posting the
   user already applies to (same role name) is linked to that application, not offered again.
-- *Built (2026-10-18 evening):* **the logo doesn't wait for Claude.** The user's Xinghe showed a grey "星" box:
-  Xinghe was added before fills existed, nobody asked Claude, and the table stood a made-up initial in for the
-  logo (user: "你他妈懂不懂什么叫公司logo？！"). Now a company with a site gets its logo from that site by
+- *Built (2026-10-18 evening):* **the logo doesn't wait for Claude.** Xinghe showed a grey "星" box:
+  it was added before fills existed, nobody asked Claude, and the table stood a made-up initial in for the
+  logo, which reads as a wrong logo rather than a missing one. Now a company with a site gets its logo from that site by
   itself, in the background (`jobhunt/logos.py`): the icon its pages declare (apple-touch-icon, then the
   largest icon), else `/favicon.ico`. It runs when a company is added, edited or filled, and once for every
   company when the window starts. Sites on a hiring system (Moka, Feishu, Greenhouse…) are skipped, since
@@ -268,12 +268,12 @@ All three were built on 2026-10-18. Choices made on the way:
   logo. Two causes: the panel's prompt told Claude it could skip the logo once a company had a careers site
   (the site's icon would come by itself), and nothing ever looked at a picture before keeping it. A careers
   site's icon is often blank, 16×16, or the hiring system's own under the company's domain (ByteDance's system
-  on `campus.dewu.com`). Now:
+  on another company's `campus.` address). Now:
   - every `fill` sends a `logo_url` (main site, press kit, Wikimedia Commons' direct upload link, else a web
     search), and the prompt says never to leave a company without one;
   - before a picture is kept, the window draws it at 128 px (`checkLogo` in `web/hunt.js`, any format: png,
     ico, svg, jpg) and reports how much of it shows on a white page; `logos.verdict` refuses a blank one (under
-    1.5 % shows), a plain block of one colour with no mark (F1 Solutions' site icon is a red square), or a raster
+    1.5 % shows), a plain block of one colour with no mark (one company's site icon is a plain red square), or a raster
     under 32 px, and the logo the company had stays. The background icon finder passes
     such icons over for the next candidate. With no window open, only the size a png or ico states is checked;
   - once a logo is saved, `fill` writes the window's drawing to `resume-studio-data/.cache/logo-look/<id>.png`; Claude looks at it
@@ -281,8 +281,8 @@ All three were built on 2026-10-18. Choices made on the way:
     approve a delete for every company, since deletes always ask). `hunt.py logo <company>` gives the same look at a logo already
     there;
   - a company's square mark (its site or app icon) is preferred to its wordmark: the tables show the logo in a
-    26 px square, where a wide wordmark (Trip.com Group, Optiver, Metro Finance) shrank to a faint line. A
-    wordmark is kept only where the company has no square mark (Infosys, F1 Solutions, xFusion).
+    26 px square, where a wide wordmark shrank to a faint line. A
+    wordmark is kept only where the company has no square mark.
 - *Fixed (2026-10-23):* **a change shows while the user types.** The Applying workspace skipped every repaint
   while the cursor was in any of its boxes and never caught up, so a change from Claude waited for a switch of
   views. Now every change repaints at once (`repaintKeeping` in `web/ui.js`): the box being typed in comes back
@@ -291,7 +291,7 @@ All three were built on 2026-10-18. Choices made on the way:
 
 ## 2026-10-19: tables that work like a Notion database
 
-The request:
+Requirements:
 
 - Progress holds only roles the user can apply for. Putting every scanned posting there wastes
   attention.
@@ -301,7 +301,8 @@ The request:
 Progress already holds only applications (roles the user chose with "想投" or added); scanned postings stay on
 the company's page. That stays the rule. Compared with Notion's help pages (Table view; Views, filters, sorts &
 groups; Database properties), the tables lacked: moving, resizing and hiding columns, editing a cell where it
-is, header menus, filters, groups, several views, and a board. > A 和 B 一起做：就地编辑、拖列调宽隐藏，加上筛选、分组、多个视图标签和按状态的看板视图。
+is, header menus, filters, groups, several views, and a board. All of these are built together: editing in
+place, moving, resizing and hiding columns, filters, groups, several view tabs and a board by status.
 
 ### The design
 
@@ -339,12 +340,12 @@ Built the same day (`web/dbview.js`, `jobhunt/views.py`). Choices made on the wa
 - *Built:* on a **board card**, a date says which date it is (no heading above it there).
 - *Built:* only one floating panel is open at a time, so a choice inside a panel (a filter's condition, a sort's
   property) unfolds within the panel; there is still no native `<select>` anywhere.
-- Not built (Notion has them; not asked for): calculations under a column, ticking several rows to edit them
+- Not built (Notion has them; no need seen yet): calculations under a column, ticking several rows to edit them
   together, conditional colour, side peek, the user's own properties, AND/OR filter groups.
 
 ## 2026-10-21: what is booked, on a calendar and a Gantt chart
 
-The request: drop the next step and its date; instead, a role keeps **events**, added with a "+ Add" like the
+Requirements: drop the next step and its date; instead, a role keeps **events**, added with a "+ Add" like the
 timeline's, because interviews come in rounds (一面, 二面, 三面…) and each has its time. The usual rounds are offered
 as choices. Progress gets a **Gantt** view and a **calendar** view, and the events can be exported (.ics) into the
 user's own calendar app, such as Outlook. In the same pass: every page in Applying uses the whole width of its pane
@@ -370,13 +371,13 @@ user's own calendar app, such as Outlook. In the same pass: every page in Applyi
 
 ## 2026-10-21: where a role is
 
-The request: the location had been written into the role's name ("算法工程师（上海）"). It gets a field of
+The problem: the location had been written into the role's name ("算法工程师（上海）"). It gets a field of
 its own, with several values (one posting is often open in many cities), and remote as a value. Remote often has a
 region limit, so a remote one must say which region.
 
 - **Data**: `places` on the application: `[{kind: "onsite" | "hybrid" | "remote", area}]`. `area` is the city, or
   for remote the region it is open to (中国大陆, APAC…). A remote place without a region is refused; "不限" says
-  anywhere. Hybrid was added next to the two asked for because postings say it as often as remote.
+  anywhere. Hybrid is a kind of its own because postings say it as often as remote.
 - **The window**: a Location column of chips (city with a pin, remote with a globe, hybrid with a house); a click
   opens the editor over the cell, saved when it closes. The same editor is on the role's page: the kind
   (on site / hybrid / remote), a box (several cities at once: 南京、上海), Add, and the places the user's other
@@ -388,7 +389,7 @@ region limit, so a remote one must say which region.
 
 ## 2026-10-21: the world map
 
-The request: Progress gets a world-map view of where its roles are; Companies gets one too, which needs Claude to
+Requirements: Progress gets a world-map view of where its roles are; Companies gets one too, which needs Claude to
 find out, when it fills a company in, which cities it hires in.
 
 - **Companies hire in places**: `places` on a company, the same shape as a role's. It is one of the fields Claude
@@ -404,7 +405,7 @@ find out, when it fills a company in, which cities it hires in.
   Pins live in `resume-studio-data/hunt/geo.json` and win over the list. `hunt.py where` shows where everything landed.
 - **The map** (a view layout, `o.located` on a table, like `o.dated` for the calendar): Natural Earth's land
   (public domain, 50m) drawn as one SVG path in the Miller projection, `web/geo/land.txt` (285 KB, fetched when a
-  map first shows). Coastlines only, no country borders: borders are disputed, and the user's question is "where
+  map first shows). Coastlines only, no country borders: borders are disputed, and the question a user has is "where
   are my roles", which cities answer. A pin per city with how many rows are there; pins that would overlap join
   ("上海 +2") and a click on a join zooms in; a click on a pin lists its rows. Wheel zooms where the pointer is,
   dragging pans, "Show every place" fits them all. A company's headquarters is a hollow pin when it doesn't hire
@@ -415,17 +416,17 @@ find out, when it fills a company in, which cities it hires in.
 
 (Superseded in part by "no deadline column; the next step" below: no `rolling` flag, no Deadline column.)
 
-The request: a role's deadline was a field of its own, set once and never changed, and many roles have none
+The problem: a role's deadline was a field of its own, set once and never changed, and many roles have none
 (招满即止: they close when filled). Roles already keep events with times, so the deadline becomes one of them,
-which every new role starts with. A date field that can say "rolling" was asked for too. And a **batch** (27秋招,
+which every new role starts with. The date field also has to be able to say "rolling". And a **batch** (27秋招,
 27寒假实习, 27春招) to manage roles together, without being specific to China: abroad the same thing is a 2027
 Graduate Program or a Summer Internship intake.
 
 - **The deadline** is the event of kind `apply` in `schedule`: `{id, kind: "apply", title: "投递截止", at, rolling}`.
   `at` is when applications close, or empty; `rolling: true` says it closes when filled, with no date. Rolling is
   a flag beside the date, not a value inside it: everything that reads a date (sorting, the calendar, .ics,
-  "late") stays a date, and only the screens show the two as one field. No start date: it was proposed and turned
-  down (the day a round opens is worth a note at most).
+  "late") stays a date, and only the screens show the two as one field. No start date: the day a round opens is
+  worth a note at most.
   - Every new role gets one, its date unknown. It can be deleted ("Add a deadline" brings it back); there is at
     most one per role. Without a date it is on neither the calendar nor the .ics; with one it keeps the UID the
     field had, so importing again updates it.
@@ -443,9 +444,9 @@ Graduate Program or a Summer Internship intake.
 
 ## 2026-10-21: no deadline column; the next step
 
-The complaint: the deadline field was meant to be gone, events alone. The data had no field any more, but the table
+The problem: the deadline field was meant to be gone, events alone. The data had no field any more, but the table
 still had a Deadline column (it read the 投递 event), so on screen it was still a field of the role. And "no date
-yet" was a third state beside a date and 招满即止, where the user meant two: a date read from the posting, or none,
+yet" was a third state beside a date and 招满即止, where only two are needed: a date read from the posting, or none,
 and none is 招满即止.
 
 - **One column for one thing to do: 下一步 (Next step)**, what CRMs call the next activity (Pipedrive, HubSpot): what
@@ -477,7 +478,7 @@ and none is 招满即止.
 
 ## 2026-10-21: booking a round moves the status
 
-The question: are the status and the events linked? They weren't: setting Interviewing booked nothing, and booking
+The status and the events weren't linked: setting Interviewing booked nothing, and booking
 一面 left the status at Applied. They mean the same thing, so now:
 
 - **Booking moves the status forward** (`Hunt._advance`). An interview (a title with 面, or "interview")
@@ -641,7 +642,7 @@ answered in English.
 
 ## 2026-10-30: no batch; roles follow their postings; the version that went out is picked
 
-Asked for: drop the Batch column. The daily scan already reads every company's site, so the roles in Progress need
+The Batch column goes. The daily scan already reads every company's site, so the roles in Progress need
 no round to be sorted by: a role whose posting is taken down should change status by itself. And the Resume sent
 cell should let the user pick which resume went out, where they click, instead of opening the role's page (which,
 for a role on the company's own site, the default, had no picker at all).
@@ -663,9 +664,9 @@ for a role on the company's own site, the default, had no picker at all).
 
 What happened: Codex, on Windows, ran its commands in Windows PowerShell 5.1, which pipes text into a program as
 ASCII (`$OutputEncoding`). Every Chinese letter it sent with `--stdin` arrived as "?": a company's official name was
-saved as the alias "??????????". A later chat researching 九牧集团 sent the company's name as "????" the same way,
-the lookup took a unique part of a name as enough, "????" was part of that alias, and 九牧's research was written
-over 智加科技's. Nothing kept what had been there; it came back only from Codex's own session log.
+saved as the alias "??????????". A later chat researching another company sent that company's name as "????" the same way,
+the lookup took a unique part of a name as enough, "????" was part of that alias, and the second company's research was written
+over the first one's. Nothing kept what had been there; it came back only from Codex's own session log.
 
 Industry practice for an agent with write access is: validate input at the boundary, address writes exactly, and
 keep an audit log every change can be reverted from. So:
@@ -685,7 +686,7 @@ keep an audit log every change can be reverted from. So:
   the AI changed** (the Companies toolbar, and More on a company or a role); the agent sees `kept as change H12`
   after each change and has `hunt.py history` / `hunt.py undo H12`, to fix its own mistake at once. A scan's
   postings and a sent resume aren't kept here: scans are read again, sends keep their own versions.
-- **A logo a site won't hand a script** (九牧's site closed the connection) is fetched by Resume Studio's own browser,
+- **A logo a site won't hand a script** (some sites close the connection) is fetched by Resume Studio's own browser,
   off the screen. When that fails too, the agent is told where else to look rather than to stop.
 
 ## 2026-11-04: a read is checked against the site's own count; tracks pick the roles
@@ -703,7 +704,7 @@ numbers differed. Two causes, one in our code and one in the process:
   company, said in the companies table ("381/448 read"), on its page with **Let AI read the rest**, on Picked for
   you, and to the agent as "not done" by `scan-route` and `show`. A short read closes nothing. A route with no
   `total` is told it can't be checked.
-- **A route was kept before it was checked** (鹏芯微, 2026-11-05: 20 of 24 kept, then the next scan read none and
+- **A route was kept before it was checked** (2026-11-05: 20 of 24 kept, then the next scan read none and
   the window blamed the site). `scan-route` now runs the route once first and keeps it only when it reads roles,
   as many as its site says; otherwise the AI is told why and the company keeps the route it had. The scan right
   after uses what that try read. A page whose script reads no roles is read once more, 8 s later (a list that
@@ -739,7 +740,7 @@ exclusions and the resume subset it goes out with. No AI runs per posting: it is
   why, what the resume has for it and what it lacks; a new description drops it. The role's page has a Match score
   card with both; the progress table a Match score column (the AI's when there is one).
 - **The rules' score is two numbers: coverage and mastery** (2026-11-14, `jobhunt/rank.py`, `resume/skills.py`).
-  Many projects were written with AI, so a skill in a resume says nothing about whether the user can use it.
+  Projects are often written with AI, so a skill in a resume alone doesn't say whether the user can use it.
   *Coverage* is the score above (does the resume pass a keyword screen); a skill is matched as a word of its own,
   so Java is no longer found in JavaScript. *Mastery* reads the skill catalog's levels (named 精通 / 熟练 / 熟悉 /
   了解, judged by how an interview on the skill would go: expert and strong count in full, working 0.3, none nothing): of the description's skills, the ones rated, and the ones the resume doesn't
@@ -810,8 +811,8 @@ time. Now each kind of change is pushed by a **write recipe** (`autofill/recipe.
 - **Dropdowns.** A dropdown with a fixed list (a degree, a city as a native select) has its options stored with
   the recipe. A value not on the list fails before the browser is touched. A searchable or async picker (a
   school or company that suggests as you type) types the value and takes only the suggestion that reads exactly
-  that; anything else is a failure, never a guess. (The user's proposal was to store every dropdown's options.
-  That is right for fixed lists only: a searchable picker's options depend on what is typed, so there the check
+  that; anything else is a failure, never a guess. (Storing every dropdown's options
+  is right for fixed lists only: a searchable picker's options depend on what is typed, so there the check
   is an exact match on the suggestion.)
 - **Failures stop.** Each failure stops that change and says at which step (shown as "Stopped at step 2 (click
   “编辑”): …"); the change is never retried on its own. Before saving, the open dialog is cancelled, so nothing is
@@ -843,7 +844,7 @@ time. Now each kind of change is pushed by a **write recipe** (`autofill/recipe.
 - Thousands of employers would bury the few the user applies to, so the directory is a page of its own (Companies
   toolbar → 公司库), read-only, paged by the server 50 rows at a time, searched by name, alias, industry or city
   and filtered by country, industry, nature and a confirmed careers site. It replaced the summary-table (xlsx)
-  import, which relied on bought tables the user rejected.
+  import, which relied on tables each user would have to buy.
 - 添加 maps a record into `Hunt.add_company`: name, the registered name and other names as aliases, industry,
   nature in the app's own list (a `<cc>.company` with a parent group is left unclassified for the AI rather than
   guessed private or foreign), headquarters and cities through the place list, the careers site with its system,

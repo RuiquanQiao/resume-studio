@@ -484,7 +484,7 @@ class Studio:
         return out
 
     def meta_report(self, result: dict) -> list[dict]:
-        """Entries whose lines under the title are out of order (user, 2026-12-17: "副标题+技术关键词一行"). The line
+        """Entries whose lines under the title are out of order (2026-12-17: subtitle and tech keywords share one line). The line
         with the tech keywords (Classic: subtitle | tech; Modern, Timeline: tech · link) is held like a bullet: at
         least the Layout range's least and never past one line, whatever the range's most. Any other such line (a
         subtitle beside the title and dates, a link line) only never runs past one line: an education entry's
@@ -506,7 +506,7 @@ class Studio:
         return out
 
     def check(self, subset_id: str, langs: list[str], entry_ids: list[str] | None = None) -> dict:
-        """What the window checks once an AI button's chat ends, never taking the AI's word for it (user, 2026-12-17:
+        """What the window checks once an AI button's chat ends, never taking the AI's word for it (2026-12-17:
         a rewrite ended with "I didn't run the one-page check" and 4 bullets too short). In each language: the subset
         on one page (`ALL` may run longer) and, in `entry_ids` (every entry when None), each bullet within the
         Layout range. A bullet with no text in that language is shown in another one and is not counted.

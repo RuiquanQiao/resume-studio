@@ -68,7 +68,7 @@
   color-scheme: light;
 }
 /* Chinese, Japanese and Korean read one step larger than Latin text in the same role: a character packs many strokes
-   into one em, and at 12.5-14px they blur into each other (2026-11-16, the user: small Chinese looks cheap). The roles
+   into one em, and at 12.5-14px they blur into each other (2026-11-16: small Chinese also looks cheap). The roles
    stay the same four; only their sizes rise when the interface speaks one of these languages (ui.js sets <html lang>). */
 :root:is(:lang(zh), :lang(ja), :lang(ko)) {
   --fs-title: 22px;
@@ -77,7 +77,7 @@
   --fs-meta: 13.5px;
 }
 /* ...except the chat pane and what opens from it (its menus, cards, tips): a dense side column reads well small, as
-   in every chat app's side panel, so it keeps the Latin sizes in every language (2026-11-17, the user) */
+   in every chat app's side panel, so it keeps the Latin sizes in every language (2026-11-17) */
 .pane.left, .from-chat {
   --fs-title: 21px;
   --fs-head: 16px;
@@ -416,7 +416,7 @@ body[data-outline="strip"] #library { display: none; }
   background: var(--panel); }
 .doc-top:empty { display: none; }
 /* a page's bar (back to the resume, the preview) stays at the top while the page scrolls under it, like the
-   document's own bar: going back never needs a scroll to the top first (user, 2026-12-17) */
+   document's own bar: going back never needs a scroll to the top first (2026-12-17) */
 .editor.is-page { --page-bar: 44px; padding-top: 0; }
 .page-back { margin: 0 -26px 6px; padding: 0 26px; }
 .outline-strip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 60%; height: 30px; padding: 0 10px; border: 1px solid var(--line-strong);
@@ -527,7 +527,7 @@ body[data-ws="resume"][data-preview="off"][data-chat="off"] .workspace { grid-te
 .card.folded > .card-b { display: none; }
 .card.folded > .card-h { padding-bottom: 12px; }
 .card-b { padding: 12px 16px 14px; }
-/* a sticky section header (user, 2026-11-12): an open foldable card's head stays at the top of the page while its
+/* a sticky section header (2026-11-12): an open foldable card's head stays at the top of the page while its
    long body scrolls under it, so folding it, its count and its buttons are always at hand. The body's 12px top
    padding moves into the head, so nothing shifts when it isn't stuck */
 .hunt-scroll .card-foldable:not(.folded) > .card-h { position: sticky; top: var(--page-bar, 0px); z-index: 3; padding-bottom: 12px;
@@ -1823,7 +1823,7 @@ input[type=search]::-webkit-search-cancel-button, input[type=search]::-webkit-se
 .dbv-check { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 4px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .dbv-check:hover, .dbv-check:focus-visible { outline: none; background: var(--hover); }
 /* an open inline list takes a line of its own under its row: in the row itself it made the row tall and pushed
-   the row's other controls (升序/降序, ×) to its middle and past the panel's edge (user, 2026-11-30) */
+   the row's other controls (升序/降序, ×) to its middle and past the panel's edge (2026-11-30) */
 .dbv-pop .row { flex-wrap: wrap; }
 .dbv-pop .row > .dbv-pick { display: contents; }
 .dbv-pop .row > .dbv-pick > .dbv-inlist { order: 99; flex: 1 0 100%; margin-top: 0; }
@@ -3140,7 +3140,7 @@ details.iv-sec[open] > summary .iv-shint { display: none; }
 .hunt-wrap.is-page, .fill-wrap { --page-bar: 44px; padding-top: 0; }
 .hunt-backbar { margin: 0 calc(-1 * var(--page-pad, 28px)) 6px; padding: 0 var(--page-pad, 28px); }
 .fill-wrap > .hunt-backbar { margin-bottom: -4px; }   /* the site page's 12px gap, less 4: its title follows as closely */
-/* a page's breadcrumb (简历 › 申请人信息, 招聘网站 › 新和成): it starts on the page's own left edge, as the title under it
+/* a page's breadcrumb (简历 › 申请人信息, 招聘网站 › 星河科技): it starts on the page's own left edge, as the title under it
    does, and stays at the top while the page scrolls; the pages it names are plain links, this page's name is text */
 .crumbs { position: sticky; top: 0; z-index: 4; box-sizing: border-box; display: flex; align-items: center; gap: 2px; flex: none;
   min-width: 0; height: var(--page-bar, 44px); background: var(--panel); font-size: var(--fs-meta); color: var(--text-3); }

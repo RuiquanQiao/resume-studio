@@ -683,7 +683,7 @@ OURS = ("https://emweb.securities.eastmoney.com/", "https://www.wikidata.org/wik
 
 def newer_facts(company: dict, rec: dict) -> dict:
     """What a newer directory adds to a company's strength: a figure it lacks, or a later year's in place of one that
-    came from the directory too. One the user typed or the AI read elsewhere stays (user, 2026-12-23)."""
+    came from the directory too. One the user typed or the AI read elsewhere stays (2026-12-23)."""
     have, new = company.get("facts") or {}, facts_of(rec)
     if bool(have.get("group")) != bool(new.get("group")) and any(have.get(k) for k in strength.FIGURES):
         return {}   # the group's figures never stand beside the company's own

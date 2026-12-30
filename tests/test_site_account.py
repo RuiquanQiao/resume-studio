@@ -1,6 +1,6 @@
 """Where "Open {site}" goes (autofill/sites.py Site.open_url, 2026-12-17).
 
-立讯精密 on HotJob: "打开立讯精密" opened the page the last read stopped on, one resume's edit page
+A company's site on HotJob: "打开恒川精密" opened the page the last read stopped on, one resume's edit page
 (resumeOperation.html?resumeId=…). That resume no longer existed, so the user filled the whole form there and the
 site said 简历不存在 and saved nothing. A 网申 site opens at the user's account page, where all their resumes are
 listed (个人中心 / 简历管理), recorded by a read as `site.account`; without one, at the company's careers site.
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from autofill import sites
 from autofill.service import Autofill
 
-COMPANY = {"id": "C241", "name": "立讯精密", "site": "https://wecruit.hotjob.cn/SU60/pb/school.html",
+COMPANY = {"id": "C241", "name": "恒川精密", "site": "https://wecruit.hotjob.cn/SU60/pb/school.html",
            "sites": [{"url": "https://wecruit.hotjob.cn/SU60/pb/school.html", "system": "HotJob"}]}
 EDIT_PAGE = "https://wecruit.hotjob.cn/SU60/pb/resumeOperation.html?recruitType=1&resumeId=6b22&tid=5da9&lang=1"
 ACCOUNT = "https://wecruit.hotjob.cn/SU60/pb/account.html#/resumeManage"

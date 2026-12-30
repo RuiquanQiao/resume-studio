@@ -37,7 +37,7 @@ The fear is reasonable. Four things cause it, roughly in this order:
 | **A platform said two opposite things.** The Platforms table said LinkedIn was "Not read yet". Its page said "✓ Nothing new on LinkedIn" and "Your copy says what LinkedIn says". | The copy was read by an older version, which stored `read_at`. The table only looks at `synced_at`. The page then said "nothing new" about a check that never happened. | `autofill/service.py` falls back to `read_at`. With no check yet, the page says "Claude read LinkedIn", which is true. |
 | **A native drop-down** in "Add an application" (the Company field). | It used a `<datalist>`, which breaks the rule against native pickers. | `formModal` (`web/hunt.js`) suggests the known companies in its own list as you type. Arrow keys and Enter work, Esc closes the list first and then the dialog. Checked in light and dark. |
 
-## Seen, not changed: each needs your decision
+## Seen, not changed: each needs a decision
 
 Every item below adds information or control. None takes a feature or a freedom away.
 
@@ -100,7 +100,7 @@ Proposal:
   "Status: Want to apply → Applied · Undo", for a few seconds, plus Ctrl+Z while it shows. The data
   already keeps a ledger (`events.tsv`), so an undo is a reverse change, and nothing is erased.
 - **Tables: show which part opens the row.** In Notion only the title opens; the other cells edit. That
-  stays (it is what you asked for). Proposal: on hover the title gets Notion's small "Open" chip, and an
+  stays (one click opens, every other cell edits in place). Proposal: on hover the title gets Notion's small "Open" chip, and an
   editable cell shows a pencil cursor, so the difference shows before the click.
 
 ### E. Small things
@@ -111,9 +111,9 @@ Proposal:
 - A platform's page has its own switcher (LinkedIn · BOSS直聘 · +) right under the Platforms tab, which
   already leads to both. It is the same choice in two places. Proposal: keep "All platforms" and the
   table, and drop the switcher, or keep the switcher and skip the table when there are two or three
-  platforms. Your call; neither loses anything.
+  platforms. Neither loses anything.
 
-## Order suggested, if you approve
+## Order suggested
 
 1. A and B (say what a click sets off, and why a button is off): small, and they remove most of the fear.
 2. D (undo).

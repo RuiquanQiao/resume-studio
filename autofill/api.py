@@ -279,7 +279,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
 
     def waits_sign_in(site: Site) -> bool:
         """A site with no route yet (its first read stopped at the sign-in) that still says to sign in: nothing can be
-        read again by itself, so seeing the user signed in is all there is to do (新和成, 2026-12-17: signed in, and
+        read again by itself, so seeing the user signed in is all there is to do (2026-12-17: signed in, and
         the bar stayed, because only a site with a route was watched)."""
         st = fill.load(site.id)
         return not st.get("route") and bool(st.get("signed_out"))
@@ -328,7 +328,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                     if said is True:
                         signed_in_now(site)   # the bar goes now; the read waits for the user below
                     # the read waits until the user has left the site: reading it beside them, a moment after they
-                    # signed in, signed them out of 立讯精密 at their next click (2026-12-18). The window's Check for
+                    # signed in, signed them out of a HotJob site at their next click (2026-12-18). The window's Check for
                     # updates still reads at once, in their own page
                     if browser.user_tab_on(url):
                         while browser.state == "running" and browser.user_tab_on(url):
@@ -1001,7 +1001,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
                         "(the chat shows the user that you are waiting). Don't end your reply to ask them to tell you."}
 
     # ---- has the user signed in? Asked of the site (a recorded sign-in check), else the user says so ----
-    # 国聘 (2026-11-15): the AI stopped to ask "tell me when you're signed in". Then 零跑 (北森, 2026-11-15): the wait
+    # 国聘 (2026-11-15): the AI stopped to ask "tell me when you're signed in". Then a 北森 site (2026-11-15): the wait
     # took a sign-in dialog with no password field (a phone number and an SMS code) for "signed in", and the AI went
     # on clicking while the user was typing the code. Now the tab is the user's while they sign in, and only they, or
     # a check that asks the site's own server, give it back.
@@ -1546,7 +1546,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, browser: ManagedBrowse
             raise HttpError(400, f"unknown command {cmd!r}")
 
         # Sign-in mode (a plain browser, without remote control) closes the browser the user may be signing in
-        # with: only the user switches to it, from the window (零跑, 2026-11-15: the AI switched on its own and the
+        # with: only the user switches to it, from the window (2026-11-15: the AI switched on its own and the
         # half-typed sign-in was gone)
         if cmd == "sign-in":
             raise HttpError(409, "only the user switches the browser to sign-in mode (it closes the page they may be "

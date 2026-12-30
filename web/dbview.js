@@ -77,7 +77,7 @@ function dbvTable(table, defaults) {
 }
 const dbvView = (tb) => tb.views.find((v) => v.id === tb.active) || tb.views[0];
 // a default view keeps the name it was saved with, in the language of that day ("Active", "All"… in a table made
-// before the interface was Chinese: user's screenshot, 2026-11-30). While that name is still the default's own
+// before the interface was Chinese; 2026-11-30). While that name is still the default's own
 // (`src`, its English), it shows in today's language; a name the user gave is shown as typed.
 function dbvName(o, v) {
   const d = (o.defaults || []).find((x) => x.id === v.id);
@@ -859,8 +859,8 @@ function dbvKeys(e) {
 
 // ---------------------------------------------------------------- rows drawn near the screen only
 // A long table draws its rows a block at a time, only the blocks on or near the screen; a block further away is an
-// empty row of its height. Drawing every row made a look at 229 companies take 0.4 s and one at 5,000 six seconds,
-// on every switch of tab or workspace (user, 2026-11-13: "就算有5000家公司也能无比流畅"). A short table is drawn whole.
+// empty row of its height. Drawing every row made a look at a few hundred companies take 0.4 s and one at 5,000 six seconds,
+// on every switch of tab or workspace (2026-11-13: 5,000 companies must stay smooth). A short table is drawn whole.
 const DBV_BLOCK = 12;        // rows a block: a company's row is 130 px high on average, so 40 made a block five screens
 const DBV_WHOLE = 60;        // up to this many rows, every row is drawn at once
 const DBV_NEAR = 1;          // screens above and below the one shown that are drawn ahead
@@ -1356,7 +1356,7 @@ function dbView(o) {
   return el;
 }
 
-// a row's right-click menu, as in every table app (user, 2026-11-30: deleting a row took opening it first). Open is
+// a row's right-click menu, as in every table app (2026-11-30: deleting a row took opening it first). Open is
 // always there; o.rowMenu(row) adds the table's own (open its link, delete…). A text field keeps the text menu.
 function dbvRowMenu(e, o) {
   if (e.target.closest("input, textarea, .dbv-grouphead, thead")) return;

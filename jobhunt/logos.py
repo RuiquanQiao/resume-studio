@@ -36,7 +36,7 @@ def fetch_logo(url: str) -> tuple[bytes, str]:
     return data, ctype
 
 
-# the picture, read by the page itself: a site that turns away a script's download (九牧's closed the connection,
+# the picture, read by the page itself: a site that turns away a script's download (one closed the connection,
 # 2026-11-03) serves a browser that opened it
 _BROWSER_FETCH = """async () => {
   const r = await fetch(location.href, { credentials: "include" });
@@ -122,7 +122,7 @@ def _page(url: str) -> tuple[str, str]:
         return r.geturl(), r.read(600_000).decode("utf-8", "ignore")
 
 
-# ---- is it a logo one can see? (user report, 2026-10-23: logos that came in blank) ----
+# ---- is it a logo one can see? (2026-10-23: logos that came in blank) ----
 # The window draws the picture (any format: png, ico, svg, jpg) and counts what shows on its white page;
 # `verdict` reads those numbers. With no window open, only the size a png or ico states is known.
 MIN_SIDE = 32   # a 16×16 favicon, shown at 26-34 px, is a blur

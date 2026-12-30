@@ -711,7 +711,7 @@ function formGroup(v) {
     rows.map(row));
 }
 
-// the resume's entries the site has no section for (拼多多: projects and internships): one quiet row per resume
+// the resume's entries the site has no section for (projects and internships, say): one quiet row per resume
 // section, with what to do if the site does have one. Never a silent gap.
 function skippedGroup(v, skipped) {
   if (!skipped.length) return null;
@@ -1213,7 +1213,7 @@ function browserDot(mode) {
   return h("span", { class: "fb-dot " + ({ starting: "busy", working: "on bg work", background: "on bg", window: "on win", plain: "on win" }[mode] || "") });
 }
 
-// The browser's state is the button that shows it (user, 2026-11-09): one chip, right of the bar, the status and
+// The browser's state is the button that shows it (2026-11-09): one chip, right of the bar, the status and
 // what it does in one place; its ▾ holds the rest and is always there, greyed while the browser is off, so nothing
 // moves when the browser opens or closes. The dot pulses only while the AI works in it.
 function renderFillTools(el) {

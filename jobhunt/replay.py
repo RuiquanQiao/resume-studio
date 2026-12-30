@@ -1,7 +1,7 @@
 """A recorded route's scripts read with no browser (2026-11-16).
 
-User, 2026-11-16: "既然建立了读的管道应该是很快的……即便是对于完全公司自建的，第一遍用ai建立读的管道的时候也应该建立那种只要
-对面没有改变代码就能直接不调用ai和浏览器读数据的管道". Most scripts the AI records call the site's own JSON API with
+Decided 2026-11-16: once a route is recorded, reading it is fast. Even on a site a company built itself, the route the AI
+records the first time reads the data with no AI and no browser for as long as the site's code is unchanged. Most scripts the AI records call the site's own JSON API with
 fetch; jobhunt/route_node.mjs runs them in node, sandboxed, as they would run on the page.
 
 A script is trusted to run here only once it has read, here, what it reads in the browser (`verdict`): the first
@@ -51,7 +51,7 @@ def run(url: str, scripts: list[str], *, timeout: float = 120, request_timeout: 
     job.write_text(json.dumps({"url": url, "scripts": scripts, "timeout_ms": int(timeout * 1000),
                                "request_ms": int(request_timeout * 1000)}, ensure_ascii=False), encoding="utf-8")
     try:
-        # each of a far site's addresses gets 2 s to connect, not node's 250 ms (Australia to China, 2026-11-16)
+        # each of a far site's addresses gets 2 s to connect, not node's 250 ms (from abroad to China, 2026-11-16)
         cmd = [shutil.which("node") or "node", "--permission", f"--allow-fs-read={RUNNER}", f"--allow-fs-read={job}",
                "--network-family-autoselection-attempt-timeout=2000",
                str(RUNNER), str(job)]

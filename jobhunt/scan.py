@@ -63,7 +63,7 @@ PROGRESS_EVERY = 0.5   # seconds between two "scan-progress" events of one compa
 CN_PROVIDERS = {"tencent", "meituan", "alibaba", "mokahr", "feishu-jobs", "bytedance", "zhiye", "hotjob"}
 KNOWN = "providers.json"   # hunt/providers.json  {"<list address>": "beisen"}: the systems found reading each
 MAX_PAGES = 20   # of a recorded route, each with 2 minutes
-# a scan has no one waiting on it, and a user abroad reads sites on the far side of the world (user, 2026-11-02):
+# a scan has no one waiting on it, and a user abroad reads sites on the far side of the world (2026-11-02):
 # a page gets 90 s to open, and two more tries after a pause, before it counts as unread
 OPEN_TIMEOUT = 90
 RETRY_WAITS = (5, 15)
@@ -105,7 +105,7 @@ def run_summary(out: list[dict], auto: bool) -> dict:
             "failed": sum(1 for r in out if r.get("error")),
             "stopped": sum(1 for r in out if r.get("stopped")),
             # counted by site, never by company: a company whose API site reads and whose own site doesn't is one
-            # site the AI has to learn, named, not "a company" (user, 2026-11-03)
+            # site the AI has to learn, named, not "a company" (2026-11-03)
             "unrouted": [u for r in out if not r.get("error") for u in r.get("unrouted") or []],
             "no_site": sum(1 for r in unread if r.get("needs") == "sites")}
 
@@ -271,7 +271,7 @@ class Scanner:
         if not entries or not self.providers_ready():
             return []
         # each site's wait (jobhunt/patience.py), never the providers' own 10 s: careers.tencent.com's pages take 9 s
-        # from Australia, and one that took 11 stopped the read at 192 of about 2,000 roles (2026-11-14)
+        # from abroad, and one that took 11 stopped the read at 192 of about 2,000 roles (2026-11-14)
         waits = {}
         for x in entries:
             p = patience.of(x["url"], BRIDGE_TIMEOUT, BRIDGE_TRIES, BRIDGE_WAITS,
@@ -387,7 +387,7 @@ class Scanner:
                 silent.add(u)
         # then Feishu under the company's own domain (小米集团's xiaomi.jobs.f.mioffice.cn, 2026-11-09), the same way
         # one portal of a site found on Feishu makes them all: its API is the site's, whichever portal is asked
-        # (小米's campus and social portals didn't answer the check in 30 s from Australia, its intern one did)
+        # (小米's campus and social portals didn't answer the check in 30 s from abroad, its intern one did)
         on_feishu = lambda u: any(feishu.origin(k) == feishu.origin(u) for k, v in self._providers.items() if v == feishu.PROVIDER)
         for u in dict.fromkeys(urls):
             if self._providers.get(u) or u in self._not_feishu or u in refused:
@@ -451,7 +451,7 @@ class Scanner:
 
     def learn_tried(self, ref: str, urls: list[str]) -> dict[str, str]:
         """The AI was asked to learn these sites and the scan still can't read them: kept, so the window says "the AI
-        tried" instead of "the AI has to learn it first", as if nothing had been tried (user, 2026-11-04)."""
+        tried" instead of "the AI has to learn it first", as if nothing had been tried (2026-11-04)."""
         c = self.hunt.company(ref)
         st = self.live_state(c)
         with self.hunt.lock:
@@ -523,7 +523,7 @@ class Scanner:
                 self.running.pop(c["id"], None)
                 self.started.pop(c["id"], None)
             self.publish()
-        # only checked, never scanned: a scan starts when the user asks for one (user, 2026-11-16: "不准未经我同意就启动"); the company's page says it hasn't been scanned yet, with its Scan button
+        # only checked, never scanned: a scan starts when the user asks for one (2026-11-16: nothing starts without their consent); the company's page says it hasn't been scanned yet, with its Scan button
         return [u for u in urls if u in missing]
 
     def plain_window_open(self) -> bool:
@@ -598,7 +598,7 @@ class Scanner:
                 rows = out.get("postings") if isinstance(out, dict) else out
                 if isinstance(rows, list) and not rows:
                     # no roles on a page that answered: a list that draws itself after loading may not have been
-                    # there yet (鹏芯微, 2026-11-05: 20 roles one scan, none the next). Read once more, a while later
+                    # there yet (2026-11-05: 20 roles one scan, none the next). Read once more, a while later
                     time.sleep(self.empty_wait)
                     self._check_stop()
                     again = self._read_group(url, [scripts[i]])[0]
@@ -618,7 +618,7 @@ class Scanner:
             progress.page(pages[0]["url"], len(found) - before, n=len(scripts))   # the group's pages, read or not
         if not found:
             # said as it is: the pages opened and the scripts ran, and read no roles twice over. Never "the site has
-            # changed", which nobody checked (鹏芯微's route read none on a site with 24 roles, 2026-11-05)
+            # changed", which nobody checked (a route read none on a site with 24 roles, 2026-11-05)
             raise RouteFailed("; ".join(problems) or t("the route's pages opened but its scripts read no roles on {pages}, twice, "
                                                        "a while apart: the list may not show yet when they read it, or they "
                                                        "read the wrong part of the page", pages=", ".join(dict.fromkeys(empty))))
@@ -905,7 +905,7 @@ class Scanner:
         if ours:
             keep = self._known_links(c["id"])
             portals: set[str] = set()
-            # two lists at a time: 小米's four Feishu portals took 4 to 12 minutes each from Australia (2026-11-09)
+            # two lists at a time: 小米's four Feishu portals took 4 to 12 minutes each from abroad (2026-11-09)
             def one(pu: tuple[str, str]) -> dict | Exception:
                 try:
                     return readers[pu[0]][1](pu[1])
@@ -1129,7 +1129,7 @@ class Scanner:
         auto, ended = bool(b and b["auto"]), False
         try:
             with self._hold():
-                # several companies at once (user, 2026-11-16: "扫描得也太慢了"): most are read over their sites' APIs
+                # several companies at once (2026-11-16: one after the other, a scan of the whole list was too slow): most are read over their sites' APIs
                 # and wait on the network, not on this machine; reads in the browser take its tabs one at a time
                 if b is not None:
                     extra = [threading.Thread(target=self._work, args=(b, out), daemon=True, name=f"hunt-scan-{n}")
@@ -1231,7 +1231,7 @@ class Scanner:
                 [s["url"] for s in self.sites_of(c) if self.covers(old, s["url"])]
             sites = list(dict.fromkeys([*kept, *sites]))
         r["sites"] = sites
-        # tried before it is kept (鹏芯微, 2026-11-05: a route that read 20 of the site's 24 roles was kept, and the
+        # tried before it is kept (2026-11-05: a route that read 20 of the site's 24 roles was kept, and the
         # next scan read none): one that reads no roles, or fewer than the site says it lists, goes back to the AI
         # with what went wrong, and the company keeps the route it had
         errs = self.try_route(c, r) if check else []

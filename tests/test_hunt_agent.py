@@ -193,7 +193,7 @@ def test_a_company_with_a_site_gets_its_logo_by_itself(live, data_file):
 
 
 def test_a_platform_gets_its_own_sites_logo(live):
-    """The Platforms table shows each platform's logo like the Companies table (user, 2026-11-15). A platform's
+    """The Platforms table shows each platform's logo like the Companies table (2026-11-15). A platform's
     icon is its own even on a hiring-platform host (LinkedIn, BOSS直聘), which companies skip."""
     hunt = live.inst.hunt
     looked = []
@@ -506,7 +506,7 @@ def test_a_role_follows_its_posting_off_the_site_and_back(hunt):
 
 
 def test_a_role_with_a_scanned_postings_link_is_linked_at_once(hunt):
-    """User, 2026-11-01: a posting's link is unique; a role given it is that posting now, not at the next scan."""
+    """2026-11-01: a posting's link is unique; a role given it is that posting now, not at the next scan."""
     ps = Postings(hunt)
     hunt.add_company({"name": "Tencent"})
     hunt.add_company({"name": "星河科技"})
@@ -685,13 +685,13 @@ def test_a_route_page_on_a_providers_list_is_read_through_the_provider(hunt):
 
 
 def test_a_site_added_after_the_route_was_recorded_is_checked_and_handed_to_the_ai(hunt):
-    """上海交大 (2026-11-03): a third careers site was pasted in after the route was recorded for the first two.
+    """2026-11-03: a university's third careers site was pasted in after the route was recorded for the first two.
     The scan replayed the old route, said "read, nothing missing" and never looked at the new address."""
     from jobhunt.scan import run_summary
     ps = Postings(hunt)
-    a, b, new = "https://jobs.sjtu.example/", "https://join.shsmu.example/Home/Index", "https://join.sjtu.example/Default.aspx"
-    hunt.add_company({"name": "上海交通大学", "sites": [{"url": a, "kind": "other"}, {"url": b, "kind": "other"}]})
-    pa, pb = "https://jobs.sjtu.example/recruit/longterm", "https://join.shsmu.example/JobList"
+    a, b, new = "https://jobs.binhai.example/", "https://join.binhaimed.example/Home/Index", "https://join.binhai.example/Default.aspx"
+    hunt.add_company({"name": "滨海大学", "sites": [{"url": a, "kind": "other"}, {"url": b, "kind": "other"}]})
+    pa, pb = "https://jobs.binhai.example/recruit/longterm", "https://join.binhaimed.example/JobList"
     browser = FakeBrowser({pa: {"postings": [{"title": "管理岗", "url": pa + "/1"}]},
                            pb: {"postings": [{"title": "辅导员", "url": pb + "/1"}]},
                            new + "#jobs": {"postings": [{"title": "博士后", "url": new + "/1"}]}})
@@ -725,7 +725,7 @@ def test_a_site_added_after_the_route_was_recorded_is_checked_and_handed_to_the_
     res = sc.scan("C1")
     assert (res["found"], res["new"], res["needs"], res["unrouted"]) == (3, 1, "", [])
     # one more address on a host the route already reads is still a list nobody has looked at
-    other = "https://jobs.sjtu.example/campus"
+    other = "https://jobs.binhai.example/campus"
     hunt.update_company("C1", {"sites": [*hunt.company("C1")["sites"], {"url": other}]})
     assert sc.check_sites("C1", [other]) == [other]
     assert sc.scan("C1")["unrouted"] == [other]
@@ -733,8 +733,8 @@ def test_a_site_added_after_the_route_was_recorded_is_checked_and_handed_to_the_
     hunt.update_company("C1", {"sites": hunt.company("C1")["sites"][:3]})
     assert sc.check_sites("C1", []) == [] and ps.scan_state("C1")["needs"] == "" and ps.scan_state("C1")["unrouted"] == []
     assert started == []                        # nothing new a scan can read, so none was started
-    # one a provider reads (Moka, say) is checked, never scanned without the user's click (user, 2026-11-16)
-    moka = "https://app.mokahr.example/campus-recruitment/sjtu/1"
+    # one a provider reads (Moka, say) is checked, never scanned without the user's click (2026-11-16)
+    moka = "https://app.mokahr.example/campus-recruitment/binhai/1"
     sc._providers[moka] = "moka"
     hunt.update_company("C1", {"sites": [*hunt.company("C1")["sites"], {"url": moka}]})
     assert sc.check_sites("C1", [moka]) == [] and started == []
@@ -981,7 +981,7 @@ def test_a_site_gets_its_kind_only_from_someone_who_looked(hunt):
 
 
 def test_one_page_that_times_out_keeps_what_the_other_pages_read(hunt):
-    """A slow site (长鑫's social list) timing out on one page of the route: the campus and intern pages it read
+    """A slow site (its social list) timing out on one page of the route: the campus and intern pages it read
     still come in, nothing is closed for the page it couldn't read, and the scan says which page didn't."""
     from core.browser import BrowserError
     from core.cdp import CdpError
@@ -1023,8 +1023,8 @@ def test_one_page_that_times_out_keeps_what_the_other_pages_read(hunt):
 
 
 def test_a_slow_network_gets_time_and_more_tries_before_a_page_counts_as_unread(hunt):
-    """User, 2026-11-02: a student in Europe reading a company's site in China waits long for an answer, and 30 s
-    then nothing more threw away 100 of 长鑫's roles. A scan gives a page 90 s to open, opens it twice more after
+    """2026-11-02: a student in Europe reading a company's site in China waits long for an answer, and 30 s
+    then nothing more threw away 100 of a company's roles. A scan gives a page 90 s to open, opens it twice more after
     a pause before giving up, and opens an address the route reads 17 times only once."""
     from core.browser import PageNotOpened
     ps = Postings(hunt)
@@ -1066,7 +1066,7 @@ def test_a_slow_network_gets_time_and_more_tries_before_a_page_counts_as_unread(
 
 
 def test_postings_kept_without_a_link_are_the_same_ones_once_a_scan_gives_links(hunt):
-    """长鑫's first route gave no links: the route recorded again gives them, and its 80 postings stay the same 80
+    """A company's first route gave no links: the route recorded again gives them, and its 80 postings stay the same 80
     (their ids and applications kept), not 80 closed and 80 new."""
     ps = Postings(hunt)
     hunt.add_company({"name": "星河科技"})
@@ -1276,7 +1276,7 @@ needs_node = pytest.mark.skipif(not shutil.which("node"), reason="Node.js not in
 
 @needs_node
 def test_a_moka_campus_apply_list_is_read_through_its_api(hunt, tmp_path):
-    """思摩尔国际 (2026-11-04): its campus list is at app.mokahr.com/campus_apply/smoore/150918, a spelling career-ops'
+    """2026-11-04: a company's campus list is at app.mokahr.com/campus_apply/chenyue/150918, a spelling career-ops'
     Moka provider doesn't know (it knows /campus-recruitment/...), so the site read as "no scan can read it" though
     its 53 roles come through the same API. The bridge hands the provider the spelling it knows."""
     import subprocess
@@ -1294,16 +1294,16 @@ export default { id: 'mokahr', detect: (e) => { try { const u = new URL(e.career
   async fetch(entry) { return [{ title: '产品专员', url: entry.careers_url + '#/job/1' }]; } };
 """, encoding="utf-8")
     entries = tmp_path / "entries.json"
-    sites = ["https://app.mokahr.com/campus_apply/smoore/150918#/jobs", "https://app.mokahr.com/social_apply/smoore/1/",
-             "https://app.mokahr.com/apply/smoore/126055", "https://example.com/campus_apply/a/1"]
-    entries.write_text(json.dumps({"entries": [{"key": str(i), "name": "思摩尔国际", "url": u} for i, u in enumerate(sites)]}), encoding="utf-8")
+    sites = ["https://app.mokahr.com/campus_apply/chenyue/150918#/jobs", "https://app.mokahr.com/social_apply/chenyue/1/",
+             "https://app.mokahr.com/apply/chenyue/126055", "https://example.com/campus_apply/a/1"]
+    entries.write_text(json.dumps({"entries": [{"key": str(i), "name": "晨岳国际", "url": u} for i, u in enumerate(sites)]}), encoding="utf-8")
     bridge = Path(hunt_api.__file__).resolve().parent.parent / "jobs" / "co_scan.mjs"
     out = subprocess.run([shutil.which("node"), str(bridge), str(co), str(entries)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     got = {r["url"]: r for r in json.loads(out.stdout.strip().splitlines()[-1])["results"]}
     assert got[sites[0]]["provider"] == "mokahr"                                # keyed by the site as the company has it
-    assert got[sites[0]]["jobs"][0]["url"] == "https://app.mokahr.com/campus-recruitment/smoore/150918#/job/1"
+    assert got[sites[0]]["jobs"][0]["url"] == "https://app.mokahr.com/campus-recruitment/chenyue/150918#/job/1"
     assert got[sites[1]]["provider"] == "mokahr"                                # its social twin too
-    assert got[sites[2]]["jobs"][0]["url"].startswith("https://app.mokahr.com/apply/smoore/126055")   # the known spelling as it was
+    assert got[sites[2]]["jobs"][0]["url"].startswith("https://app.mokahr.com/apply/chenyue/126055")   # the known spelling as it was
     assert got[sites[3]]["provider"] is None                                    # only Moka's own addresses
 
 
@@ -1312,8 +1312,8 @@ def test_a_site_the_ai_tried_to_learn_says_so_until_a_scan_reads_it(live, data_f
     "the AI has to learn it first", as if nothing had been tried. The window's check keeps it as tried."""
     sc = live.inst.hunt.scanner
     hunt = live.inst.hunt
-    a, b = "https://careers.smoore.example/campus", "https://www.smoore.example/social"
-    hunt.add_company({"name": "思摩尔国际", "sites": [{"url": a}, {"url": b}]})
+    a, b = "https://careers.chenyue.example/campus", "https://www.chenyue.example/social"
+    hunt.add_company({"name": "晨岳国际", "sites": [{"url": a}, {"url": b}]})
     sc.postings.set_scan_state("C1", needs="claude", unrouted=[a, b], at="2026-11-04T10:00:00", ok=True)
     code, v = live.req("POST", "/api/hunt/companies/C1/learn-tried", {"sites": [a, "https://elsewhere.example"]})
     assert code == 200 and list(v["scan"]["tried"]) == [a]                       # only a site the scan can't read
@@ -1332,13 +1332,13 @@ def test_a_site_from_the_form_is_on_the_list_and_removing_the_first_site_removes
     """The "Add a company" form's site was kept only as `site`, never on the list the window shows; and a company's
     first site taken off the list stayed as `site`, so the scan went on reading it and warning about it."""
     sc = Scanner(hunt, Postings(hunt), NoTool(), None, lambda: None)
-    c = hunt.add_company({"name": "思摩尔国际", "site": "careers.smoore.example/campus"})
-    assert [s["url"] for s in c["sites"]] == ["https://careers.smoore.example/campus"] and c["site"] == c["sites"][0]["url"]
-    c = hunt.update_company("C1", {"sites": [*c["sites"], {"url": "https://www.smoore.example/social"}]})
-    assert [s["url"] for s in c["sites"]] == ["https://careers.smoore.example/campus", "https://www.smoore.example/social"]
-    c = hunt.update_company("C1", {"sites": [{"url": "https://www.smoore.example/social"}]})   # the first one taken off
-    assert c["site"] == "https://www.smoore.example/social"
-    assert [s["url"] for s in sc.sites_of(c)] == ["https://www.smoore.example/social"]
+    c = hunt.add_company({"name": "晨岳国际", "site": "careers.chenyue.example/campus"})
+    assert [s["url"] for s in c["sites"]] == ["https://careers.chenyue.example/campus"] and c["site"] == c["sites"][0]["url"]
+    c = hunt.update_company("C1", {"sites": [*c["sites"], {"url": "https://www.chenyue.example/social"}]})
+    assert [s["url"] for s in c["sites"]] == ["https://careers.chenyue.example/campus", "https://www.chenyue.example/social"]
+    c = hunt.update_company("C1", {"sites": [{"url": "https://www.chenyue.example/social"}]})   # the first one taken off
+    assert c["site"] == "https://www.chenyue.example/social"
+    assert [s["url"] for s in sc.sites_of(c)] == ["https://www.chenyue.example/social"]
     c = hunt.update_company("C1", {"sites": []})
     assert c["site"] == "" and sc.sites_of(c) == []
 
@@ -1542,7 +1542,7 @@ def test_the_window_and_claude_scan_and_apply(live, data_file, monkeypatch):
     code, out = cli(data_file, "tracks")
     assert "「AI 产品」 [T2]" in out
     assert [t["name"] for t in live.req("GET", "/api/hunt/matches")[1]["tracks"]] == ["后端", "AI 产品"]
-    # one that says, and reads fewer: never kept, and the AI is told why in so many words (鹏芯微, 2026-11-05)
+    # one that says, and reads fewer: never kept, and the AI is told why in so many words (2026-11-05)
     fake.pages[page]["total"] = 9
     short = {"pages": [{"url": page, "script": "async (h) => ({total: 9, postings: []})"}]}
     code, out = cli(data_file, "scan-route", "星河科技", "--stdin", stdin=json.dumps(short))
@@ -1584,7 +1584,7 @@ def test_claude_is_told_to_fill_scan_and_read_links():
 
 
 def test_a_logo_a_site_wont_hand_a_script_comes_through_the_browser(live, data_file, monkeypatch):
-    # 2026-11-03: 九牧's site closed the connection on the download, and the AI gave up on its logo
+    # 2026-11-03: a company's site closed the connection on the download, and the AI gave up on its logo
     import base64
 
     class Browser:
@@ -1597,14 +1597,14 @@ def test_a_logo_a_site_wont_hand_a_script_comes_through_the_browser(live, data_f
 
     b = Browser()
     monkeypatch.setattr(live.inst.hunt.scanner, "browser", b)
-    cli(data_file, "add-company", "九牧集团")
+    cli(data_file, "add-company", "临川集团")
     url = "http://127.0.0.1:9/logo.png"   # nothing listens: the script's download fails
-    code, out = cli(data_file, "fill", "九牧集团", "--stdin", stdin=json.dumps({"logo_url": url}))
+    code, out = cli(data_file, "fill", "临川集团", "--stdin", stdin=json.dumps({"logo_url": url}))
     assert code == 0 and b.read == [url] and "logo not saved" not in out
-    assert live.inst.hunt.logo_path("九牧集团").read_bytes() == PNG
+    assert live.inst.hunt.logo_path("临川集团").read_bytes() == PNG
     # when the browser can't either, the AI is told where else to look rather than to give up
     b.read_page = lambda url, script, timeout=60: {"error": "HTTP 403"}
-    code, out = cli(data_file, "fill", "九牧集团", "--stdin", stdin=json.dumps({"logo_url": url}))
+    code, out = cli(data_file, "fill", "临川集团", "--stdin", stdin=json.dumps({"logo_url": url}))
     assert "logo not saved" in out and "Wikimedia" in out and "only after several" in out
 
 
@@ -1655,7 +1655,7 @@ def test_a_route_that_reads_fewer_roles_than_its_site_lists_is_not_done(hunt):
 
 
 def test_tracks_pick_the_roles_for_each_kind_of_role(hunt):
-    """2026-11-04: scanned roles weren't narrowed to the ones they'd want, and they go for more than one kind
+    """2026-11-04: scanned roles weren't narrowed to the ones that fit, and one may go for more than one kind
     of role (an engineering and a product role). Tracks: keywords per kind, matched like career-ops' title filter."""
     from jobhunt.postings import keyword_hits
     assert keyword_hits("AI全栈工程师", "AI") and keyword_hits("Applied AI Engineer", "ai")
@@ -1744,7 +1744,7 @@ def test_picked_roles_get_their_descriptions_read_and_ranked_by_their_tracks_res
 
 
 def test_a_scan_never_opens_role_pages_and_want_to_apply_reads_one_and_ranks_it(server):
-    """User, 2026-11-07: scanning one company opened other companies' role pages in the browser. A scan reads only
+    """2026-11-07: scanning one company opened other companies' role pages in the browser. A scan reads only
     its own companies' role pages (2026-11-15, the next test); Want to apply reads that role's page, and its fit
     comes from that description."""
     import time as _t
@@ -1784,8 +1784,8 @@ def test_a_scan_never_opens_role_pages_and_want_to_apply_reads_one_and_ranks_it(
 
 
 def test_a_scan_reads_and_scores_its_companys_matching_roles_and_a_score_follows_the_tracks_and_resume(server):
-    """User, 2026-11-15: after a scan, the job descriptions of the scanned companies' matching roles are read in the
-    background and scored, with no click ("能不让我烦神的就不让我烦神"); scanning one company still never opens
+    """2026-11-15: after a scan, the job descriptions of the scanned companies' matching roles are read in the
+    background and scored, with no click (what the app can do by itself asks for none); scanning one company still never opens
     another's pages (2026-11-07). A track change reads only the roles it takes in; a resume or skill level change
     reads nothing and every score follows it. The button reads every role left, and can be stopped."""
     import time as _t

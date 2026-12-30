@@ -87,7 +87,7 @@ def test_the_hit_test_is_answered_on_the_header_with_windows_own_borders_kept():
 
 
 def test_pointing_at_maximize_reaches_windows_so_snap_layouts_open():
-    # user report 2026-11-11: the snap layouts never showed; the pointer's move over the button was kept from
+    # 2026-11-11: the snap layouts never showed; the pointer's move over the button was kept from
     # Windows, whose own handling of it is what opens them
     bar = TB.Detached()
     bar.Send(TB.WM_NCMOUSEMOVE, TB.HTMAXBUTTON, 0)
@@ -96,7 +96,7 @@ def test_pointing_at_maximize_reaches_windows_so_snap_layouts_open():
 
 
 def test_windows_is_told_where_the_buttons_really_are():
-    # user report 2026-11-11: restored, the snap layouts never opened. Windows locates the maximize button
+    # 2026-11-11: restored, the snap layouts never opened. Windows locates the maximize button
     # through WM_GETTITLEBARINFOEX, and its own answer was a 1 px strip at the top edge (the removed top frame)
     bar = TB.Detached()
     from System.Drawing import Point

@@ -25,8 +25,8 @@ import unicodedata
 from typing import Any
 
 # Four levels named as job descriptions and resumes name them (精通 / 熟练 / 熟悉 / 了解), each meaning what an
-# interview or test on the skill would find (user, 2026-11-15: the names are what shows, the meaning comes up on
-# hover and is what the job match counts; "以'怕不怕考核'为标准"):
+# interview or test on the skill would find (2026-11-15: the names are what shows, the meaning comes up on
+# hover and is what the job match counts; the measure is whether the skill holds up when tested):
 #   expert   精通: holds up at any depth (principles, mechanisms, details); a senior practitioner; almost never a graduate
 #   strong   熟练: holds up under a normal test: common tasks alone without references; a junior practitioner
 #   working  熟悉: does not hold up: gets it done with references open, the gaps show without them or when questioned

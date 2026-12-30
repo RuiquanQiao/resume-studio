@@ -87,7 +87,7 @@ Notes
 
 ## Layout checks (how a squeezed notice can't come back)
 
-Added 2026-10-17, after the user found "6 projects have new progress" squeezed into a column one word
+Added 2026-10-17, after the notice "6 projects have new progress" was squeezed into a column one word
 wide in the outline rail. The cause: the notice was a row (icon, text, button) built for the old 320px
 Library; in the 212px rail the button kept its width and the text was given none. The screenshots had not
 shown it because the review copy never had a project with new progress, so the notice never appeared.

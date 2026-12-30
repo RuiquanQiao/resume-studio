@@ -51,7 +51,7 @@
     <div class="row"><label for="f-title">职位名称*</label> <input id="f-title"></div>
     <div class="row">公司 <input id="f-org" role="combobox" aria-label="公司名称" autocomplete="off"></div>
     <div class="row"><label for="f-city">城市</label> <select id="f-city"><option value="">请选择</option><option>北京</option>
-      <option>上海</option><option>深圳</option><option>杭州</option><option>悉尼</option><option>堪培拉</option></select></div>
+      <option>上海</option><option>深圳</option><option>杭州</option><option>悉尼</option><option>墨尔本</option></select></div>
     <div class="row">时间 <span role="combobox" tabindex="0" aria-label="开始时间" data-date="start"></span> –
       <span role="combobox" tabindex="0" aria-label="结束时间" data-date="end"></span></div>
     <div class="row"><label for="f-desc">工作内容</label><textarea id="f-desc" maxlength="1000"></textarea></div>
@@ -76,14 +76,14 @@
 <script>
   const KEY = "editor-db";
   const DB = JSON.parse(localStorage.getItem(KEY) || "null") || {
-    about: "熟悉 Python 与地理信息系统。",
-    exp: [{ title: "Research Intern", org: "CSIRO", city: "堪培拉", start: "2024-02", end: "2024-11", desc: "Mapped flood risk." },
+    about: "熟悉 Python 与数据可视化。",
+    exp: [{ title: "Research Intern", org: "CSIRO", city: "墨尔本", start: "2024-02", end: "2024-11", desc: "Mapped flood risk." },
           { title: "后端开发实习生", org: "字节跳动", city: "北京", start: "2025-03", end: "present", desc: "写接口。" }],
     edu: [{ org: "Harbour City University", degree: "硕士", start: "2025-02", end: "2026-12" }],
     saves: 0,
   };
   const COMPANIES = ["CSIRO", "CSIRO Data61", "字节跳动", "腾讯", "腾讯音乐", "阿里巴巴", "Atlassian"];
-  const SCHOOLS = ["Harbour City University", "Harbour City Institute", "南京信息工程大学"];
+  const SCHOOLS = ["Harbour City University", "Harbour City Institute", "滨海理工大学"];
   const DEGREES = ["大专", "本科", "硕士", "博士"];
   const flag = (k) => !!localStorage.getItem(k);
   const EDIT = flag("editor-redesign") ? "修改" : "编辑";

@@ -176,7 +176,7 @@ def tool_call(tid, name, inp, result, is_error=False, parent=None):
 
 SHOWCASE_MD = """## 改动总结
 
-我改了 `resume.yaml` 里的三处，并查了一个很长的网址：https://www.example.com/careers/engineering/software-engineer-graduate-program-2027-sydney-melbourne-canberra?utm_source=linkedin&utm_medium=social
+我改了 `resume.yaml` 里的三处，并查了一个很长的网址：https://www.example.com/careers/engineering/software-engineer-graduate-program-2027-sydney-melbourne-brisbane?utm_source=linkedin&utm_medium=social
 
 | 位置 | 之前 | 之后 |
 | --- | --- | --- |
@@ -202,14 +202,14 @@ def showcase():
     for i in range(0, len(thought), 3):
         out({"type": "stream_event", "parent_tool_use_id": None, "session_id": sid,
              "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": thought[i:i + 3]}}})
-    long_path = "E:/Forge/resume-studio/.cache/a-very-long-folder-name-for-testing/another-very-long-folder-name/resume-with-a-long-name.yaml"
+    long_path = "E:/work/resume-studio/.cache/a-very-long-folder-name-for-testing/another-very-long-folder-name/resume-with-a-long-name.yaml"
     tool_call("toolu_s1", "Read", {"file_path": long_path}, "\n".join(f"{n:>4}  line {n} of the file" for n in range(1, 80)))
-    tool_call("toolu_s2", "Grep", {"pattern": "headline|summary", "path": "E:/Forge/resume-studio"}, "resume.yaml:12: headline: x\nresume.yaml:40: summary: y")
+    tool_call("toolu_s2", "Grep", {"pattern": "headline|summary", "path": "E:/work/resume-studio"}, "resume.yaml:12: headline: x\nresume.yaml:40: summary: y")
     tool_call("toolu_s3", "Edit", {"file_path": long_path, "old_string": "  - Built a tool\n  - Used Python",
                                    "new_string": "  - Built a multi-stage AI agent pipeline that turns papers into reading exams\n  - Used Python, TypeScript and PyTorch"},
               f"The file {long_path} has been updated successfully.")
     tool_call("toolu_s4", "Write", {"file_path": "E:/data/notes.md", "content": "# Notes\n\n" + "\n".join(f"- point {n}" for n in range(1, 30))}, "File created successfully at: E:/data/notes.md")
-    cmd = ".venv/Scripts/python scripts/check.py ui layout --verbose --with-a-very-long-flag-name=value --and-another-one=E:/Forge/resume-studio/.cache/check --junit-xml=E:/Forge/resume-studio/.cache/check/report.xml"
+    cmd = ".venv/Scripts/python scripts/check.py ui layout --verbose --with-a-very-long-flag-name=value --and-another-one=E:/work/resume-studio/.cache/check --junit-xml=E:/work/resume-studio/.cache/check/report.xml"
     tool_call("toolu_s5", "Bash", {"command": cmd, "description": "Run the UI and layout checks"},
               "\n".join(f"tests/e2e/test_ui.py::test_case_{n} PASSED" for n in range(1, 120)) + "\n119 passed in 42.0s")
     tool_call("toolu_s6", "Bash", {"command": "git push origin main"}, "error: failed to push some refs to 'github.com:x/y.git'", is_error=True)

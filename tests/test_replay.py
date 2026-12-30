@@ -1,5 +1,5 @@
-"""Route scripts read with no browser (jobhunt/replay.py, jobhunt/route_node.mjs; user, 2026-11-16: "既然建立了读的管道
-应该是很快的……难不成还是后台在调用浏览器"). A site served here stands for a careers site whose page calls its own API."""
+"""Route scripts read with no browser (jobhunt/replay.py, jobhunt/route_node.mjs; 2026-11-16: a recorded route
+is read fast, with no browser behind it). A site served here stands for a careers site whose page calls its own API."""
 from __future__ import annotations
 
 import json

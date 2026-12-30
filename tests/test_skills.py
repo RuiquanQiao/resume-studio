@@ -1,6 +1,6 @@
 """A role's skills and the track its description reads like, worked out by rules once it is picked (jobhunt/skills.py).
 
-User, 2026-11-14: screening sorts roles into tracks by title only, with no AI; at Want to apply the description is
+2026-11-14: screening sorts roles into tracks by title only, with no AI; at Want to apply the description is
 read, without AI, to check the track and to keep the skills it asks for on the role, for every field, not only IT.
 """
 from __future__ import annotations

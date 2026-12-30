@@ -115,7 +115,7 @@ profile:
   work:                      # never rendered: the countries the user looks for work in (ISO codes), with their status there
     rights:                  # one record per country; status: citizen | resident | work | study (a visa's work rights)
       - {country: CN, status: citizen}       # employers that take citizens only (APS, 公务员) are open to them
-      - {country: AU, status: work, visa: Temporary Graduate visa (subclass 485), from: 2027-07~, until: 2029-07~}
+      - {country: AU, status: work, visa: Temporary Graduate visa (subclass 485), from: 2028-03~, until: 2030-03~}
                              # visa: the government's own name, as in jobhunt/visas.py when listed there
                              # months (or years); a trailing ~ = only roughly known (EDTF); an exact end passed = no longer counts
 sections:                    # the sections every resume shares; each subset decides their order
@@ -151,7 +151,7 @@ skills:                      # fact layer, never rendered: how well the user rea
     aliases: [NextJS]        #   case or a trailing version ("Next.js 16" is Next.js) or by an alias
     level: none              # shown as 精通/熟练/熟悉/了解, meaning how an interview on it would go: expert (any depth) | strong (holds up normally) | working (does not hold up) | none (not started)
     by: user                 # user: picked by the user; ai: an AI reading the user accepted
-    why: 前端全是 AI 写的      # one line: where the level comes from
+    why: 前端由同组同学完成    # one line: where the level comes from
     suggest: {level: strong, why: ...}  # an AI reading of the notes waiting for the user; never write level/by/why yourself
 subsets:
   - id: ALL                  # reserved: the full-set preview, always first, can't be deleted or renamed
@@ -339,7 +339,7 @@ open:
 
 ```bash
 python scripts/plan.py show                                   # the plan and its latest versions
-python scripts/plan.py write --stdin --why "算法比预想慢，先砍掉 CV" <<'MD' ... MD   # the whole plan, a new version
+python scripts/plan.py write --stdin --why "目标城市有变，先准备笔试" <<'MD' ... MD   # the whole plan, a new version
 python scripts/plan.py note "做了 2 道双指针" [--under 进展]      # a dated line of progress (into the latest version)
 python scripts/plan.py done "每天 2 道题" [--undo]               # tick the box with those words
 ```
@@ -357,7 +357,7 @@ brand, trial periods and penalties beyond the law, 三方), read `skills/risks/S
 
 ## The job-hunt tracker (the Applying workspace, Ctrl+3)
 
-Resume Studio's own tracker (design and the user's vision: `docs/JOB_HUNT.md`). Three tables under tabs:
+Resume Studio's own tracker (design and aims: `docs/JOB_HUNT.md`). Three tables under tabs:
 **applications** (one per company + role, with its status, how it goes in, what was sent and what is booked: tests, 一面, 二面…),
 **companies** (logo, industry, strength, its open roles and the user's applications; on its page its careers
 sites, the subset it is filled from and the About) and **platforms** (the online profiles below). The data lives

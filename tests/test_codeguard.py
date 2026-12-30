@@ -1,4 +1,4 @@
-"""The window's agents never change the app's own code (core/codeguard.py; user, 2026-11-14)."""
+"""The window's agents never change the app's own code (core/codeguard.py; 2026-11-14)."""
 from __future__ import annotations
 
 import json

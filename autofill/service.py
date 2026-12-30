@@ -557,7 +557,7 @@ class Autofill:
                   if v and not profile.same(k, v, str((local.get("basics") or {}).get(k) or ""))}
         have = {s.lower() for s in local.get("skills") or []}
         # the resume's entries the site has no section for: said in the window, never dropped without a word
-        # (拼多多, 2026-11-30: the projects and internships were simply not there)
+        # (2026-11-30: the projects and internships were simply not there)
         return {"items": per, "basics": basics, "missing": missing, "skills": [s for s in want["skills"] if s.lower() not in have],
                 "skipped": want.get("skipped") or []}
 

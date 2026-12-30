@@ -1,5 +1,5 @@
 /* The styles of the interface (Settings → Appearance; web/looks.js). `studio` is style.css itself; the others set the
-   same names. Pi, Notion, Linear and Things take the values measured for CertAIn on those products' public pages
+   same names. Pi, Notion, Linear and Things take the values measured on those products' public pages
    (2026-12-29), darkened where a small text would fall under 4.5:1.
 
    Written against the attributes alone, never `html[…]`: the samples in Settings are boxes with their own data-look

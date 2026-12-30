@@ -29,7 +29,7 @@ PROVIDER = "feishu"
 API = "/api/v1/search/job/posts"
 PAGE = 100
 MAX_PAGES = 100        # 10,000 roles; 小米's experienced portal, the biggest seen, has 2,053
-# read from Australia, 小米's API took 5-70 s a page whatever its size and now and then dropped the connection
+# read from abroad, 小米's API took 5-70 s a page whatever its size and now and then dropped the connection
 # (2026-11-09): each page gets 90 s and four tries. Two pages at a time per portal: the scan reads two portals at once,
 # and eight requests open together had 小米 reset the connection (WinError 10054) four times running on one page
 # (2026-11-10); four in all is what career-ops checked live on Feishu.

@@ -1,5 +1,5 @@
-"""Scans start only when the user asks, and the user can stop them (user, 2026-11-16: "那个全部扫描按钮感觉有的时候是
-自动启动……不准未经我同意就启动", "点了这个按钮之后再点一下应该有权停止").
+"""Scans start only when the user asks, and the user can stop them (2026-11-16: Scan all seemed to
+start by itself at times; nothing starts without consent, and a second click on the button stops it).
 
 Each test here fails on the code before the fix: the daily scan was on unless turned off, adding a site scanned its
 company by itself, and nothing could stop a run once it had started."""
@@ -133,7 +133,7 @@ def test_a_site_added_to_a_company_is_checked_but_not_scanned(hunt):
 
 
 def test_a_run_reads_several_companies_at_once(hunt):
-    """User, 2026-11-16: "扫描得也太慢了". Two slow sites are read side by side, not one after the other."""
+    """2026-11-16: reading one company after the other was too slow. Two slow sites are read side by side, not one after the other."""
     inside, most = [0], [0]
     lock = threading.Lock()
 

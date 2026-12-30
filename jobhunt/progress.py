@@ -1,5 +1,5 @@
-"""How far a scan has got, for the window to say while it reads (user, 2026-11-17: "a button that only spins tells
-the user nothing; what does the industry do?"). What a long job shows elsewhere (a download, a CI run, an image
+"""How far a scan has got, for the window to say while it reads (2026-11-17: a button that only spins tells
+the user nothing). What a long job shows elsewhere (a download, a CI run, an image
 pull): the step it is on, how far along it is when the whole is known, how long it has taken, and, when a site is
 slow, that it is being asked again rather than stuck.
 

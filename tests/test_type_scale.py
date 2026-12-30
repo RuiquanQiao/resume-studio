@@ -1,6 +1,6 @@
 """The type scale: four roles (style.css :root), set by name everywhere.
 
-The user's rule (2026-11-15): font sizes are a system of a few named tiers, each with its own job, never a number
+The rule (2026-11-15): font sizes are a system of a few named tiers, each with its own job, never a number
 picked by eye. This reads the web code and fails on any font size written as a number outside the token
 definitions, and on the places where a role was once given the wrong tier. tests/e2e/layout_check.js checks the
 same thing on screen (sizes that come from a browser default or an em).
@@ -57,8 +57,8 @@ def test_the_scale_is_four_named_roles():
 
 
 def test_roles_get_their_tier():
-    """Places that once had the smallest tier for text that is read, or for a section's heading (user report
-    2026-11-15: 工作经历 and 简历中的建议： on a platform's profile page)."""
+    """Places that once had the smallest tier for text that is read, or for a section's heading
+    (2026-11-15: 工作经历 and 简历中的建议： on a platform's profile page)."""
     css = (WEB / "style.css").read_text(encoding="utf-8")
     heads = [".fg-title", "button.fg-title"]
     bodies = [".fill-compare",".report-md", ".card-p", ".fit ul", ".fv", ".ffc-v", ".tl-note", ".connect p"]

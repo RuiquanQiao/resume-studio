@@ -25,8 +25,8 @@ acted on with real input (core/browser.py click / type / select), so React, Vue 
 `{title}` is the value the change puts there, `{site.title}` what the site has now (to find the item);
 `{start.year}`, `.month` (1-12), `.mm` (01-12), `.mon` (Jan), `.month_name` (January), `.month_cn` (四月) are parts
 of a date. What a site requires and a change doesn't carry (国聘's 学制, 统招, its schools' standard names, 2026-11-16):
-`{years}` is the whole years from start to end (2021-09 to 2025-06: 4), `{org.plain}` any value without its notes in
-brackets (南京信息工程大学（双一流） -> 南京信息工程大学), and a step may set a fixed value (全日制) with `fixed` saying
+`{years}` is the whole years from start to end (2020-09 to 2024-06: 4), `{org.plain}` any value without its notes in
+brackets (滨海理工大学（双一流） -> 滨海理工大学), and a step may set a fixed value (全日制) with `fixed` saying
 why it holds for every item; a fixed step runs when an item is added, not on every update.
 
 Before anything is touched, every value is checked against the options a static dropdown has (`options`); a

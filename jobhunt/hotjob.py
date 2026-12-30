@@ -35,7 +35,7 @@ MAX_PAGES = 600      # 3,000 roles at 5 a page; the biggest list seen has 515
 TIMEOUT = 60
 TRIES = 4
 WAITS = (3, 10, 20)
-AT_ONCE = 4          # pages asked at once: 103 pages of 5 one after another took 100 s from Australia
+AT_ONCE = 4          # pages asked at once: 103 pages of 5 one after another took 100 s from abroad
 KINDS = {1: "campus", 2: "social", 12: "intern"}
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/130.0 Safari/537.36")

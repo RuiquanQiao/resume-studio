@@ -133,7 +133,7 @@ def run(browser: Any, site: Site, route: dict, base: dict | None = None,
     # a section that had entries and now reads as empty: a page that signed out, or a redesign; far less likely a
     # wiped profile
     # (basics "had" something only with a value in it: an empty profile keeps {"headline": "", "about": ""}, and
-    # that read again is no failure; 拼多多, 2026-11-30)
+    # that read again is no failure; 2026-11-30)
     for sec in scope:
         if sec in ("form", "attachment"):   # an empty personal part or no file is a real state, never a failure
             continue

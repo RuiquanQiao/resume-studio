@@ -1,6 +1,6 @@
 """A browser nobody sees leaves nothing behind: no tiles in Alt+Tab, no processes.
 
-2026-11-14 the user found dozens of "Resume Studio" and "Alex Chen | Profile" tiles in Alt+Tab that could not be
+2026-11-14: there were dozens of "Resume Studio" and "Alex Chen | Profile" tiles in Alt+Tab that could not be
 clicked and did not show in Win+Tab: the tests' headless Edge had handed every tab to Windows 11's Alt+Tab
 (WindowTabManager), and Windows kept the entries after Edge had gone. core.browser.NO_ALT_TAB turns that off.
 Edge's own log says whether a tab was handed over ("IWindowTabHelper ctr"), so this is checked without pressing

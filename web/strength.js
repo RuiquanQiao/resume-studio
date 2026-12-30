@@ -46,7 +46,7 @@ function parseAmount(s) {
 }
 const growthText = (g) => (g > 0 ? "+" : "") + g + "%";
 // how its revenue is going, by rule from the last full year's growth, so it changes with the figures and nobody has to
-// judge or remember it (user, 2026-12-23: "上升期" written once is out of date the next year)
+// judge or remember it (2026-12-23: "上升期" written once is out of date the next year)
 function trendText(f) {
   if (f.growth == null) return "";
   const word = f.growth >= 20 ? t("Growing fast") : f.growth >= 5 ? t("Growing steadily") : f.growth > -5 ? t("About level") : t("Declining");

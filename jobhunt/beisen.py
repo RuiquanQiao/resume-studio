@@ -5,7 +5,7 @@ Every 北森 site lists its roles through the same public API: POST `/api/Jobad/
 2 campus, 3 intern, other numbers a tenant's own lists), and the answer how many roles the list has (`Count`).
 
 Before this (2026-11-05), each 北森 site needed the AI to write a route, and how good the route was depended on
-whether the AI thought of the API: 鹏芯微's read the drawn page, which shows 20 of its 24 roles and sometimes none
+whether the AI thought of the API: one read the drawn page, which showed 20 of its 24 roles and sometimes none
 at all. Read here, with no browser and no AI, every role comes in, paged to the end and checked against `Count`.
 """
 from __future__ import annotations
@@ -25,8 +25,8 @@ from . import patience, progress
 
 PROVIDER = "beisen"
 API = "/api/Jobad/GetJobAdPageList"
-PAGE = 50              # a page of 100 with every description is 300 KB, and big sites cut it off midway (传音, 长鑫)
-MAX_PAGES = 120         # 6,000 roles: no 北森 list the tracker has seen comes near it (长鑫, 1,819)
+PAGE = 50              # a page of 100 with every description is 300 KB, and big sites cut it off midway (those of a thousand roles and more)
+MAX_PAGES = 120         # 6,000 roles: no 北森 list the tracker has seen comes near it (the biggest, 1,819)
 TIMEOUT = 60            # its API answers in 1-25 s, and now and then not at all
 TRIES = 4
 WAITS = (3, 10, 20)
@@ -88,7 +88,7 @@ def detect(url: str, timeout: float | None = None, waits: tuple[float, ...] | No
     that only looks it (job.vanchen.com, whose API answers 500) is not, and stays with the route that reads it.
     None: the site didn't answer, so nobody knows yet (asked again next time, never kept as "no"). A site that turns
     the request away (HTTP 403, 405 …) raises patience.Refused at once: nobody knows either, and no wait changes it.
-    Asked with the patience a read gets: join.huolala.cn took 19-28 s from Australia, and its 15 s check marked it
+    Asked with the patience a read gets: join.huolala.cn took 19-28 s from abroad, and its 15 s check marked it
     "can't be scanned" after every restart of the window (2026-11-11)."""
     host = (urlsplit(url).hostname or "").lower()
     if host == "zhiye.com" or host.endswith(".zhiye.com"):

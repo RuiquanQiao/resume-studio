@@ -240,13 +240,13 @@ The user ticked these changes in the window and asked you to make them on {site.
 changes and no others.
 
 The site may require fields the plan doesn't give (国聘's 统招 / 全日制 and 学制, a degree type, a school
-chosen from its own list, 立讯精密's 班级排名). Work through them in this order; a change never fails for a field
+chosen from its own list, a 班级排名). Work through them in this order; a change never fails for a field
 you could work out, look up or ask about:
 1. **Work it out** the way a careful recruiter would, from what is known about the user: the plan's own values, and
    the user's resume data in `{data_path}` (the entries' fields, notes and fact layer). For example: 学制 from the
-   dates (2021-09 to 2025-06 is 4 years); a regular degree with term dates is 统招 and 全日制 unless the data says
+   dates (2020-09 to 2024-06 is 4 years); a regular degree with term dates is 统招 and 全日制 unless the data says
    otherwise; 是否应届 from the graduation date; a school or company is the site's own entry for it, without the
-   resume's notes in brackets (南京信息工程大学（双一流） is 南京信息工程大学). Say each value you worked out, and from
+   resume's notes in brackets (滨海理工大学（双一流） is 滨海理工大学). Say each value you worked out, and from
    what, in that change's `done` note.
 2. **Look it up** in the user's applicant details (`facts`): the fact that answers it, recorded with `map` (with a
    rule when the site asks it another way), then typed with `type <ref> --fact "<the site's field>"`.

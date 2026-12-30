@@ -228,8 +228,8 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
             pass
     threading.Thread(target=fill_skills, daemon=True, name="hunt-fill-skills").start()
     # After a scan, the descriptions of the picked roles (in a track) of the companies it scanned are read in the
-    # background and each is scored as it comes in (user, 2026-11-15: "能不让我烦神的就不让我烦神"). Only those
-    # companies' roles: scanning one company never opens another's pages (user, 2026-11-07). The daily scan reads
+    # background and each is scored as it comes in (2026-11-15: it asks for no click, and nothing the app can do by itself should). Only those
+    # companies' roles: scanning one company never opens another's pages (2026-11-07). The daily scan reads
     # them only when the browser is open already, as it reads routes.
     def read_after_scan(out: list[dict], auto: bool) -> int:
         if scanner.browser is None or (auto and not scanner.browser_open()):
@@ -258,7 +258,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
     # 29 MB for 229 companies), each company's nature, the tracks, the descriptions read and the resume subsets. The
     # result is kept, in memory and in the cache folder, with the state of everything it came from, and worked out
     # again only once one of those has changed: the first look after a start parsed 29 MB and took 11 s, every
-    # look after it half a second (user, 2026-11-13: "难道你每次都扫一遍！难道不该存下来？").
+    # look after it half a second (2026-11-13: what was worked out is kept, not worked out at every look).
     # the roles in the tracks, ranked: worked out once per change of what they come from, kept between starts
     matches_kept = Derived(studio.store.cache_dir / "matches.json")
 
@@ -429,7 +429,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
                 while time.monotonic() < until and not app.bus.listeners():
                     time.sleep(0.1)
             # one read of the companies picks those still without a logo; find_logo reads each again, fresh.
-            # (It read the whole file once per company: 226 companies x 20 ms held up the window, 2026-11-11.)
+            # (It read the whole file once per company: some 200 companies x 20 ms held up the window, 2026-11-11.)
             ids = list(cids) or [c["id"] for c in hunt.companies() if lacks_logo(c)]
             for i in ids:
                 find_logo(i)
@@ -438,7 +438,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
     hunt.find_logo = (lambda sites, check: logos.from_sites(sites, types=LOGO_TYPES, check=check)) \
         if os.environ.get("STUDIO_LOGOS") != "off" else None
 
-    # ---- a logo is looked at before it is kept (user report, 2026-10-23: logos that came in blank) ----
+    # ---- a logo is looked at before it is kept (2026-10-23: logos that came in blank) ----
     # The window draws the picture and says what shows; the drawing, on white, is also what Claude looks at.
     checks: dict[str, dict] = {}
     checks_lock = threading.Lock()
@@ -814,8 +814,8 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
 
     @app.route("GET", "/api/hunt/matches")
     def matches_view(req: Request):
-        """Every open role, of every company, in one of the user's tracks: the roles picked for them (user,
-        2026-11-04: "scanned, but nothing picked out the roles I'd want"). Worked out once per change (matches)."""
+        """Every open role, of every company, in one of the user's tracks: the roles picked for them
+        (2026-11-04: after a scan nothing had picked out the roles that fit). Worked out once per change (matches)."""
         return {**matches(), "reading": descs.status()}
 
     @app.route("POST", "/api/hunt/matches/read")
@@ -878,7 +878,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
         app.bus.publish("hunt", {"views": True})
         return tb
 
-    # ---- a job platform's logo: its own site's icon, found by itself like a company's (user, 2026-11-15) ----
+    # ---- a job platform's logo: its own site's icon, found by itself like a company's (2026-11-15) ----
     # Kept in the cache folder (it can always be found again), as <site>.<ext> with <site>.src naming the
     # address it came from: a site whose address changes gets the new site's logo.
     plat_dir = studio.store.cache_dir / "platform-logos"
@@ -1444,7 +1444,7 @@ def register(app: App, studio: Studio, tool: JobTool, prefs: Any, *, platforms: 
                 # the AI sees one site; the code sees every route: one calling the API of others is likely one system
                 res["kin"] = scanner.kin(c["id"])
                 # pages that still need the browser to read (replay.py): told, so the AI calls the site's API instead
-                # and every later scan reads it with no browser and no AI (user, 2026-11-16)
+                # and every later scan reads it with no browser and no AI (2026-11-16)
                 res["needs_page"] = scanner.needs_page(r.get("pages") or [])
                 return {"scanned": [res], "company": company_view(c["id"]), "text": "route saved and run"}
             if cmd == "no-list":

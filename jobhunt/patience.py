@@ -2,7 +2,7 @@
 
 Every reader of a site (北森, Feishu, a route's pages in the browser) asks here, never a number of its own. Before
 this (2026-11-11), each had one: the browser's page got 90 s and three tries (2026-11-02, a user abroad), but the
-北森 check written three days later gave 15 s once, and join.huolala.cn, 19-28 s from Australia, was marked "can't
+北森 check written three days later gave 15 s once, and join.huolala.cn, 19-28 s from abroad, was marked "can't
 be scanned: the AI has to learn it" after every restart of the window.
 
 Far means across the Great Firewall: a user outside mainland China reading a site in it, or one inside reading a

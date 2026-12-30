@@ -3,11 +3,11 @@
 // catalog (S.skills), matched without case or a trailing version ("Next.js 16" is Next.js). A chip shows how well
 // the user really has the skill (the fact layer: never on the resume) and opens a panel to set it, to accept the
 // AI's reading of the notes, and, on a list line in a subset, to show or hide it there. The line in a subset shows
-// only the skills its chosen entries back (user, 2026-11-14: "专业技能应该写有经历支撑的"); the rest stay as chips,
+// only the skills its chosen entries back (2026-11-14: the skills section lists what an experience supports); the rest stay as chips,
 // dimmed, one click from showing anyway. What the resume prints is unchanged: the names, as text.
 
 // Four levels named as job descriptions name them (精通 / 熟练 / 熟悉 / 了解); what each really means, how an
-// interview or test on the skill would go, comes up on hover and is what the job match counts (user, 2026-11-15).
+// interview or test on the skill would go, comes up on hover and is what the job match counts (2026-11-15).
 // Written for anyone: nothing of one user's own case. resume/skills.py LEVELS.
 const SKILL_LEVELS = ["expert", "strong", "working", "none"];
 const skillLevelName = (lv) => ({ expert: t("Expert"), strong: t("Proficient"), working: t("Familiar"), none: t("Basic") })[lv] || "";

@@ -897,7 +897,7 @@ function renderChatSelect() {
   const opt = (c) => {
     const state = chatState(c.id);
     return { value: c.id, label: (c.archived ? t("Archived") + " · " : "") + (c.title || t("New chat")), group: mixed ? (inToolFolder(c) ? t("In {name}'s folder", { name: chatPlace(c) }) : "Resume Studio") : undefined,
-      hint: manyAgents ? `${agentOf(agentOfChat(c)).short} · ${relTime(c.updated)}` : relTime(c.updated),       // every chat has its sign, the quiet ones too: a slot left empty read as something missing (user, 2026-12-29)
+      hint: manyAgents ? `${agentOf(agentOfChat(c)).short} · ${relTime(c.updated)}` : relTime(c.updated),       // every chat has its sign, the quiet ones too: a slot left empty read as something missing (2026-12-29)
       mark: () => chatMark(state || "idle", c.id), tip: state ? chatStateText(state, c.id) : undefined };
   };
   sel.setOptions([...list.filter((c) => !inToolFolder(c)), ...list.filter(inToolFolder)].map(opt), ui.chat.id);
@@ -1924,7 +1924,7 @@ async function startChatWith(text, { fresh = false, title = "" } = {}) {
 }
 
 // fresh: sent by a button (not typed in the chat), so it goes to a new chat when Settings says so (aiNewChat)
-// title: the chat's name if this is its first message, for a button's chat (user, 2026-11-08: "星河科技 添加", not the
+// title: the chat's name if this is its first message, for a button's chat (2026-11-08: "星河科技 添加", not the
 // first 28 characters of its prompt); the server names an editor action's chat itself (resume/api.py chat_title)
 // shown: what the chat shows of a message the window sends by itself, when the agent is told more (aiCheck)
 // to: {chat}, filled with the chat it goes to; typed: from the box, where it returns when it did not go
@@ -2045,7 +2045,7 @@ async function aiRun(key, start, check = null) {
 }
 
 // a chat stopped replying: its buttons stop spinning, and with the chat out of sight a toast says it is done.
-// One the user stopped is over: no check, nothing sent back by itself (user, 2026-11-30: a stopped chat was
+// One the user stopped is over: no check, nothing sent back by itself (2026-11-30: a stopped chat was
 // sent "not done yet, so Claude goes on" twice; the server says cancelled but not error).
 function aiRunDone(chatId, error, cancelled = false) {
   const done = [...AI_WORK].filter(([, w]) => w.chat === chatId);
@@ -2066,7 +2066,7 @@ function aiRunDone(chatId, error, cancelled = false) {
 
 // the chat ended: what it was asked to do is looked for in the data, never taken on its word. Done says what
 // was done; not done is sent back to the AI by itself, in the same chat with what is missing, up to AI_AGAIN times
-// ("AI老是不负责任地撂挑子", user, 2026-11-09: 小米's chat ended with 10 of its 783 roles); after that the window says
+// (2026-11-09: a company's chat stopped halfway, with 10 of its 783 roles in); after that the window says
 // what is missing and offers to ask again, checked the same way.
 const AI_AGAIN = 2;
 const aiAgain = new Map();   // button's key -> times sent back by itself

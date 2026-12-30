@@ -49,7 +49,7 @@ Self-ratings ("Python 4/5") measure confidence, not ability. Build the picture f
   a result, a grade, an award. "Python: EXP-002, built the scraping and scoring pipeline; can't yet explain the
   async part without help" is useful; "good at Python" is not. Where there is no proof, say so.
 - **Rare combinations.** The strongest asset of a new graduate is often a crossing few classmates have:
-  a geography or biology degree plus ML coursework, a language plus a technical skill, a domain (medicine, finance, law)
+  a biology or law degree plus ML coursework, a language plus a technical skill, a domain (medicine, finance, law)
   plus code. Name it, and look for routes that pay for it. A crowded route where they have no edge is
   usually worse than a narrower one where they do.
 - **How employers read them.** School, degree, major, grades and the 届 / visa position are filters before

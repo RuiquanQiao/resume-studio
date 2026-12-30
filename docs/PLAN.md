@@ -12,10 +12,10 @@
   forced headings: where you stand (short of time, of experience…), the easiest way forward, and
   progress against what you committed to.
 
-Two drafts were turned down before this one:
+Two earlier drafts were dropped:
 - The first was built around applications (counts of sent, tests, interviews) and placed inside Applying.
 - The second fixed the structure: an ability map, ratings, set sections.
-Both missed the point. The plan has no fixed shape.
+Both gave the plan a shape in advance. The plan has no fixed shape: what each user has to sort out differs.
 
 ## Design
 
@@ -80,7 +80,7 @@ empty, or when it last changed and its latest version.
 
 ## How Claude knows how to plan: `skills/planning/SKILL.md` (2026-10-19)
 
-The user asked how Plan knows what a good plan is, and agreed to split it:
+What makes a good plan is split in two:
 
 - **The note every chat gets** (`studyplan/prompts.py`) keeps what belongs to the window: how the plan
   stands, the commands, the hard rules. It also tells Claude to read the planning skill before working out
@@ -104,16 +104,16 @@ Claude checks the employer's own page each cycle.
 
 ## Choosing a direction, and finding openings: two more skills (2026-11-03)
 
-The user asked whether Resume Studio had good methods for what new graduates lack most: not only writing a
+What new graduates lack most is not only writing a
 resume, but knowing what industries and roles really are, where the good openings are, what the traps are in a
-posting, and judging their own strengths against all of it to pick the best route. It didn't: the skills covered
+posting, and judging their own strengths against all of it to pick the best route (assumption, not yet researched). The skills covered
 the steps after a target is chosen (resume, tracker, interviews, the plan), and nothing helped choose the target.
 career-ops, which has some of this, will be removed once Resume Studio is complete, so Resume Studio must do it
 itself, and better.
 
-The user's point, accepted: judging oneself and judging the market are one analysis, because a route is only
-right at their crossing. A first proposal split "a route map" from "where the openings are" and put the market
-partly in each; that was wrong. What stays separate is finding actual employers, because it runs every week or
+Judging oneself and judging the market are one analysis, because a route is only
+right at their crossing. Splitting "a route map" from "where the openings are" would put the market
+partly in each, so it was dropped. What stays separate is finding actual employers, because it runs every week or
 two in a season while a direction is settled once a term or so, and its output goes into the tracker, not the
 plan. Results flow back: no interviews, or no openings the user is eligible for, reopen the direction.
 

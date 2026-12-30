@@ -52,7 +52,7 @@ def fit(jd: str, have: str, lexicon: Any = None, levels: dict | None = None) -> 
     - `score` (resume coverage, 0–100), `hit[]`, `miss[]`: of the skills the description asks for (jobhunt/skills.py:
       in any field, learning from every description read), the ones the resume's text `have` names. It says whether
       the resume passes a keyword screen, not whether the user can do the work: a project's `tech` may be code an AI
-      wrote (user, 2026-11-14).
+      wrote (2026-11-14).
     - `real` (0–100, None while none of the description's skills is rated): how much of the same ask the user really
       has, from the skill catalog's levels (resume/skills.py, `levels`: key -> {name, level ''}) whether or not this
       resume names the skill: expert and strong (hold up under a normal test or interview) count in full, working (does not hold up) 0.3, none nothing, and a skill the

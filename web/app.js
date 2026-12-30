@@ -242,7 +242,7 @@ const ui = {
   ed: null,         // the one being edited
   lastDoc: null,    // {kind, id}: where the document was, for "Back to the resume" from a page
   docOpen: new Set(),   // entries not in the subset, opened as cards anyway
-  // the fact layer starts unfolded (user, 2026-11-15); this holds the ones folded by hand
+  // the fact layer starts unfolded (2026-11-15); this holds the ones folded by hand
   factClosed: new Set(),
   here: null,       // the card at the top of the document (marked in the outline)
   saving: 0, refreshAfterSave: false,
@@ -1763,7 +1763,7 @@ function openAiMenu(anchor, e) {
     if (!open()) requestAnimationFrame(open);
   };
   openMenu(anchor, [
-    // the languages are not paired bullet by bullet, so a rewrite plans them all again (user, 2026-12-17)
+    // the languages are not paired bullet by bullet, so a rewrite plans them all again (2026-12-17)
     { label: empty ? t("Draft bullets") : bilingual ? t("Rewrite in every language") : t("Rewrite the entry"),
       hint: t("reads the whole project first"), icon: "sparkle",
       onClick: () => openBox("rewrite", empty ? t("Draft") : t("Rewrite")) },
@@ -2019,7 +2019,7 @@ function profileForm(p = ui.draft) {
 }
 
 // Where the user may work (resume.yaml profile.work, jobhunt/natures.py): never on a resume. One record per country
-// they look for work in (China: citizen; Australia: a 485 work visa from about 2027-07 to about 2029-07): adding a
+// they look for work in (China: citizen; Australia: a 485 work visa from about 2028-03 to about 2030-03): adding a
 // country is saying they look there, so no second list asks where (2026-11-14). The country and the visa are picked
 // from lists, searchable as one types, never typed free where a list has them. A month only roughly known keeps a
 // trailing "~" (EDTF), shown as "约".
@@ -2915,11 +2915,11 @@ function longBullets(lang = (subset() || {}).lang) {
   }
   return out;
 }
-// The lines under an entry's title (resume/service.py meta_report; user, 2026-12-17: "副标题+技术关键词一行"): the line
+// The lines under an entry's title (resume/service.py meta_report; 2026-12-17: subtitle and tech keywords share one line): the line
 // with the tech keywords (Classic: subtitle | tech) fills the range's least to 100% of one line; any other only
 // stays on one line. kind: "tech" | "sub" | "link".
-// Which sections the length range holds (resume/model.py section_fits; user, 2026-12-17: "长度要求是只约束实习经历和
-// 项目经历的"): experience, internships and projects by default; the section's own switch wins.
+// Which sections the length range holds (resume/model.py section_fits; 2026-12-17: internships, work
+// and projects only): experience, internships and projects by default; the section's own switch wins.
 const FIT_SECTIONS = ["experience", "internship", "internships", "work", "projects"];
 const sectionFits = (s) => s.fit ?? FIT_SECTIONS.includes(String(s.id));
 function fitToggle(s) {

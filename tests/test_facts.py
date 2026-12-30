@@ -86,7 +86,7 @@ def test_a_rule_works_a_sites_question_out_from_the_users_own_answer():
 
 
 def test_a_sites_fields_are_matched_to_the_users_facts_never_taken_in(server, data_file):
-    """立讯精密, 2026-12-17: its 外语考试 table came in as fields of the user's called 英语考试, 成绩, 分数 and 听说能力,
+    """2026-12-17: a site's 外语考试 table came in as fields of the user's called 英语考试, 成绩, 分数 and 听说能力,
     and its own questions (四级是否≥425分, 备注) as well. A read takes nothing in: each of the site's fields is
     matched to a fact (by wording, or recorded once for the site, with a rule where it asks another way), and what
     no fact answers is listed on the site's page."""
@@ -245,15 +245,15 @@ def test_a_per_company_answer_is_kept_on_that_company_only(server, data_file):
 
 
 def test_what_the_resume_says_is_worked_out(tmp_path):
-    """立讯精密's 个人基本信息, 2026-12-17: 最高学历, 毕业院校, 毕业时间, 是否2027届应届毕业生, 移动电话, 通信地址 and
+    """A site's 个人基本信息, 2026-12-17: 最高学历, 毕业院校, 毕业时间, 是否2027届应届毕业生, 移动电话, 通信地址 and
     紧急联系人方式 come from the resume or a field that already holds them."""
     f = Facts(tmp_path)
     doc = {"profile": {"name": {"zh": "张三"}, "contacts": [{"label": "phone", "value": {"zh": "+86 138 0000 0000"}}]},
            "sections": [{"id": "education", "kind": "education"}],
-           "entries": [{"section": "education", "title": {"zh": "地理信息科学 学士"}, "subtitle": {"zh": "某某大学（双一流）"}, "end": "2025-06"},
-                       {"section": "education", "title": {"zh": "计算机硕士"}, "subtitle": {"zh": "某国立大学（QS 前 30）"}, "end": "2027-06"}]}
+           "entries": [{"section": "education", "title": {"zh": "统计学 学士"}, "subtitle": {"zh": "某某大学（省属重点）"}, "end": "2024-06"},
+                       {"section": "education", "title": {"zh": "数据科学硕士"}, "subtitle": {"zh": "某理工大学（国家重点）"}, "end": "2027-03"}]}
     got = {label: f.answer(label, doc=doc)[0] for label in ("最高学历", "毕业院校", "毕业时间", "是否2027届应届毕业生", "是否2026届应届毕业生", "移动电话")}
-    assert got == {"最高学历": "硕士", "毕业院校": "某国立大学", "毕业时间": "2027-06", "是否2027届应届毕业生": "是",
+    assert got == {"最高学历": "硕士", "毕业院校": "某理工大学", "毕业时间": "2027-03", "是否2027届应届毕业生": "是",
                    "是否2026届应届毕业生": "否", "移动电话": "+86 138 0000 0000"}
     assert f.find("通信地址")["id"] == "address" and f.find("紧急联系人方式")["id"] == "emergency_phone"
 

@@ -171,7 +171,7 @@
         const hov = hoverOnly(el);
         if (hov.length) { flush(); for (const c of hov) push("  " + describe(c, kind(c)) + " (shows on hover)"); }
         // an upload button's real file field is hidden behind it, nearly always: listed, since `upload` sets it directly
-        // (立讯精密's 上传简历, 2026-12-17: the AI saw only the button and thought nothing could be uploaded)
+        // (a HotJob site's 上传简历, 2026-12-17: the AI saw only the button and thought nothing could be uploaded)
         const files = t === "input" ? (kind(el) === "file" ? [el] : []) : [...el.querySelectorAll("input[type=file]")];
         if (files.length) { flush(); for (const c of files) push("  " + describe(c, "file") + " (hidden: `upload` sets it directly)"); }
         return;
@@ -294,7 +294,7 @@
   }
 
   // move the focus out of a field, as a person does by going on to the next one: many sites take a field's text
-  // into what they save only on blur (立讯精密's hotjob 项目描述 did, 2026-12-17), so text left in focus is never saved
+  // into what they save only on blur (a HotJob site's 项目描述 did, 2026-12-17), so text left in focus is never saved
   function leave(ref) {
     const e = el(ref);
     const d = e.ownerDocument;

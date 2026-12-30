@@ -118,7 +118,7 @@ async function loadHunt({ quiet = false } = {}) {
         H.data = data; H.viewsStale = false; H.error = "";
         if (H.page && H.page.kind !== "platform") await loadHuntPage({ quiet: true });
         // each answer is shown as it comes: a scan says "changed" every few seconds, and painting only once the
-        // changes stopped left the table at "Loading…" for the whole scan (user, 2026-11-12)
+        // changes stopped left the table at "Loading…" for the whole scan (2026-11-12)
         if (H.again && now) paint();
       } while (H.again);
       scanDone();
@@ -301,8 +301,8 @@ function paintHunt() {
   if (el) repaintKeeping(el, () => paintHuntNow(el));
 }
 // A table left for another tab, workspace or page is kept as it was drawn and put back when it is gone back to, as
-// long as nothing it shows has changed since: drawing it anew took a fifth of a second for 229 companies and more
-// for 5,000 (user, 2026-11-13: "切换不同的模块、表格全都有零点几秒的延迟"). Going somewhere (huntGo) changes only
+// long as nothing it shows has changed since: drawing it anew took a fifth of a second for a few hundred companies and more
+// for 5,000 (2026-11-13: every switch of workspace or table lagged by some tenths of a second). Going somewhere (huntGo) changes only
 // what is shown; any other repaint is a change, and every kept table is drawn anew the next time it is shown.
 const HUNT_KEPT = new Map();   // pageKey -> {sc, stamp}
 let HUNT_EPOCH = 0, HUNT_GOING = false;
@@ -493,7 +493,7 @@ function appProps() {
       render: (a) => h("span", { class: "c-muted c-resume" }, a.sent && a.sent.length ? sentText(a.sent[a.sent.length - 1]) : "", resumeButton(a)),
       edit: (td, a) => openSentPop(td, a) },
     // when anything last happened, and only when: what it was is the Status again most of the time ("Applied → Interview"
-    // beside "Interview": the user could not tell the two columns apart, 2026-12-30). Not shown until asked for; the
+    // beside "Interview": the two columns could not be told apart, 2026-12-30). Not shown until asked for; the
     // role's page has the whole history. Its key was "last" (dbview.js OLD_KEYS)
     { key: "updated", label: t("Last updated"), type: "custom", width: 120, min: 90, hidden: true, get: (a) => (a.last ? a.last.at : ""),
       text: (a) => (a.last ? huntWhen(a.last.at) + " " + lastText(a.last) : ""),
@@ -1022,9 +1022,9 @@ function companyLogo(c, cls = "", slot = false) {
 const scanInfo = () => (H.data && H.data.scan) || { running: {}, keywords: [] };
 // read now, or asked for a moment ago (H.starting, until the server has the run)
 const scanning = (cid) => !!(scanInfo().running || {})[cid] || H.starting === "all" || (Array.isArray(H.starting) && H.starting.includes(cid));
-// the sites a scan can't read yet, named: never "a company", which reads as all its sites (user, 2026-11-03); one the
+// the sites a scan can't read yet, named: never "a company", which reads as all its sites (2026-11-03); one the
 // AI was already asked to learn says so (`tried`, from the check after "Let AI learn"): "the AI has to learn it first"
-// after it tried read as if nothing had been done (user, 2026-11-04)
+// after it tried read as if nothing had been done (2026-11-04)
 function unscannedSay(urls, tried = {}) {
   urls = urls || [];
   if (!urls.length) return t("Its careers site can't be scanned automatically yet: the AI has to learn it first");
@@ -1053,7 +1053,7 @@ function scanTrouble(c) {
 }
 
 // beside the roles it has: what the count leaves out, short, the whole sentence on hover. "71 open" read as all of
-// 思摩尔's roles while its campus site couldn't be read at all (user, 2026-11-04)
+// a company's roles while its campus site couldn't be read at all (2026-11-04)
 function scanGap(c) {
   const ps = c.postings || {}, sc = ps.scan || {};
   const n = (ps.unrouted || []).length;
@@ -1293,7 +1293,7 @@ function askLearn(cs) {
     const left = huntOf(d, ids).filter((c) => (c.postings || {}).needs === "claude");
     if (!left.length) return { ok: true, say: t("Every careers site of {names} is scanned automatically now", { names: listOf(huntOf(d, ids).map((c) => c.name)) }) };
     const sites = listOf(left.map((c) => ((c.postings.unrouted || []).length ? listOf(c.postings.unrouted.map(siteName)) : c.name)));
-    // kept, so every place says "the AI tried" from now on; whose fault it is the check can't know (思摩尔国际: the AI
+    // kept, so every place says "the AI tried" from now on; whose fault it is the check can't know (one time the AI
     // found the list, the scan didn't know that kind of address), so it says only what is so
     for (const c of left) api("POST", `/api/hunt/companies/${encodeURIComponent(c.id)}/learn-tried`, { sites: c.postings.unrouted || [] }).catch(() => {});
     return { ok: false, say: t("The AI tried, but the scan still can't read: {sites}. Its chat says what it found.", { sites }),
@@ -1326,7 +1326,7 @@ function askShort(c, sh) {
 }
 
 // routes that read the drawn page: the AI rewrites each to call the site's own API, so scans need no browser
-// (user, 2026-11-16: "哪怕公司完全用的自己的系统，也应该尽可能建立代码读的管道")
+// (2026-11-16: even a site a company built itself is read by code wherever that can be done)
 function askApi(cs) {
   const ids = cs.map((c) => c.id);
   const pages = (c) => (c.postings.browser || []).map((p) => p.why ? t("{page} ({why})", { page: p.url, why: p.why }) : p.url).join("; ");
@@ -1366,7 +1366,7 @@ function trackTags(p) {
 }
 
 // a role's search text: every word its row shows (title, company, place, kind, batch, tracks, "new", dates),
-// so whatever the user reads on a row finds it (user, 2026-11-30: "校招" found nothing)
+// so whatever the user reads on a row finds it (2026-11-30: "校招" found nothing)
 function postingMatches(p, q, extra = []) {
   if (!q) return true;
   const by = Object.fromEntries(huntTracks().map((tr) => [tr.id, tr]));
@@ -1499,8 +1499,8 @@ async function loadPicked() {
   } finally { H.pickedLoading = false; }
   if (W.ws === "fill" && H.tab === "picked" && !H.page) paintHunt();
 }
-// fetched with the rest of Applying, not when its tab is first opened: the tab then opens at once (user,
-// 2026-11-13: "怎么就这个……显示'正在加载…'，而且我等好久都没加载出来")
+// fetched with the rest of Applying, not when its tab is first opened: the tab then opens at once (2026-11-13:
+// this tab alone showed "Loading…" for a long time)
 function pickedAhead() {
   if (!H.data || !anyTracks()) return;
   const sig = pickedSig(H.data);
@@ -1584,7 +1584,7 @@ function pickedPage() {
       : h("div", { class: "hunt-empty" }, m.total ? t("Nothing matches") : t("No open role at the companies you follow is in your tracks yet. Scan them, or widen a track's words."))];
 }
 
-// The tracks: one row unless opened (user, 2026-12-17: 43 tracks took six rows above the list). Folded, the row
+// The tracks: one row unless opened (2026-12-17: about 40 tracks took six rows above the list). Folded, the row
 // keeps the tracks that fit and the one picked, wherever it is in the list; "More tracks" opens the rest. Open or
 // folded is remembered. With every track on one row anyway there is nothing to open, and no button.
 let TRK_RO = null;
@@ -1779,7 +1779,7 @@ function postingsCard(v) {
 
 // ---- how far a company's scan has got (jobhunt/progress.py), as a download or a CI run says it: the step it is on,
 // a bar when the whole is known, the roles read of the list's own count, the time taken and left, and a slow site
-// said as slow and asked again, never a spinner alone (user, 2026-11-17). Its own "scan-progress" event repaints
+// said as slow and asked again, never a spinner alone (2026-11-17). Its own "scan-progress" event repaints
 // only this block, in place: typing in the page and its scroll are left as they are
 H.progress = {};
 const systemName = (id) => ({ beisen: t("Beisen"), feishu: t("Feishu"), "feishu-jobs": t("Feishu"), hotjob: t("HotJob"),
@@ -2155,7 +2155,7 @@ function addCompanySitePick(companies) {
 // `onOk(values, m)`, when given, saves while the form stays open: m.close(result), m.notice(node, next) shows something
 // above the buttons (cleared when a field changes), m.retry(extra) runs onOk again with more values. A notice that
 // stops OK from going through says what OK does now, `next` = {label, run}: the main button takes that label and
-// action, so it is never a button that does nothing (TCL, 2026-11-04: "Add" kept failing, the way on was a small
+// action, so it is never a button that does nothing (2026-11-04: "Add" kept failing, the way on was a small
 // button inside the notice). Changing a field puts OK back.
 function formModal({ title, message = "", fields, ok = t("OK"), onOk = null }) {
   return new Promise((resolve) => {
@@ -2248,7 +2248,7 @@ async function newCompany(name = "") {
       }
     } });
   if (!made) return null;
-  // the chat starts at once, the table and the company's page load beside it (user, 2026-11-08: the chat took
+  // the chat starts at once, the table and the company's page load beside it (2026-11-08: the chat took
   // seconds to show up); the prompt names the company, so it needs nothing the table brings
   askFill([made], { adding: true });
   await loadHunt({ quiet: true });
@@ -2506,7 +2506,7 @@ async function addFromDirectory(r, { different = false } = {}) {
       { action: { label: t("Open"), fn: () => openHunt("company", got.company.id) } });
     // the directory brings its introduction, industries, figures and logo; the rest (how it is doing, how it hires
     // graduates, an unlisted company's size and funding, its roles) the AI finds out
-    // at once, as for a company added by hand (user, 2026-12-22: companies added from here stayed half empty)
+    // at once, as for a company added by hand (2026-12-22: companies added from here stayed half empty)
     askFill([got.company], { adding: true });
     loadHunt({ quiet: true });
   } catch (e) {
@@ -2672,7 +2672,7 @@ function hfield(label, value, save, { placeholder = "", hint = "", multiline = f
 }
 
 // a page's breadcrumb: the list it belongs to (named as its tab is), the pages between, then this page's name. It
-// stays at the top while the page scrolls (user, 2026-12-17) and starts on the page's own left edge, as its title does.
+// stays at the top while the page scrolls (2026-12-17) and starts on the page's own left edge, as its title does.
 // Each item is a {label, go} to go back to, or this page's name (a string).
 function crumbBar(cls, items, ...after) {
   const parts = [];
@@ -2858,7 +2858,7 @@ async function removeCompanySite(c) {
 }
 
 // on a careers site's row: whether a scan reads it by itself (Scanner.site_status), said on every row, and how:
-// code built into the app for its recruiting system, or a route the AI recorded once (user, 2026-11-12)
+// code built into the app for its recruiting system, or a route the AI recorded once (2026-11-12)
 function siteScanChip(how, list, tried = "") {
   const [cls, say, why] = how === "api" ? ["ok", t("Scanned automatically (built in)"), list
       ? t("Its list is at {list}, read through its recruiting system's public API, no AI", { list: siteName(list) })
@@ -3059,15 +3059,15 @@ function askFill(cs, { adding = false } = {}) {
       again: t("Some of it is still not done. {gaps}. Fill each field in with a source and bring its roles in (learn every site the scan can't read), or tell me which step failed and the error you got.", { gaps: gaps.join("; ") })
         + " " + t("A site shown to list no roles is recorded with `hunt.py no-list` and its evidence; a site under another domain needs \"owner\" and \"owner_source\" in `fill`, or comes out.") };
   }, ids);
-  // one click does the whole company (user, 2026-11-04: "getting a company's information must never take two
-  // clicks"): its fields, its careers sites, every site the scan can't read learnt, and its roles brought in
+  // one click does the whole company (2026-11-04: getting a company's information never takes two
+  // clicks): its fields, its careers sites, every site the scan can't read learnt, and its roles brought in
   const title = adding ? t("Add {company}", { company: listOf(cs.map((c) => c.name)) }) : t("Fill in {names}", { names: listOf(cs.map((c) => c.name)) });
   aiRun(aiKey("fill", cs), async () => {
     let ok = false;
     let fresh = true;   // one new chat for them all: the rest queue in it
     for (const c of cs) {
       // the window has written its row before the chat starts: told nothing, the AI found it on the list and said
-      // the company "was already there" (小米集团, 2026-11-09). Kept short (user, 2026-11-10): the check below names
+      // the company "was already there" (小米集团, 2026-11-09). Kept short (2026-11-10): the check below names
       // any field left empty, so the prompt doesn't list them
       const fill = adding ? t("Fill in {company} ({id}), which the user has just added: every field, each with a source.", { company: c.name, id: c.id })
         : t("Fill in {company} ({id}): every field, each with a source.", { company: c.name, id: c.id });
@@ -3203,7 +3203,7 @@ function appPage(v) {
   ];
 }
 
-// How well the role fits (2026-11-14, "先用不消耗 AI 的方式给出初始匹配分，点想投之后再 AI 读 JD 给出进一步的匹配分"):
+// How well the role fits (2026-11-14: a first score with no AI, a closer one from the AI's reading after Want to apply):
 // the rules' score (its description's skills found in the resume, jobhunt/rank.py) as soon as there is a description,
 // and the AI's reading, asked for when the user chose Want to apply (askFit) or with the button here
 function fitCard(a, c) {
@@ -3229,7 +3229,7 @@ function fitCard(a, c) {
     real,
     ai && h("div", { class: "af-block", id: "app-fit-ai" },
       h("p", { class: "af-head" }, h("span", { class: "af-score" + (ai.score >= 60 ? " hi" : ai.score < 30 ? " lo" : "") }, t("{n} / 100", { n: ai.score })),
-        // one posting for several jobs (立讯精密's 研发岗, 2026-12-18): scored on its general screen, not one job's demands
+        // one posting for several jobs (a general 研发岗, 2026-12-18): scored on its general screen, not one job's demands
         ai.scope === "broad" && h("span", { class: "af-scope", id: "app-fit-broad", title: t("One posting for several jobs, usually screened in general: scored on that screen") }, t("Broad posting")),
         h("span", { class: "af-src" }, t("read by AI against “{name}”, {date}", { name: sub(ai.subset || f && f.subset || ""), date: ai.at || "" }))),
       ai.scope === "broad" && ai.direction && words(t("Best-fitting direction"), [ai.direction]),

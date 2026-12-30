@@ -113,8 +113,8 @@ def section_title(section_id: str, lang: str) -> str | None:
     return titles.get(section_id)
 
 
-# The sections whose bullets and subtitle-and-tech line are held to the length range (user, 2026-12-17: "长度要求是只
-# 约束实习经历和项目经历的"): education, awards and the like are short by nature. A section's own `fit: true/false`
+# The sections whose bullets and subtitle-and-tech line are held to the length range (2026-12-17: only
+# internships, work and projects): education, awards and the like are short by nature. A section's own `fit: true/false`
 # (switched on the section's row in the window) wins over this default.
 FIT_SECTIONS = ("experience", "internship", "internships", "work", "projects")
 
@@ -149,7 +149,7 @@ def add_language_titles(doc: Any, lang: str) -> None:
 ALL_ID = "ALL"
 # How long a bullet may be, as a share of one line: never shorter than the least, never longer than the most;
 # anything between is fine. Each subset sets its own under Layout (`bullet_min` / `bullet_max`, in %): 70-100
-# means one full-ish line, 70-150 lets a bullet run onto a second line (user, 2026-11-15).
+# means one full-ish line, 70-150 lets a bullet run onto a second line (2026-11-15).
 LINE_MIN = 0.70
 LINE_MAX = 1.00
 

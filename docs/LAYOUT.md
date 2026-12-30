@@ -3,25 +3,24 @@
 Status (2026-10-17): built as designed (both steps at the end), not committed yet. Choices made on the way are
 marked *Built:*.
 
-## The request (2026-10-17)
+## The problem (2026-10-17)
 
-Recorded so it is never asked again. The rest of this file is the design that answers it.
+The rest of this file is the design that answers it.
 
 - The Claude chat exists in all three workspaces; merge it into one. Resume is the hard case, since
   its Library is the left pane: perhaps keep only the chat on the left, all the fields in the middle,
   and an outline on top that shows on hover and jumps between entries.
 - Resume's Applications tab is confusing now that Applying exists; it may not be needed.
 
-The proposal below was approved as proposed: merge the chat and drop the Applications tab first, then
-make the resume one continuous document with a foldable outline, writing this shape down before
-starting.
+The order: merge the chat and drop the Applications tab first, then
+make the resume one continuous document with a foldable outline.
 
-What the user wants, point by point:
+The requirements, point by point:
 
 1. **One chat across the three workspaces** (Resume, Job search, Applying), always in the same place.
 2. **The left pane holds only the chat**, in Resume too.
 3. **The middle of Resume shows every field**, one document, with **an outline to jump between entries**.
-   The user floated an outline that appears on hover; the approved form keeps that as the collapsed state
+   An outline that appears on hover is kept as the collapsed state
    (see below).
 4. **No Applications tab in Resume**: the Applying workspace and Job search cover it.
 
@@ -123,7 +122,7 @@ lost freedom this project doesn't do, so the outline keeps all of it and the hov
   - Sections & settings, Subset settings, Versions and a posting's page are pages of their own: they
     replace the document until the user goes back to it (the rail stays).
 - **The rail can be collapsed.** Collapsed, it is a strip at the top of the document that opens the outline
-  as a panel on hover or click, the form the user first described. Pinned or collapsed is the user's choice,
+  as a panel on hover or click. Pinned or collapsed is the user's choice,
   remembered.
 - **The preview can be hidden too**, so the document has room on a laptop screen. *Built:* the Preview
   button sits in the document's own top row (beside the language switch), so it is there whether the

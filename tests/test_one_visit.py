@@ -1,6 +1,6 @@
 """One visit at a time on a site the user is on (core/browser.py `user_tab_on`).
 
-立讯精密 (wecruit, 2026-12-18): the user signed in, and a moment later a check for updates read the site in a tab of
+A careers site on wecruit (2026-12-18): the user signed in, and a moment later a check for updates read the site in a tab of
 its own; at the user's next click the site said they were signed out. Recruiting systems like it hand out a new
 session token at each fresh visit and keep it per tab, so the token in the user's tab was no longer the valid one.
 The fake site here does the same: a page load with no token of its own (a new tab) is a new visit and gets a new

@@ -1,6 +1,6 @@
-"""北森 portals read by the scan itself, and routes checked before they are kept (鹏芯微, 2026-11-05).
+"""北森 portals read by the scan itself, and routes checked before they are kept (2026-11-05).
 
-鹏芯微's careers site lists 24 roles. The AI's route read the drawn page, which shows 20 of them and sometimes none;
+A company's careers site on 北森 listed 24 roles. The AI's route read the drawn page, which showed 20 of them and sometimes none;
 `scan-route` kept it anyway and only said "20 of 24" after, and the next scan's "read none" was shown as "the site
 has probably changed". Each test here failed on the code before the fix."""
 from __future__ import annotations
@@ -89,11 +89,11 @@ def test_a_beisen_portal_is_read_whole_by_the_scan_itself(hunt, monkeypatch):
     monkeypatch.setenv("STUDIO_BEISEN_DETECT", "on")
     try:
         ps = Postings(hunt)
-        hunt.add_company({"name": "鹏芯微", "sites": [{"url": site.url + "/", "kind": "campus", "system": "北森"}]})
+        hunt.add_company({"name": "云芯微", "sites": [{"url": site.url + "/", "kind": "campus", "system": "北森"}]})
         browser = FakeBrowser({})
         sc = Scanner(hunt, ps, NoTool(), browser, lambda: None)
         assert [s["how"] for s in sc.plan(hunt.company("C1"))] == ["beisen"]   # its own domain: found by its page
-        res = sc.scan("鹏芯微")
+        res = sc.scan("云芯微")
         assert (res["found"], res["new"], res["needs"], res["short"]) == (25, 25, "", None) and not res["errors"]
         assert browser.opened == []
         assert sorted(b["PageIndex"] for b in site.asked if b["PageSize"] == 10) == [0, 1, 2]   # read a few at a time
@@ -106,10 +106,10 @@ def test_a_beisen_portal_is_read_whole_by_the_scan_itself(hunt, monkeypatch):
         assert st["ok"] and st["how"] == "beisen" and not st.get("short")
         # a role gone from the site is closed: the read was whole
         site.rows = site.rows[1:]
-        assert (lambda r: (r["found"], r["closed"]))(sc.scan("鹏芯微")) == (24, 1)
+        assert (lambda r: (r["found"], r["closed"]))(sc.scan("云芯微")) == (24, 1)
         # the site cuts two answers off midway (北森 does, on big lists): asked again, nothing lost
         site.drops = 2
-        res = sc.scan("鹏芯微")
+        res = sc.scan("云芯微")
         assert (res["found"], res["closed"]) == (24, 0) and not res["errors"]
     finally:
         site.close()
@@ -181,7 +181,7 @@ def test_a_beisen_portal_that_reads_short_of_its_count_is_not_done(hunt):
     """The site says 24 and 20 came back: the scan says so, and closes nothing."""
     ps = Postings(hunt)
     base = "https://career.pxwsemi.com"
-    hunt.add_company({"name": "鹏芯微", "sites": [{"url": base + "/", "system": "北森"}]})
+    hunt.add_company({"name": "云芯微", "sites": [{"url": base + "/", "system": "北森"}]})
     sc = Scanner(hunt, ps, NoTool(), FakeBrowser({}), lambda: None)
     sc._providers[base + "/"] = "beisen"
     rows = [beisen.posting(base, role(i)) for i in range(24)]
@@ -269,7 +269,7 @@ def test_a_beisen_site_that_hangs_now_and_then_is_read_in_the_time_its_answers_t
 
 
 def test_a_scan_says_how_far_it_got_page_by_page(hunt, monkeypatch):
-    """User, 2026-11-17: a button that only spins tells the user nothing. While a 北森 list is read, the scan says
+    """2026-11-17: a button that only spins tells the user nothing. While a 北森 list is read, the scan says
     which site, how many of its pages came, the roles read of the list's own count, and a request sent again; once
     the scan is over it says so (None), and the window drops what it showed."""
     import time
@@ -393,16 +393,16 @@ def test_a_request_with_no_answer_yet_is_sent_once_more_beside_it(monkeypatch):
 
 
 def test_the_wait_grows_with_distance_and_with_how_slow_a_site_was(tmp_path, monkeypatch):
-    """User, 2026-11-11: patience by how far the user is, the Great Firewall above all. Each reader's own numbers
+    """2026-11-11: patience by how far the user is, the Great Firewall above all. Each reader's own numbers
     are what a near site gets; across the firewall, and for a site that answered slowly before, it waits longer,
     and a restart remembers."""
     from jobhunt import patience
     patience.use(tmp_path / "net.json")
-    monkeypatch.setattr(patience, "_home", "")       # the user in Australia
+    monkeypatch.setattr(patience, "_home", "")       # the user abroad
     near, cn = "https://careers.example.com/jobs", "https://join.huolala.cn/#/"
     assert patience.of(near, 60, 4, (3, 10)) == patience.Patience(60, 4, (3, 10))
     assert patience.of(cn, 60, 4, (3, 10)) == patience.Patience(90, 6, (3, 10, 20, 40))
-    assert patience.of("https://career.pxwsemi.com/", 60, 4, cn=True).tries == 6   # 北森 on its own domain
+    assert patience.of("https://career.xinghe.example/", 60, 4, cn=True).tries == 6   # 北森 on its own domain
     monkeypatch.setattr(patience, "_home", "cn")     # the user in China: its sites are near, the others far
     assert patience.of(cn, 60, 4).timeout == 60 and patience.of(near, 60, 4).timeout == 90
     monkeypatch.setattr(patience, "_home", "")
@@ -420,7 +420,7 @@ def test_the_wait_grows_with_distance_and_with_how_slow_a_site_was(tmp_path, mon
 
 def test_the_beisen_check_is_as_patient_as_a_read(hunt, monkeypatch):
     """join.huolala.cn, 2026-11-11: the check that a site is on 北森 had 15 s and one try, and the site (19-28 s
-    from Australia) was marked "can't be scanned: the AI has to learn it" after every restart. It now gets the
+    from abroad) was marked "can't be scanned: the AI has to learn it" after every restart. It now gets the
     tries a read gets, and what it found is kept, so a restart doesn't ask a slow site from scratch."""
     site = BeisenSite([role(1)])
     monkeypatch.setattr(beisen, "WAITS", (0, 0, 0))
@@ -559,7 +559,7 @@ def test_a_route_is_tried_before_it_is_kept(hunt):
 
 
 def test_a_list_that_shows_late_is_read_again_before_the_route_counts_as_broken(hunt):
-    """鹏芯微's page draws its list a while after it loads: one scan read 20 roles, the next none, and the window
+    """A page draws its list a while after it loads: one scan read 20 roles, the next none, and the window
     said the site had probably changed. A page that reads no roles is read once more, a while later; a route that
     still reads none says what happened, never that the site changed."""
     ps = Postings(hunt)

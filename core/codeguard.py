@@ -1,4 +1,4 @@
-"""The window's agents never change the app's own code (user, 2026-11-14: an agent asked to adjust a track
+"""The window's agents never change the app's own code (2026-11-14: an agent asked to adjust a track
 edited the app's source instead).
 
 The app folder is read-only to them except what is data: the data file and its resume-studio-data folder,

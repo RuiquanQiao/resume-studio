@@ -1,4 +1,4 @@
-"""How long a bullet may be is a range the user sets under Layout (user, 2026-11-15): 70-100% of one line by
+"""How long a bullet may be is a range the user sets under Layout (2026-11-15): 70-100% of one line by
 default, 70-150% for someone who accepts two lines. Never shorter than the least, never longer than the most, any
 length between is fine: the measurement names only the bullets out of range, and every button that writes
 bullets asks for the range, not for a target length (the AI cut every bullet to 70-80% when 70% read as the goal)."""

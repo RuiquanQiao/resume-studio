@@ -201,12 +201,12 @@ def test_when_to_apply_by_is_only_what_the_posting_says(hunt):
 
 def test_a_timeline_line_is_corrected_in_place(hunt):
     # 2026-12-18: an offer received the day before was put in today; the user dates it back
-    hunt.add_company({"name": "立讯精密"})
-    a = hunt.add_application("立讯精密", {"role": "研发岗"})
+    hunt.add_company({"name": "恒川精密"})
+    a = hunt.add_application("恒川精密", {"role": "研发岗"})
     hunt.set_status(a["id"], "applied", on="2026-12-10")
     hunt.add_note(a["id"], "笔试已提交", on="2026-12-12")
     hunt.set_status(a["id"], "offer")
-    hunt.add_note(hunt.add_application("立讯精密", {"role": "测试岗"})["id"], "another role's line")
+    hunt.add_note(hunt.add_application("恒川精密", {"role": "测试岗"})["id"], "another role's line")
     evs = hunt.events(a["id"])
     offer = evs[-1]
     assert offer["to"] == "offer" and offer["n"]
@@ -405,67 +405,67 @@ def test_claude_works_the_tracker_from_its_command(live, data_file):
 
 
 def test_text_whose_chinese_turned_into_question_marks_is_refused_not_saved(live, data_file, tmp_path):
-    # Windows PowerShell 5.1 pipes text into python as ASCII: Codex's research on 智加科技 arrived as "?" and was saved
-    cli(data_file, "add-company", "智加科技")
+    # Windows PowerShell 5.1 pipes text into python as ASCII: Codex's research on 远驰科技 arrived as "?" and was saved
+    cli(data_file, "add-company", "远驰科技")
     lost = json.dumps({"name": "??????????", "industry": "3C?????????????", "hq": "??"})
-    code, out = cli(data_file, "fill", "智加科技", "--stdin", stdin=lost)
+    code, out = cli(data_file, "fill", "远驰科技", "--stdin", stdin=lost)
     assert code != 0 and "nothing was saved" in out and "--file" in out
-    assert "?" not in cli(data_file, "show", "智加科技")[1]
+    assert "?" not in cli(data_file, "show", "远驰科技")[1]
     # the same research in a UTF-8 file goes in, and so does JSON with \u escapes (pure ASCII, nothing lost)
     f = tmp_path / "fill.json"
-    f.write_text(json.dumps({"name": "苏州智加科技有限公司", "hq": "苏州"}, ensure_ascii=False), encoding="utf-8")
-    code, out = cli(data_file, "fill", "智加科技", "--file", str(f))
-    assert code == 0 and "(also: 苏州智加科技有限公司)" in out
-    code, out = cli(data_file, "fill", "智加科技", "--stdin", stdin=json.dumps({"industry": "商用车自动驾驶"}))
+    f.write_text(json.dumps({"name": "苏州远驰科技有限公司", "hq": "苏州"}, ensure_ascii=False), encoding="utf-8")
+    code, out = cli(data_file, "fill", "远驰科技", "--file", str(f))
+    assert code == 0 and "(also: 苏州远驰科技有限公司)" in out
+    code, out = cli(data_file, "fill", "远驰科技", "--stdin", stdin=json.dumps({"industry": "商用车自动驾驶"}))
     assert code == 0 and "business: 商用车自动驾驶" in out
     # a file PowerShell's Out-File wrote (UTF-16) is read; one in the code page (GBK) is refused, not garbled
     f.write_bytes(json.dumps({"size": "100–299 人"}, ensure_ascii=False).encode("utf-16"))
-    code, out = cli(data_file, "fill", "智加科技", "--file", str(f))
+    code, out = cli(data_file, "fill", "远驰科技", "--file", str(f))
     assert code == 0 and "size: 100–299 人" in out
     f.write_bytes(json.dumps({"size": "约 300 人"}, ensure_ascii=False).encode("gbk"))
-    code, out = cli(data_file, "fill", "智加科技", "--file", str(f))
-    assert code != 0 and "isn't UTF-8" in out and "100–299 人" in cli(data_file, "show", "智加科技")[1]
+    code, out = cli(data_file, "fill", "远驰科技", "--file", str(f))
+    assert code != 0 and "isn't UTF-8" in out and "100–299 人" in cli(data_file, "show", "远驰科技")[1]
     # an argument that lost its letters is refused, and so is a request sent to the window by hand
-    code, out = cli(data_file, "edit-company", "智加科技", "--hq", "??")
+    code, out = cli(data_file, "edit-company", "远驰科技", "--hq", "??")
     assert code != 0 and "nothing was saved" in out
-    st, body = live.req("POST", "/api/hunt/do", {"cmd": "edit-company", "args": {"ref": "智加科技", "industry": "3C?????"}})
+    st, body = live.req("POST", "/api/hunt/do", {"cmd": "edit-company", "args": {"ref": "远驰科技", "industry": "3C?????"}})
     assert st == 400 and "nothing was saved" in body["error"]
-    assert "?" not in cli(data_file, "show", "智加科技")[1]
+    assert "?" not in cli(data_file, "show", "远驰科技")[1]
     # an English question mark is no lost letter
-    assert cli(data_file, "edit-company", "智加科技", "--note", "Is the 2027 batch open? Ask HR?")[0] == 0
+    assert cli(data_file, "edit-company", "远驰科技", "--note", "Is the 2027 batch open? Ask HR?")[0] == 0
     # a wrong alias is dropped by sending the list without it, or all of them with --no-aliases
-    code, out = cli(data_file, "edit-company", "智加科技", "--alias", "PlusAI", "--alias", "苏州智加科技有限公司")
-    assert code == 0 and "(also: PlusAI, 苏州智加科技有限公司)" in out
-    code, out = cli(data_file, "edit-company", "智加科技", "--no-aliases")
+    code, out = cli(data_file, "edit-company", "远驰科技", "--alias", "YuanchiAI", "--alias", "苏州远驰科技有限公司")
+    assert code == 0 and "(also: YuanchiAI, 苏州远驰科技有限公司)" in out
+    code, out = cli(data_file, "edit-company", "远驰科技", "--no-aliases")
     assert code == 0 and "(also:" not in out
 
 
 def test_a_change_from_a_chat_names_its_company_exactly(live, data_file):
-    # 2026-11-03: 九牧集团 arrived as "????", a part of 智加科技's alias "??????????", and 九牧's research went onto 智加
-    cli(data_file, "add-company", "智加科技", "--alias", "苏州智加科技有限公司")
-    cli(data_file, "add-company", "九牧集团")
-    code, out = cli(data_file, "edit-company", "智加", "--industry", "卫浴")
-    assert code != 0 and "智加科技 (C1)" in out and "九牧" not in out
-    code, out = cli(data_file, "add-role", "苏州智加", "算法")
-    assert code != 0 and "智加科技 (C1)" in out
+    # 2026-11-03: 临川集团 arrived as "????", a part of 远驰科技's alias "??????????", and 临川's research went onto 远驰
+    cli(data_file, "add-company", "远驰科技", "--alias", "苏州远驰科技有限公司")
+    cli(data_file, "add-company", "临川集团")
+    code, out = cli(data_file, "edit-company", "远驰", "--industry", "卫浴")
+    assert code != 0 and "远驰科技 (C1)" in out and "临川" not in out
+    code, out = cli(data_file, "add-role", "苏州远驰", "算法")
+    assert code != 0 and "远驰科技 (C1)" in out
     assert "卫浴" not in cli(data_file, "show", "C1")[1] and "roles: none yet" in cli(data_file, "show", "C1")[1]
     # its id, its whole name or a whole alias (any case and spacing) is enough; reading takes a part as before
-    assert cli(data_file, "edit-company", "苏州智加科技有限公司", "--industry", "自动驾驶")[0] == 0
+    assert cli(data_file, "edit-company", "苏州远驰科技有限公司", "--industry", "自动驾驶")[0] == 0
     assert cli(data_file, "add-role", "C1", "算法工程师")[0] == 0
-    code, out = cli(data_file, "status", "智加科技/算法", "applied")   # a role: a unique part, inside the named company
+    code, out = cli(data_file, "status", "远驰科技/算法", "applied")   # a role: a unique part, inside the named company
     assert code == 0 and "[applied]" in out
-    assert cli(data_file, "status", "智加/算法", "interview")[0] != 0
-    assert "自动驾驶" in cli(data_file, "show", "智加")[1]
+    assert cli(data_file, "status", "远驰/算法", "interview")[0] != 0
+    assert "自动驾驶" in cli(data_file, "show", "远驰")[1]
 
 
 def test_every_change_from_a_chat_is_kept_and_can_be_undone(live, data_file):
-    cli(data_file, "add-company", "智加科技")
-    f = {"industry": "商用车自动驾驶", "hq": "苏州", "aliases": ["苏州智加科技有限公司"]}
-    code, out = cli(data_file, "fill", "智加科技", "--stdin", stdin=json.dumps(f, ensure_ascii=False))
+    cli(data_file, "add-company", "远驰科技")
+    f = {"industry": "商用车自动驾驶", "hq": "苏州", "aliases": ["苏州远驰科技有限公司"]}
+    code, out = cli(data_file, "fill", "远驰科技", "--stdin", stdin=json.dumps(f, ensure_ascii=False))
     assert code == 0 and "kept as change H" in out
     wrong = {"industry": "智能卫浴", "strength": "约1.45万人", "aliases": ["????"]}   # another company's, the alias lost
     assert cli(data_file, "fill", "C1", "--stdin", stdin=json.dumps(wrong, ensure_ascii=False))[0] != 0
-    wrong["aliases"] = ["九牧集团有限公司"]
+    wrong["aliases"] = ["临川集团有限公司"]
     code, out = cli(data_file, "fill", "C1", "--stdin", stdin=json.dumps(wrong, ensure_ascii=False))
     assert code == 0
     hid = out.split("kept as change ")[1].split()[0]
@@ -473,12 +473,12 @@ def test_every_change_from_a_chat_is_kept_and_can_be_undone(live, data_file):
     assert live.req("PUT", "/api/hunt/companies/C1", {"strength": "我自己写的"})[0] == 200
     hist = live.req("GET", "/api/hunt/history?target=C1")[1]["history"]
     assert [e["id"] for e in hist][0] == hid and hist[0]["after"]["industry"] == "智能卫浴" and hist[0]["before"]["industry"] == "商用车自动驾驶"
-    code, out = cli(data_file, "history", "智加科技")
-    assert code == 0 and f"{hid} " in out and "fill 智加科技 (C1): changed " in out
+    code, out = cli(data_file, "history", "远驰科技")
+    assert code == 0 and f"{hid} " in out and "fill 远驰科技 (C1): changed " in out
     code, out = cli(data_file, "undo", hid)
     assert code == 0 and "put back" in out and "industry" in out and "changed since, so left as they are: strength" in out
     out = cli(data_file, "show", "C1")[1]
-    assert "business: 商用车自动驾驶" in out and "(also: 苏州智加科技有限公司)" in out and "我自己写的" in out
+    assert "business: 商用车自动驾驶" in out and "(also: 苏州远驰科技有限公司)" in out and "我自己写的" in out
     assert cli(data_file, "undo", hid)[0] != 0                            # once
     # the window undoes a role a chat added: it goes; a status a chat set goes back, in the ledger too
     cli(data_file, "add-role", "C1", "算法工程师")
@@ -501,7 +501,7 @@ def test_every_change_from_a_chat_is_kept_and_can_be_undone(live, data_file):
 def test_an_undone_logo_comes_back(hunt):
     from jobhunt.history import History
     h = History(hunt)
-    c = hunt.add_company({"name": "智加科技"})
+    c = hunt.add_company({"name": "远驰科技"})
     old, new = b"\x89PNG\r\n\x1a\n" + b"old" * 40, b"\x89PNG\r\n\x1a\n" + b"new" * 40
     hunt.save_logo(c["id"], old, "image/png")
     before = h.snapshot("company", c["id"])
@@ -664,13 +664,13 @@ def test_places_read_wrong_by_the_first_lookup_are_looked_up_again(tmp_path):
     d = tmp_path / "resume-studio-data" / "hunt"
     d.mkdir(parents=True)
     old_c = {"companies": [{"id": "C1", "name": "茶颜悦色", "location": "湖南长沙", "places": ["长沙"], "updated": "2026-10-20T10:00:00"},
-                           {"id": "C2", "name": "零跑", "location": "浙江杭州", "updated": "2026-10-20T10:00:00"}]}
+                           {"id": "C2", "name": "远航", "location": "浙江杭州", "updated": "2026-10-20T10:00:00"}]}
     old_a = {"applications": [{"id": "A1", "company": "C1", "role": "店长", "places": ["广东 广州市"], "updated": "2026-10-20T10:00:00"}]}
     (d / "companies.before-place-ids.json").write_text(json.dumps(old_c, ensure_ascii=False), encoding="utf-8")
     (d / "applications.before-place-ids.json").write_text(json.dumps(old_a, ensure_ascii=False), encoding="utf-8")
     now_c = {"companies": [{"id": "C1", "name": "茶颜悦色", "hq": {"area": "Konan", "id": "g11612571"},
                             "places": [{"kind": "onsite", "area": "Changsha", "id": "g1815577"}], "updated": "2026-10-20T10:00:00"},
-                           {"id": "C2", "name": "零跑", "hq": {"area": "Shenzhen", "id": "g1795565"}, "kept": ["hq"],
+                           {"id": "C2", "name": "远航", "hq": {"area": "Shenzhen", "id": "g1795565"}, "kept": ["hq"],
                             "updated": "2099-01-01T00:00:00"}]}   # changed by the user since: theirs
     now_a = {"migrated": ["builtin-events", "place-ids"], "applications": [
         {"id": "A1", "company": "C1", "role": "店长", "places": [{"kind": "onsite", "area": "广东 广州市"}], "updated": "2026-10-20T10:00:00"}]}
@@ -898,7 +898,7 @@ def test_a_title_is_searched_once_for_every_track_and_the_tracks_stay_the_same()
 
 
 def test_a_role_has_the_rules_fit_at_once_and_the_ais_once_it_has_read_it(live, data_file):
-    """2026-11-14: the user wants a first score with no AI, and the AI's reading after Want to apply. The rules'
+    """2026-11-14: a role gets a first score with no AI, and the AI's reading after Want to apply. The rules'
     score comes with the description (its skills found in the resume it goes out with); the AI's is kept with
     `fit`, shown by `show`, and dropped when a new description comes in (it was of the old one)."""
     cli(data_file, "add-company", "星河科技")
@@ -918,7 +918,7 @@ def test_a_role_has_the_rules_fit_at_once_and_the_ais_once_it_has_read_it(live, 
     assert a["fit_ai"]["score"] == 72 and a["fit_ai"]["gaps"] == ["No Kubernetes"] and a["fit_ai"]["at"]
     assert "fit read by AI" in cli(data_file, "show", "星河科技/机器学习")[1]
     assert "scope" not in a and "direction" not in a["fit_ai"]                    # not said: nothing kept
-    # one posting for several jobs (立讯精密's 研发岗, 2026-12-18): scored on its general screen, its best job named
+    # one posting for several jobs (a general 研发岗, 2026-12-18): scored on its general screen, its best job named
     broad = {**got, "scope": "Broad", "direction": "软件开发工程师"}
     assert cli(data_file, "fit", "星河科技/机器学习", "--stdin", stdin=json.dumps(broad))[0] == 0
     ai = live.req("GET", "/api/hunt")[1]["applications"][0]["fit_ai"]

@@ -208,7 +208,7 @@ def test_codex_chat_resumes_its_thread(server, agent_log, data_file):
 
 
 def test_codex_can_never_change_the_apps_code(server, agent_log):
-    """User, 2026-11-14: Codex, asked to adjust a track, edited the app's source. The window answers Codex's
+    """2026-11-14: Codex, asked to adjust a track, edited the app's source. The window answers Codex's
     approvals itself: a change to the code is declined (and the chat says so), one to the app's data accepted,
     and the reviewer is always the window, never Codex's own auto-reviewer."""
     root = server.inst.chats.guard.root

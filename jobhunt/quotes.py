@@ -1,4 +1,4 @@
-"""Market values as they are now, for the listed companies on the user's list and in the directory (user, 2026-12-23:
+"""Market values as they are now, for the listed companies on the user's list and in the directory (2026-12-23:
 a market value changes every day, so it is read when it is shown, never kept as a fact).
 
 From Tencent's public quote page (qt.gtimg.cn: Shanghai, Shenzhen, Beijing, Hong Kong, New York, London, Tokyo), Naver's

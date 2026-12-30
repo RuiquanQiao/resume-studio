@@ -529,8 +529,8 @@ class Postings:
                     tr["natures"] = list(CN_STATE)
             d["migrated"].append("track-natures-cn")
         if "daily-asked" not in d["migrated"]:
-            # once (2026-11-16): the daily scan was on unless turned off, so it started with nobody asking ("那个全部
-            # 扫描按钮感觉有的时候是自动启动……不准未经我同意就启动"). It is off until the user turns it on in Settings
+            # once (2026-11-16): the daily scan was on unless turned off, so it started with nobody asking (no
+            # scan starts without the user's consent). It is off until the user turns it on in Settings
             d["daily"] = False
             d["migrated"].append("daily-asked")
         d.setdefault("daily", False)
@@ -713,7 +713,7 @@ class Postings:
         return st
 
     def by_url(self, url: str) -> dict | None:
-        """The posting at this link, of any company: a posting's link is its identity (user, 2026-11-01)."""
+        """The posting at this link, of any company: a posting's link is its identity (2026-11-01)."""
         k = same_link(url)
         if not re.match(r"https?://", k, re.I):
             return None

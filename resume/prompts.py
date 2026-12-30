@@ -47,8 +47,8 @@ def render_cmd(subset_id: str, data_path: str, lang: str | None = None) -> str:
     return f'python "{RENDER}" {subset_id}' + (f" --lang {lang}" if lang else "") + f' --data "{data_path}"'
 
 
-# Every task here, typed or a button's, answers for the whole resume (user, 2026-12-17: a rewrite ended with
-# "我没跑一页检查" while 4 bullets were too short: "不管是干哪一部分，都要有全局思维，要负责")
+# Every task here, typed or a button's, answers for the whole resume (2026-12-17: a rewrite ended with
+# the one-page check not run while 4 bullets were too short; whatever part is worked on, the whole must stay right)
 WHOLE_RESUME = """**You answer for the whole resume, not only the part you were asked to change.** Every task here,
 typed or started by a button, is one piece of the resume the user sends, and when you stop it must still be right in
 every language you touched: a subset on one page (`ALL`, the full set, may run longer), every bullet within the
@@ -136,8 +136,8 @@ def ui_context(data_path: str, subset: dict | None, entry: dict | None, project_
 # ---- the editor's buttons ----------------------------------------------------
 # A button's message works like a slash command: the chat shows only its name and what the user typed in the box
 # (resume/api.py `shown`), and this text goes to the agent. So it is written for the agent, in English, short, and
-# leans on the skill (SKILL.md), the writing rules and WHOLE_RESUME above rather than repeating them (user,
-# 2026-12-17: "重写经历，有必要把提示词弄这么长吗？"). The agent replies in the interface language.
+# leans on the skill (SKILL.md), the writing rules and WHOLE_RESUME above rather than repeating them
+# (2026-12-17: the prompt of a rewrite had grown far longer than the task needs). The agent replies in the interface language.
 def reply_in() -> str:
     return f"Reply in {i18n.UI_LANGS.get(i18n.current(), 'English')}."
 
@@ -161,7 +161,7 @@ def check_line(codes: list[str], subset_id: str, data_path: str) -> str:
 
 
 def lang_independent() -> str:
-    """The languages tell one story, not the same sentences (user, 2026-11-15)."""
+    """The languages tell one story, not the same sentences (2026-11-15)."""
     return ("The languages are not paired bullet by bullet: they tell the same story overall, but each language's "
             "bullets are planned by its own line length (Chinese says the same in fewer characters, so its bullets "
             "carry more per line or there are fewer of them). Bullets are stored by position: a bullet only one "
@@ -241,7 +241,7 @@ def fit_message(name: str, lang: str, subset_id: str, data_path: str, bullets: l
 
 def read_project() -> str:
     """How an entry's project is read before its bullets are written: all of it, not the latest commits
-    (user, 2026-12-17: a rewrite that followed the new commits wrote about the small things)."""
+    (2026-12-17: a rewrite that followed the new commits wrote about the small things)."""
     return ("Read the whole project first, as a technical interviewer sizing it up: README and docs, the code's layout "
             "and what each main part does, tests and CI, build and release, the git history in outline from the first "
             "commit (`git log --oneline --reverse`), and the entry's notes and evidence. Rank what it shows by how much "
@@ -265,7 +265,7 @@ def sync_rules(codes: list[str], subset_id: str, data_path: str) -> str:
 def rewrite_message(name: str, codes: list[str], subset_id: str, data_path: str, instruction: str = "",
                     change_text: str = "") -> str:
     """Rewrite one entry in every resume language at once: the languages are not paired bullet by bullet, so
-    rewriting one means planning them all again (user, 2026-12-17)."""
+    rewriting one means planning them all again (2026-12-17)."""
     msg = (f"Rewrite the entry “{name}”. " + read_project() + " " + _every_language(codes) + " " + writing_rules()
            + "\n" + lang_independent() + "\n" + check_line(codes, subset_id, data_path))
     if change_text:

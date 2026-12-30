@@ -6,14 +6,14 @@ for less time.
 
 ## Verdict
 
-Not mediocre as engineering, and ahead of career-ops for a Chinese 校招 + Australia new graduate in about half the
+Not mediocre as engineering, and ahead of career-ops, for a new graduate applying in 校招 or in Australia, in about half the
 flow. But the investment is in the wrong half. The app is very good at **finding and keeping track of** openings and
 weak at **turning a picked role into a submitted application and the submitted application into an offer**. A job
 seeker is paid for the second half only.
 
 ## Stage by stage
 
-| Stage | Resume Studio | career-ops | Who is ahead for this user |
+| Stage | Resume Studio | career-ops | Who is ahead for such a new graduate |
 |---|---|---|---|
 | Choosing a direction | `skills/direction`, `skills/planning` with the hiring calendars, the Plan workspace | none (assumes you know) | Resume Studio |
 | Building the resume | experience library + fact layer, subsets per kind of role, versions, live LaTeX preview, writing rules, skill levels | one `cv.md`, rewritten per posting | Resume Studio, clearly |
@@ -33,7 +33,7 @@ seeker is paid for the second half only.
 
 The funnel is: openings read → roles picked → applications submitted → tests passed → interviews → offer. Most of
 the work since 2026-11-05 (by the commit log) went into the first arrow: sites that hang, sites that refuse foreign
-addresses, routes rewritten to call APIs, faster scans. On a real season's data the first arrow already yields far
+addresses, routes rewritten to call APIs, faster scans. In a hiring season's data the first arrow already yields far
 more picked roles than get submitted; the funnel narrows between **picked** and **submitted**, and nothing after
 **submitted** helps the user pass the next round. Each further hour on scanning now buys the job seeker almost
 nothing; an hour on the last mile buys applications.
@@ -74,7 +74,7 @@ nothing; an hour on the last mile buys applications.
 - **New site coverage**, unless a company the user wants cannot be read at all. Coverage is ahead of need.
 - **More tables and maps.** They describe the search; they don't move it.
 - **Comparing with career-ops as the bar.** It is built for English-language tech hiring through Western ATS. The real
-  alternatives for this user are 牛客 (面经, 笔试题库, 内推, the 校招 calendar), 超级简历's 网申 helper (form
+  alternatives for new graduates applying in China are 牛客 (面经, 笔试题库, 内推, the 校招 calendar), 超级简历's 网申 helper (form
   autofill across Chinese recruiting systems) and a spreadsheet. Item 1 and item 2 are where the app beats all of them;
   items 3 and 4 are where 牛客 is still the place students go.
 

@@ -165,17 +165,17 @@ def test_a_relation_links_to_a_collection_of_its_own_plugin(change, says):
 def test_relations_take_ids_or_titles_and_a_deleted_record_is_unlinked_everywhere(tmp_path):
     """2026-11-12: PhD applications are linked tables (a programme's university, a referee's programmes)."""
     recs = Records(tmp_path, manifest.check(linked()))
-    anu = recs.add("things", {"title": "ANU"})["id"]
+    hcu = recs.add("things", {"title": "HCU"})["id"]
     nus = recs.add("things", {"title": "NUS"})["id"]
-    p = recs.add("parts", {"title": "PhD in CS", "thing": " anu ", "uses": [anu, "NUS", anu]})   # a title, any case; once each
-    assert p["thing"] == anu and p["uses"] == [anu, nus]
-    for bad, says in ([{"thing": "MIT"}, "Things has no record “MIT”"], [{"thing": [anu, nus]}, "one record, not a list"],
-                      [{"uses": [{"id": anu}]}, "a record's id or title"]):
+    p = recs.add("parts", {"title": "PhD in CS", "thing": " hcu ", "uses": [hcu, "NUS", hcu]})   # a title, any case; once each
+    assert p["thing"] == hcu and p["uses"] == [hcu, nus]
+    for bad, says in ([{"thing": "MIT"}, "Things has no record “MIT”"], [{"thing": [hcu, nus]}, "one record, not a list"],
+                      [{"uses": [{"id": hcu}]}, "a record's id or title"]):
         with pytest.raises(ValueError, match=says):
             recs.edit("parts", p["id"], bad)
     assert recs.edit("parts", p["id"], {"uses": []}).get("uses") is None                        # [] clears it
-    recs.edit("parts", p["id"], {"uses": [anu, nus]})
-    recs.delete("things", anu)
+    recs.edit("parts", p["id"], {"uses": [hcu, nus]})
+    recs.delete("things", hcu)
     got = recs.get("parts", p["id"])
     assert "thing" not in got and got["uses"] == [nus]                                            # unlinked, the rest kept
     recs.delete("things", nus)

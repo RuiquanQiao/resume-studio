@@ -868,7 +868,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
                 raise HttpError(400, t("The message is empty"))
 
         # a chat a button starts is named for what the button does, never after the start of its long prompt
-        # (user, 2026-11-08); a typed first message names its chat by its own start (core/chat.py)
+        # (2026-11-08); a typed first message names its chat by its own start (core/chat.py)
         if action in IV_ACTIONS:
             title = chat_title(action, iv_name, subset, "", lang)
         elif action:
@@ -885,7 +885,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
         # what the window shows (the workspace and the company / platform / page open there), one line
         screen = " ".join(str(b.get("screen") or "").split())[:300]
         # the Resume workspace has no screen line of its own (the subset is the page): say so, or a question about
-        # a word on the page was taken for one about a codebase (user, 2026-12-17)
+        # a word on the page was taken for one about a codebase (2026-12-17)
         context = prompts.ui_context(data_path, subset, entry, roots, screen, resume_on_screen=b.get("ws") == "resume")
         targets = [(str(e.get("id")), [str(p) for p in e.get("evidence") or []]) for e in synced]
 
@@ -900,7 +900,7 @@ def register(app: App, studio: Studio, chats: ChatRunner, tracker: EvidenceTrack
                     app.bus.publish("skills", {})
 
         # a button's message shows like a slash command: what it is about and what the user added, never the prompt
-        # behind it (user, 2026-12-17: "我已经点了按钮……我需要知道你那个最细节的提示词是怎么写的吗？")
+        # behind it (2026-12-17: someone who clicked a button has said what they want; how the prompt words it is of no use to them)
         # a message the window sends by itself (a check sending work back) may show less than it says to the agent
         shown = (str(b.get("shown") or "").strip() or text) if action is None else text
         if action:

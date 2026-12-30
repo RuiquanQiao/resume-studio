@@ -77,7 +77,7 @@ class Checks:
                 atomic_replace(tmp, self.path)
 
 
-# Some sites ask who is signed in by a POST only (拼多多's account/info, 2026-11-30: a GET is refused). A check may
+# Some sites ask who is signed in by a POST only (such as an account/info call, 2026-11-30: a GET is refused). A check may
 # POST to the addresses it names in "post", when the page itself made that POST (`requests` shows it) and the address
 # names no change: a word below in it, and it is refused.
 WRITE_WORDS = {
@@ -218,7 +218,7 @@ class Judge:
     def __call__(self, site: Site | None, url: str, deep: bool = False, ask: bool = True) -> tuple[bool | None, str]:
         """`ask`: the recorded check may call the site. A watch that looks every few seconds asks only when the page
         changed: each call is a visit, and a site that renews its session at every visit (wecruit) can end the
-        user's own (立讯精密, 2026-12-18)."""
+        user's own (2026-12-18)."""
         from .sites import login_url
         if url.startswith("http") and ((site is not None and site.signed_out(url)) or login_url(url)):
             return False, t("the address is a sign-in page")

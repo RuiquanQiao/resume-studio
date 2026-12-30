@@ -43,7 +43,7 @@ function feishuPortal(url) {
 }
 
 // Moka's own lists also live at /campus_apply/<org>/<site> (and /social_apply/): the same site and API as
-// /campus-recruitment/<org>/<site>, which is the only spelling career-ops' provider knows. 思摩尔国际's campus list
+// /campus-recruitment/<org>/<site>, which is the only spelling career-ops' provider knows. One company's campus list
 // (2026-11-04) was read as "no scan can read it" though its 53 roles come through the same API.
 function providerUrl(url) {
   try {

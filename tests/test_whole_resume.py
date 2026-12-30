@@ -1,8 +1,8 @@
-"""An AI button works like a slash command, and the AI answers for the whole resume (user, 2026-12-17).
+"""An AI button works like a slash command, and the AI answers for the whole resume (2026-12-17).
 
-The chat showed a rewrite's whole prompt as the user's message ("我需要知道你那个最细节的提示词是怎么写的吗？"),
-and the rewrite ended with "I didn't run the one-page check" while four bullets were too short ("不管是干哪一部分，
-都要有全局思维，要负责"). Now the chat shows the button's subject and what the user typed; every chat is told it
+The chat showed a rewrite's whole prompt as the user's message (of no use to someone who clicked a button),
+and the rewrite ended with "I didn't run the one-page check" while four bullets were too short (whatever part is worked
+on, the whole resume must stay right). Now the chat shows the button's subject and what the user typed; every chat is told it
 answers for the whole resume; and the window checks the resume itself after a writing button."""
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def test_every_chat_is_told_it_answers_for_the_whole_resume():
 
 
 def test_a_button_prompt_is_short_and_asks_for_a_reply_in_the_interface_language():
-    text = prompts.rewrite_message("Paper2Exam", ["zh", "en"], "RES-1", "E:/x/resume.yaml", "突出架构")
+    text = prompts.rewrite_message("QuizLoom", ["zh", "en"], "RES-1", "E:/x/resume.yaml", "突出架构")
     assert len(text) < 2600, len(text)
     assert text.rstrip().endswith("Reply in 简体中文.") or text.rstrip().endswith("Reply in English.")
     assert "--lang zh" in text and "--lang en" in text and "one page" in text
@@ -91,7 +91,7 @@ def test_the_window_checks_pages_and_bullets_after_a_writing_button(server):
 
 
 # ---------------------------------------------------------------- the subtitle and tech line
-# (user, 2026-12-17: "副标题也应该是不短于百分之七十的行长度，不超过一行" — "副标题+技术关键词一行")
+# (2026-12-17: the subtitle and the tech keywords share one line, no shorter than 70% of it and never past it)
 
 def _put_entry(server, eid, **fields):
     s, e = _entry(server, eid)
@@ -158,7 +158,7 @@ def test_the_fit_button_also_brings_the_subtitle_and_tech_line_into_range():
 
 @needs_tex
 def test_the_range_holds_experience_and_projects_never_education_unless_switched_on(server):
-    # (user, 2026-12-17: "长度要求是只约束实习经历和项目经历的！！！…教育经历什么的不该受这个约束")
+    # (2026-12-17: the length range holds internships, work and projects only; education and the like are not held to it)
     code, r = server.req("POST", "/api/subsets/RES-TECH-EN/measure", {"lang": "en"})
     assert "EXP-001" not in r["lines"] and "EXP-001" not in r["meta"]     # education: not held, not flagged
     assert "EXP-002" in r["lines"] and "EXP-002" in r["meta"]             # a project: held

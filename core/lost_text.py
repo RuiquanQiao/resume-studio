@@ -1,7 +1,7 @@
 """Text whose non-ASCII letters were lost on the way in.
 
 Windows PowerShell 5.1 pipes text into a program as ASCII ($OutputEncoding), and sends a string body with
-Invoke-RestMethod as Latin-1, so every Chinese letter arrives as "?" (an agent there sent 苏州智加科技有限公司 as
+Invoke-RestMethod as Latin-1, so every Chinese letter arrives as "?" (an agent there sent 苏州远驰科技有限公司 as
 ??????????, and it was saved). Such text is pure ASCII with runs of "?" where the words were: it is refused
 rather than kept.
 """

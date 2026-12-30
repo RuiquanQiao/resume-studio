@@ -138,7 +138,7 @@ def test_other_scripts_compile(data_file, lang, text):
         assert "SourceSerif4" in src   # a font that has these letters, not Latin Modern
 
 
-# Interface text is formal and in one register per language (user, 2026-11-11: "所有用语要专业、正式"; i18n keeps
+# Interface text is formal and in one register per language (2026-11-11: all wording is professional and formal; i18n keeps
 # one way of addressing the user): zh 未/尚未/无法/失败, de Sie, fr vous, ko 합니다체. What may stay casual are the
 # prompts the app sends to the AI in the user's own voice, listed here by their English text.
 INFORMAL = {"zh": r"没能|没法|还没|没打开|没读|没连上|点一下|弄清", "de": r"(?i)\b(du|dein(?!stall)\w*|dich|dir)\b",

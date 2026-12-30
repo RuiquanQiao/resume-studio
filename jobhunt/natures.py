@@ -2,7 +2,7 @@
 
 A company's `nature` is one id of this catalog: a kind every country has (KINDS: a state-owned enterprise, a
 university…), or one of a country's own kinds (SUBTYPES: 央企, 事业单位, the APS…), each under one of KINDS.
-It is the hiring entity's own: 上海沐瞳 is the company in the table, so 外企 is a fact of it wherever the user
+It is the hiring entity's own: a foreign group's Shanghai subsidiary is the company in the table, so 外企 is a fact of it wherever the user
 comes from. A track for some natures only (jobhunt/postings.py) may name kinds, which take every subtype of
 them, or subtypes. "" is not known yet: never a guess.
 

@@ -145,7 +145,7 @@ def test_one_chat_knows_every_workspace_and_what_is_on_screen(server, data_file,
 
 
 def test_a_question_from_the_resume_workspace_is_about_the_resume(server, data_file, fake_claude):
-    """User, 2026-12-17: asked what a word in the resume meant, the chat searched the project folders as if the question
+    """2026-12-17: asked what a word in the resume meant, the chat searched the project folders as if the question
     were about a codebase. From the Resume workspace it is told the resume is on screen, and every chat is told to look
     a word up in the data file first and answer by entry and bullet."""
     cid = server.req("POST", "/api/chats")[1]["id"]
@@ -369,7 +369,7 @@ def test_question_and_plan_cards(server, fake_claude):
 
 
 def test_a_button_names_its_chat_and_a_typed_message_names_its_own(server, fake_claude):
-    """A button's chat was named after the first 28 characters of its prompt (user, 2026-11-08): the button names
+    """A button's chat was named after the first 28 characters of its prompt (2026-11-08): the button names
     it ("星河科技 添加"), an editor action is named by the server, a typed first message still by its start."""
     cid = server.req("POST", "/api/chats")[1]["id"]
     _send(server, cid, "Find out about 星河科技 and fill in all its fields: industry, strength, headquarters", title="星河科技 添加")
@@ -403,8 +403,8 @@ def _title_when(server, cid, want, timeout=15):
 
 
 def test_a_typed_chat_is_named_by_its_agent(server, fake_claude):
-    """Claude Code names only its interactive sessions, never a `-p` one (user, 2026-11-08: "a chat I start by
-    typing should be named by the agent"): the app asks it once, on a small model, with no tools, nothing kept,
+    """Claude Code names only its interactive sessions, never a `-p` one (2026-11-08: a chat started by
+    typing is to be named by the agent): the app asks it once, on a small model, with no tools, nothing kept,
     in an empty folder; the message's start is the name meanwhile, and stays it when the ask fails."""
     cid = server.req("POST", "/api/chats")[1]["id"]
     _send(server, cid, "我投了字节的后端岗，下周一面，帮我准备一下项目经历怎么讲")

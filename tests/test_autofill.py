@@ -170,7 +170,7 @@ def test_signed_out_by_address():
 
 
 def test_entries_a_site_has_no_section_for_reach_the_window(server):
-    """拼多多 (2026-11-30): its online resume was recorded with education and awards only, and the resume's projects
+    """2026-11-30: a site's online resume was recorded with education and awards only, and the resume's projects
     and internships disappeared from the suggestions without a word. They come back as the reference's "skipped"."""
     st, r = server.req("POST", "/api/autofill/sites", {"name": "Careers", "home": "https://careers.example.com/resume"})
     assert st == 200, r
@@ -383,7 +383,7 @@ def test_a_companys_careers_site_keeps_a_copy_like_a_platform(server, data_file)
     from autofill import prompts
     ctx = prompts.learn_context(next(x for x in _fill_of(server).sites() if x.id == sid), "d.yaml", None, "", False)
     assert "星河科技's own careers site" in ctx and "投递" in ctx and "runs on 北森" in ctx and "证件号码" in ctx and "applicant details" in ctx
-    # a site with no online resume yet: reading creates the empty one, so the route is recorded on the real editor (立讯精密, 2026-12-17)
+    # a site with no online resume yet: reading creates the empty one, so the route is recorded on the real editor (2026-12-17)
     assert "No online resume yet" in ctx and "the one change allowed while reading" in ctx and "`form`" in ctx and "`attachment`" in ctx
 
     # its first read says what it has; the next company on 北森 starts with that
@@ -502,7 +502,7 @@ def test_a_posting_is_read_in_a_tab_of_its_own(live, data_file, fake_site):
 
 
 def test_scripts_for_one_address_share_one_opened_page(live):
-    """长鑫's route has 17 pages on one address: opened once, not 17 times, each opening a chance for a slow
+    """A route has 17 pages on one address: opened once, not 17 times, each opening a chance for a slow
     network to time out. A script that leaves the address gets the page opened again for the next one; a script
     that fails is that script's trouble alone; a page that doesn't open in time says so."""
     from core.browser import PageNotOpened
@@ -612,7 +612,7 @@ def test_a_posting_is_read_in_a_windowless_browser_while_the_browser_has_a_windo
     """With the browser's window open (the AI recording a route), reading a posting opened a window of its own that
     showed about:blank, then the posting, before it was moved away, in the taskbar too (2026-12-17). It is read by a
     second browser with no window, and nothing opens in the first. That one never gets the user's cookies: given
-    them, it signed the user out of 立讯精密 at every click (recruiting systems renew the session token at each
+    them, it signed the user out of a HotJob site at every click (recruiting systems renew the session token at each
     visit). A posting it sees nothing on is read in the first, as before."""
     from core.browser import ManagedBrowser
     monkeypatch.setenv("RESUME_STUDIO_BROWSER", "msedge")
@@ -664,7 +664,7 @@ def test_showing_the_browser_reopens_it_with_a_window_and_keeps_each_works_page(
 
 
 def test_a_chat_never_takes_the_page_the_user_is_reading(live, fake_site):
-    """User, 2026-11-30: with Resume Studio's browser shown and a careers page open in it, a chat's `open` navigated
+    """2026-11-30: with Resume Studio's browser shown and a careers page open in it, a chat's `open` navigated
     that same tab away. A chat now opens a tab of its own, and the user's page stays as it was."""
     b = live.inst.browser
     b.stop()
@@ -725,12 +725,12 @@ def test_browser_command_drives_a_real_page(live, data_file, fake_site):
 
 
 def test_typing_leaves_the_field_so_a_site_saving_on_blur_keeps_the_text(live, data_file, fake_site):
-    """立讯精密's hotjob page, 2026-12-17: 项目描述 takes its text into what the site saves only when the field is left.
+    """A HotJob page, 2026-12-17: 项目描述 takes its text into what the site saves only when the field is left.
     `type` used to leave the focus in the box, so the box showed the text, the autosave sent the old copy, and the
     description was empty after every reload. Typing now leaves the field; `--stay` keeps it for a suggestion box."""
     cli(data_file, "open", fake_site + "/editor/blur-save.html")
     snap = out(cli(data_file, "snapshot"))
-    desc = "• 开发 paper2exam.com，将学术论文转为练习\n• 多阶段 LLM 流水线"
+    desc = "• 开发 quizloom.example，将课程讲义转为测验\n• 多阶段数据流水线"
     r = cli(data_file, "type", ref_of(snap, 'textbox "项目描述"'), "--stdin", stdin=desc)
     assert r.returncode == 0, out(r)
     b = live.inst.browser
@@ -744,7 +744,7 @@ def test_typing_leaves_the_field_so_a_site_saving_on_blur_keeps_the_text(live, d
 
 
 def test_a_hidden_file_field_is_listed_and_a_sensitive_answer_is_typed_unseen(live, data_file, fake_site):
-    """立讯精密, 2026-12-17: the 上传简历 button hides its real file field, so the snapshot showed only the button and the
+    """A HotJob site, 2026-12-17: the 上传简历 button hides its real file field, so the snapshot showed only the button and the
     AI said nothing could be uploaded. The hidden field is listed and `upload` fills it. And 证件号码: typed from the
     user's applicant details by Resume Studio itself, never in anything the AI reads."""
     cli(data_file, "open", fake_site + "/editor/upload.html")
@@ -1154,8 +1154,8 @@ def test_signed_out_shows_up(live, data_file, fake_site, monkeypatch):
 
 
 def test_signing_in_to_a_site_with_no_route_yet_is_seen_by_itself(live, data_file, fake_site, monkeypatch):
-    """新和成 (2026-12-17): its first read stopped at the sign-in, so it had no route; the user signed in through
-    "Sign in to 新和成" and the bar stayed, because only a site with a route to read again was watched."""
+    """2026-12-17: a site's first read stopped at the sign-in, so it had no route; the user signed in through
+    "Sign in to …" and the bar stayed, because only a site with a route to read again was watched."""
     import dataclasses
     monkeypatch.setitem(PRESETS, "linkedin", dataclasses.replace(PRESETS["linkedin"], home=fake_site + "/login/index.html",
                                                                domains=["127.0.0.1"], login_paths=["/login"]))
@@ -1199,7 +1199,7 @@ def test_the_ai_waits_for_the_sign_in_and_the_flag_follows_it(live, data_file, f
     assert "not signed in yet" in r and live.req("GET", "/api/autofill/linkedin")[1]["signed_out"] is True
 
     # the user signs in in the tab and says so ("I've signed in"): the wait returns, the flag clears. The page
-    # leaving the sign-in alone doesn't end the wait (a dialog with no password field looked "signed in", 零跑)
+    # leaving the sign-in alone doesn't end the wait (a dialog with no password field looked "signed in")
     fill.sign_in_wait = 30.0
     b = live.inst.browser
     def sign_in():
@@ -1305,7 +1305,7 @@ def test_browser_commands_become_steps():
         assert len(got) == 1, got
         return got[0]
 
-    b = 'python "E:\\Forge\\resume-studio\\scripts\\browser.py" --data "E:\\data\\resume.yaml"'
+    b = 'python "E:\\work\\resume-studio\\scripts\\browser.py" --data "E:\\data\\resume.yaml"'
     assert one(b + " click 12") == {"cmd": "click", "ref": "12"}
     assert one(b + " open https://www.linkedin.com/in/me/") == {"cmd": "open", "url": "https://www.linkedin.com/in/me/"}
     assert one(b + " snapshot --dialog") == {"cmd": "snapshot", "part": "dialog"}
@@ -1319,7 +1319,7 @@ def test_browser_commands_become_steps():
     assert one(b + " screenshot 2>&1 | head -5") == {"cmd": "screenshot"}
     assert steps_of("git status") == [] and steps_of("python scripts/render.py ALL") == []
     # what Claude really writes: the command in a variable, several calls, loops, filters
-    real = ("B='python E:/Forge/resume-studio/scripts/browser.py --data E:/Forge/resume-studio/resume.yaml'; "
+    real = ("B='python E:/work/resume-studio/scripts/browser.py --data E:/work/resume-studio/resume.yaml'; "
             "for s in experience education; do $B open \"https://l.com/details/$s/\" | head -3; done; "
             "$B text | grep -i 'a|b'; $B type 13 --text \"a; b && c\" && $B screenshot")
     assert steps_of(real) == [{"cmd": "open", "url": "https://l.com/details/$s/", "loop": True}, {"cmd": "text"},

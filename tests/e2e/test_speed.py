@@ -1,7 +1,7 @@
 """Speed with a lot of data: 5,000 companies (made up here, nothing of the user's) in Applying.
 
-2026-11-13 the user found every switch of tab or workspace taking a few tenths of a second with 229 companies and
-asked that 5,000 stay smooth. Each table then drew every row on every switch (5,000 rows: about 6 s), the server
+2026-11-13: every switch of tab or workspace took a few tenths of a second with a few hundred companies; the goal set
+is that 5,000 stay smooth. Each table then drew every row on every switch (5,000 rows: about 6 s), the server
 read the companies' file eight times a look and looked at a file per company (5.6 s), and every change anywhere
 fetched the whole overview again (21 MB) and drew it anew. These tests hold what fixed that: rows drawn near the
 screen only, a table kept for going back to, one read of each file a look, and an unchanged overview answered with

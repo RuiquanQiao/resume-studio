@@ -36,7 +36,7 @@ ROUTE_SCRIPT = r"""async (h) => {
 
 DATES = [{"do": "date", "field": "开始时间", "value": "{start}", "parts": ["{start.year}", "{start.month}月"]},
          {"do": "date", "field": "结束时间", "value": "{end}", "parts": ["{end.year}", "{end.month}月"], "present": "至今"}]
-CITIES = ["北京", "上海", "深圳", "杭州", "悉尼", "堪培拉"]
+CITIES = ["北京", "上海", "深圳", "杭州", "悉尼", "墨尔本"]
 EXP_FIELDS = [{"do": "type", "field": "职位名称", "value": "{title}"},
               {"do": "search", "field": "公司名称", "value": "{org}"},
               {"do": "select", "field": "城市", "value": "{location}", "options": CITIES},
@@ -158,7 +158,7 @@ def test_a_static_dropdown_value_is_checked_before_anything_is_touched():
     r, _ = recipe.validate(recipes("https://www.zhipin.com/x")["experience.add"], site, "experience.add")
     with pytest.raises(recipe.RecipeFailed) as e:
         recipe.plan(site, r, "add", {"title": "x", "org": "腾讯", "location": "火星", "start": "2023-07"}, {}, None)
-    assert e.value.kind == "value" and "火星" in str(e.value) and "堪培拉" in str(e.value) and not e.value.saved
+    assert e.value.kind == "value" and "火星" in str(e.value) and "墨尔本" in str(e.value) and not e.value.saved
     # an update runs only the steps for the fields it changes
     steps = recipe.plan(site, r, "update", {"title": "y", "location": "火星"}, {}, ["title"])
     assert [s["do"] for _, s, _ in steps] == ["open", "click", "type", "save"]
@@ -177,7 +177,7 @@ def test_the_ai_records_each_kind_once_then_pushes_need_no_ai(editor, data_file,
     added = edit(live, op="add", section="experience", fields={"title": "算法实习生", "org": "腾讯", "location": "深圳",
                                                                "start": "2023-07", "end": "2023-09", "description": "推荐模型。"})["item"]
     edit(live, op="set", item=edu["id"], field="degree", value="博士")
-    edit(live, op="set", item="basics", field="about", value="熟悉 Python、PyTorch 与地理信息系统。")
+    edit(live, op="set", item="basics", field="about", value="熟悉 Python、PyTorch 与数据可视化。")
     v = view(live)
     assert {p["id"]: p["via"] for p in v["pending"]} == {"basics.about": "ai", f"item.{csiro['id']}": "ai",
                                                         f"item.{bd['id']}": "ai", f"item.{added}": "ai", f"item.{edu['id']}": "ai"}
@@ -202,8 +202,8 @@ def test_the_ai_records_each_kind_once_then_pushes_need_no_ai(editor, data_file,
     assert v["pending"] == [] and sorted(v["recipes"]) == sorted(rs), v["pending"]
     d = db(live)
     assert [(p["title"], p["org"], p["city"], p["start"], p["end"]) for p in d["exp"]] == [
-        ("Research Engineer", "CSIRO", "堪培拉", "2024-02", "2024-11"), ("算法实习生", "腾讯", "深圳", "2023-07", "2023-09")]
-    assert d["edu"][0]["degree"] == "博士" and d["about"] == "熟悉 Python、PyTorch 与地理信息系统。"
+        ("Research Engineer", "CSIRO", "墨尔本", "2024-02", "2024-11"), ("算法实习生", "腾讯", "深圳", "2023-07", "2023-09")]
+    assert d["edu"][0]["degree"] == "博士" and d["about"] == "熟悉 Python、PyTorch 与数据可视化。"
     assert not d.get("greeted") and not d.get("status_changed")
 
     # the second push: every kind has a recipe, so it goes up with no AI at all, and each is read back
@@ -307,7 +307,7 @@ def test_failures_stop_safely_and_say_where(editor, data_file, fake_claude):
     assert v["applied"]["basics.about"]["kind"] == "signed_out" and v["signed_out"], v["applied"]
     assert f"item.{edu['id']}" not in v["applied"] or v["applied"][f"item.{edu['id']}"]["state"] != "done"
     flag(live, "editor-signout", False)
-    assert db(live)["about"] == "熟悉 Python 与地理信息系统。"
+    assert db(live)["about"] == "熟悉 Python 与数据可视化。"
 
 
 # ---- pickers drawn with no roles (国聘, 2026-11-16) -----------------------------------------------------
@@ -338,8 +338,8 @@ def test_what_a_site_requires_beyond_the_change_has_its_own_values():
     value (全日制) with its reason, set when an item is added and not again with every update."""
     site = dataclasses.replace(PRESETS["boss"], sections=["education"])
     url = "https://www.zhipin.com/web/geek/resume"
-    vals = {"org": "南京信息工程大学（双一流）", "degree": "本科", "start": "2021-09", "end": "2025-06"}
-    assert recipe.render("{org.plain}|{years}|{start.month_cn}", vals, {}) == "南京信息工程大学|4|九月"
+    vals = {"org": "滨海理工大学（双一流）", "degree": "本科", "start": "2020-09", "end": "2024-06"}
+    assert recipe.render("{org.plain}|{years}|{start.month_cn}", vals, {}) == "滨海理工大学|4|九月"
     assert recipe.render("{years}", {"start": "2025-07", "end": "2027-06"}, {}) == "2"
     assert recipe.render("{years}", {"start": "2025-07", "end": "present"}, {}) == ""
     steps = [{"do": "open", "url": url}, {"do": "click", "name": "添加教育经历"},
@@ -350,7 +350,7 @@ def test_what_a_site_requires_beyond_the_change_has_its_own_values():
     r, errs = recipe.validate({"cancel": "取消", "steps": steps}, site, "education.add")
     assert not errs, errs
     done = recipe.plan(site, r, "add", vals, {}, None)
-    assert [(s["field"], v) for _, s, v in done if s.get("field")] == [("学校", "南京信息工程大学"), ("学制", "4年"), ("学习形式", "全日制")]
+    assert [(s["field"], v) for _, s, v in done if s.get("field")] == [("学校", "滨海理工大学"), ("学制", "4年"), ("学习形式", "全日制")]
     # a fixed value needs its reason; a value from nowhere is refused as before
     bad = [*steps[:4], {"do": "pick", "field": "学习形式", "value": "全日制"}, steps[-1]]
     assert "fixed value" in "\n".join(recipe.validate({"steps": bad}, site, "education.add")[1])

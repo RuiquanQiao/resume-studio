@@ -239,7 +239,7 @@ def test_the_document_edits_every_card_in_place(page, server, data_file):
     pg.click("#library .entry[data-id='EXP-003'] .check")
     wait_until(lambda: "EXP-003" in subset(server)["entries"], msg="back in the subset")
     pg.wait_for_selector("#editor .doc-card:not(.out)[data-key='entry:EXP-003']")
-    # the fact layer is open under each card (user, 2026-11-15); the interview questions are one line after it, last
+    # the fact layer is open under each card (2026-11-15); the interview questions are one line after it, last
     assert pg.is_visible("#active .fact-fold textarea") and pg.is_visible("#active .iv-row-link .iv-open")
     assert pg.eval_on_selector("#active", """c => { const f = c.querySelector('.fact-fold'), m = c.querySelector('.iv-row-link');
         return !!(f.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) && !m.nextElementSibling; }""")
@@ -708,7 +708,7 @@ def test_chat_rows_show_what_claude_code_shows_and_stay_open(page, server, fake_
     assert "3 步" in sub.locator("summary").inner_text()
     sub.locator("summary").click()
     assert sub.locator(".trow-step").count() == 3
-    assert page.locator(".msg-ai .md a[href^='https://www.example.com/careers/engineering/software-engineer-graduate-program-2027-sydney-melbourne-canberra?utm_source=linkedin&utm_medium=social']").count() == 1
+    assert page.locator(".msg-ai .md a[href^='https://www.example.com/careers/engineering/software-engineer-graduate-program-2027-sydney-melbourne-brisbane?utm_source=linkedin&utm_medium=social']").count() == 1
     page.evaluate("() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { window.__copied.push(s); } } }); }")
     page.click(".msg-ai .code-block .cb-copy")
     copied = page.evaluate("() => window.__copied")
@@ -791,7 +791,7 @@ def test_polish_shows_diff_and_undo_restores(page, server, data_file, fake_claud
 
 
 def test_rewrite_in_every_language_from_the_ai_menu(page, server, fake_claude):
-    """User, 2026-12-17: the languages are not paired bullet by bullet, so a rewrite writes all of them; the menu
+    """2026-12-17: the languages are not paired bullet by bullet, so a rewrite writes all of them; the menu
     had only a polish for the language on screen. The one box below the bullets serves both items, its button
     named for the one picked."""
     open_entry(page, "EXP-002")
@@ -802,7 +802,7 @@ def test_rewrite_in_every_language_from_the_ai_menu(page, server, fake_claude):
     page.click("#polish-box button")
     page.wait_for_selector(".msg-user:has-text('突出架构')")
     first = server.req("GET", f"/api/chats/{page.evaluate('ui.chat.id')}")[1]["messages"][0]
-    # shown like a slash command: its name and what was typed; the prompt goes only to the agent (user, 2026-12-17)
+    # shown like a slash command: its name and what was typed; the prompt goes only to the agent (2026-12-17)
     assert first["text"] == "“QuizLoom”: 突出架构" and page.locator(".msg-user .msg-action").first.inner_text() == "重写全部语言版本"
     wait_until(lambda: len(calls(fake_claude)) >= 1, msg="claude called")
     sent = calls(fake_claude)[0]["stdin"]
@@ -1833,7 +1833,7 @@ def test_line_chips_and_issue_strip(page, server):
     open_entry(page, "EXP-002")
     page.wait_for_selector("#bullets .line-chip.long", timeout=40000)
     chips = page.locator("#bullets .line-chip").all_inner_texts()
-    # the second sample bullet fills 68% of its line: under 70% it is flagged short (user, 2026-11-15)
+    # the second sample bullet fills 68% of its line: under 70% it is flagged short (2026-11-15)
     assert chips == ["1 行", "过短", "2 行"]
     assert "过短" in page.locator("#bullets .line-chip.short").inner_text()
     assert "1 条要点过长（超过 100%）" in page.inner_text("#bullet-notes") and "1 条要点过短（不足 70%）" in page.inner_text("#bullet-notes")
@@ -1908,7 +1908,7 @@ def test_translate_button_sends_a_native_rewrite_request(page, server, fake_clau
 
 
 def test_a_writing_button_is_checked_by_the_window_and_sent_back(page, server, fake_claude):
-    """User, 2026-12-17: a rewrite ended with "I didn't run the one-page check" while bullets were too short. Once a
+    """2026-12-17: a rewrite ended with "I didn't run the one-page check" while bullets were too short. Once a
     writing button's chat ends the window checks the resume itself; the sample's second QuizLoom bullet is under 70%
     of a line, so the work goes back to the AI with what is wrong, in the same chat."""
     open_entry(page, "EXP-002")
@@ -2480,7 +2480,7 @@ def test_context_card_with_no_usage_windows_has_no_stray_zero(page, server, fake
 
 
 def test_chinese_is_a_step_larger_in_the_main_area_but_not_in_the_chat(page, server, fake_claude):
-    """2026-11-17, the user: the chat pane reads well small; only the main area needs Chinese a step up."""
+    """2026-11-17: the chat pane reads well small; only the main area needs Chinese a step up."""
     open_chat_tab(page)
     fs = "(s) => getComputedStyle(document.querySelector(s)).getPropertyValue('--fs-body').trim()"
     assert page.evaluate("() => document.documentElement.lang").startswith("zh")
@@ -2735,7 +2735,7 @@ def test_a_scan_started_in_the_window_says_when_it_is_done(page, server, monkeyp
 
 
 def test_companies_read_in_the_browser_are_named_with_a_button_to_switch_them_to_api_reads(page, server, monkeypatch):
-    """User, 2026-11-16: "哪怕公司完全用的自己的系统，也应该尽可能建立代码读的管道". A company whose recorded route
+    """2026-11-16: even a site a company built itself is read by code wherever that can be done. A company whose recorded route
     reads the drawn page is named on the Companies tab, with a button that has the AI rewrite it to call the API."""
     pg = page
     hunt = server.inst.hunt
@@ -2758,7 +2758,7 @@ def test_companies_read_in_the_browser_are_named_with_a_button_to_switch_them_to
 
 
 def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
-    """User, 2026-11-16: "我点了这个按钮之后再点一下应该有权停止，对于每个公司的扫描按钮也是一样". The running Scan all
+    """2026-11-16: a second click on a scan's button stops it, Scan all and each company's own alike. The running Scan all
     button says "Stop scanning" under the pointer without changing its width, a click stops the run at once, and
     the company being read keeps the roles it had (nothing read half-way is merged)."""
     pg = page
@@ -2796,7 +2796,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
         pg.mouse.move(0, 0)
         width = "document.querySelector('#hunt-scan-all').getBoundingClientRect().width"
         w = pg.evaluate(width)
-        # user, 2026-11-17: the spinner and the stop square take one place before the words, with no gap left by
+        # 2026-11-17: the spinner and the stop square take one place before the words, with no gap left by
         # a hidden spinner, and a spinning button's words end with no "…"
         faces = """() => { const b = document.querySelector('#hunt-scan-all');
           const box = (s) => b.querySelector(s).getBoundingClientRect();
@@ -2848,7 +2848,7 @@ def test_clicking_a_running_scan_stops_it(page, server, monkeypatch):
 
 
 def test_a_table_row_has_a_right_click_menu_and_sorts_stay_in_line(page, server):
-    """User, 2026-11-30: deleting a row of 投递进度 took opening it first, and with two sorts set the second one's
+    """2026-11-30: deleting a row of 投递进度 took opening it first, and with two sorts set the second one's
     升序/降序 and × sat halfway down its open list and past the panel's edge."""
     pg = page
     hunt = server.inst.hunt
@@ -2908,7 +2908,7 @@ def test_a_table_row_has_a_right_click_menu_and_sorts_stay_in_line(page, server)
 
 
 def test_a_link_the_scan_found_is_added_without_the_ai(page, server):
-    """User, 2026-11-01: a posting's link is unique. Add from a link with the link of a posting a scan found:
+    """2026-11-01: a posting's link is unique. Add from a link with the link of a posting a scan found:
     it becomes a role the user wants to apply to, linked to the posting, and the chat gets nothing."""
     pg = page
     hunt = server.inst.hunt
@@ -2948,7 +2948,7 @@ def test_a_link_the_scan_found_is_added_without_the_ai(page, server):
 
 
 def test_today_folds_and_its_roles_open_the_company_at_that_role(page, server):
-    """User, 2026-11-02: "Today" folds away (and stays folded), and a role listed there opens the company's page
+    """2026-11-02: "Today" folds away (and stays folded), and a role listed there opens the company's page
     scrolled to that role, even when the page would hide it (folded card, a search typed there, past "show more")."""
     pg = page
     hunt = server.inst.hunt
@@ -3002,7 +3002,7 @@ def test_today_folds_and_its_roles_open_the_company_at_that_role(page, server):
 
 
 def test_an_open_cards_head_stays_at_the_top_and_folds_from_there(page, server):
-    """User, 2026-11-12: scrolled down a long open-roles list, its head (fold, count, Scan) stays stuck at the top of
+    """2026-11-12: scrolled down a long open-roles list, its head (fold, count, Scan) stays stuck at the top of
     the page, a sticky section header; folded from there, the folded card sits where its head was."""
     pg = page
     hunt = server.inst.hunt
@@ -3077,7 +3077,7 @@ def test_an_opened_fold_on_a_company_page_stays_open_when_the_page_is_drawn_anew
 
 
 def test_a_system_the_ai_reads_one_company_at_a_time_is_offered_to_report(page, server):
-    """User, 2026-11-12: many companies on a system the app can't read built in each cost the AI; the developer
+    """2026-11-12: many companies on a system the app can't read built in each cost the AI; the developer
     should hear of it. The companies table offers the report; the user sees the whole text first and sends it
     on GitHub (or copies it), or ignores it; either way the same systems aren't offered again."""
     pg = page
@@ -3214,7 +3214,7 @@ def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(pag
         pg.keyboard.press("Control+3")
         pg.wait_for_selector("#browser-here")
         show({"state": "off"}, "off")
-        # the state is the button (user, 2026-11-09): no "Show the browser" or ⋯ of its own at the far end of the bar
+        # the state is the button (2026-11-09): no "Show the browser" or ⋯ of its own at the far end of the bar
         assert "浏览器未启动" in pg.inner_text("#browser-here") and pg.get_attribute("#browser-show", "aria-label") == "打开浏览器"
         assert pg.locator("#ws-tools button").count() == 2 and "显示浏览器" not in pg.inner_text("#ws-tools")
         assert pg.is_disabled("#browser-here .bchip-menu")   # there, greyed: nothing in it while the browser is off
@@ -3297,7 +3297,7 @@ def test_the_browser_chip_says_whether_it_runs_in_the_background_or_a_window(pag
 
 
 def test_a_site_open_in_a_separate_window_shows_on_the_chip_not_as_a_bar(page, server):
-    """User report 2026-12-01: after "打开 BOSS直聘" (a site that refuses a controlled browser, so it opens in an
+    """2026-12-01: after "打开 BOSS直聘" (a site that refuses a controlled browser, so it opens in an
     ordinary window) the chip said "浏览器未启动", clicking it would have closed that window, and a two-line blue bar
     across every workspace explained the mechanism with the bare host "zhipin.com". Now the chip says 独立窗口 · BOSS直聘,
     switches to that window, and closes it from its ▾; there is no bar; work that needs the profile asks first."""
@@ -3378,7 +3378,7 @@ def test_an_open_versions_page_shows_a_send_made_since(page, server):
 
 
 def test_a_search_box_takes_chinese_typed_through_an_ime(page_all, server):
-    """A user report, 2026-10-23: pinyin in the Companies search broke off after each key, because every keystroke
+    """2026-10-23: pinyin in the Companies search broke off after each key, because every keystroke
     rebuilt the box. While the IME composes, the box stays the same element, also through a repaint from Claude's edits."""
     pg = page_all
     made = [server.req("POST", "/api/hunt/companies", {"name": n})[1]["company"]["id"] for n in ("星河 IME", "腾讯 IME")]
@@ -3476,7 +3476,7 @@ def test_a_companys_wangshen_profile_is_copied_from_its_page_and_comes_back_afte
 
 
 def test_the_company_table_shows_while_changes_keep_coming(page_all, server):
-    """A user report, 2026-11-12: the Companies tab said "Loading…" for minutes. A scan says "changed" every few
+    """2026-11-12: the Companies tab said "Loading…" for minutes. A scan says "changed" every few
     seconds, each change asked for the table again while the last answer was still on its way, and the table was
     painted only once the changes stopped: never, while the scan ran. Each answer is painted as it comes now."""
     pg = page_all
@@ -3510,9 +3510,9 @@ def test_phd_records_link_to_each_other_in_the_window(page_all, server):
     pg.evaluate("() => { PW.col['phd-applications'] = 'programs'; setWorkspace('p.phd-applications'); }")
     cell = "#pluginspace .dbv-view[data-table='p.phd-applications.programs'] tbody tr td[data-key=university]"
     pg.click(cell)
-    pg.fill(".plugin-relpick input", "Australian National University")
+    pg.fill(".plugin-relpick input", "Harbour City University")
     pg.click(".plugin-relpick .dbv-newopt")                                   # made from the picker, and linked
-    pg.wait_for_selector(f"{cell} .plugin-rel:has-text('Australian National University')")
+    pg.wait_for_selector(f"{cell} .plugin-rel:has-text('Harbour City University')")
     uni = server.req("GET", "/api/plugins")[1]["records"]["phd-applications"]["universities"][0]
     assert server.req("GET", "/api/plugins")[1]["records"]["phd-applications"]["programs"][0]["university"] == uni["id"]
     pg.click(f"{cell} .plugin-rel")                                           # the chip opens the university
@@ -3528,7 +3528,7 @@ def test_phd_records_link_to_each_other_in_the_window(page_all, server):
 
 
 def test_a_change_shows_while_the_user_types(page_all, server):
-    """A user report, 2026-10-23: a change from Claude waited for a switch of views while the cursor was in a box.
+    """2026-10-23: a change from Claude waited for a switch of views while the cursor was in a box.
     Now the table follows at once, and the box keeps what is typed and the cursor."""
     pg = page_all
     cid = server.req("POST", "/api/hunt/companies", {"name": "打字测试 Co"})[1]["company"]["id"]
@@ -3561,7 +3561,7 @@ def picture(side: int, rgba: tuple[int, int, int, int], mark: tuple[int, int, in
 
 
 def test_a_logo_is_looked_at_before_it_is_kept(page_all, server):
-    """A user report, 2026-10-23: logos came in blank. The window draws each picture before it is kept: a blank
+    """2026-10-23: logos came in blank. The window draws each picture before it is kept: a blank
     or tiny one is refused with the reason, a good one is kept and drawn as a png for Claude to look at."""
     import http.server
     import threading
@@ -3607,7 +3607,7 @@ def test_a_logo_is_looked_at_before_it_is_kept(page_all, server):
 
 
 def test_a_roles_description_gives_its_skills_and_says_when_it_reads_like_another_track(page_all, server):
-    """User, 2026-11-14: roles are sorted into tracks by title alone, with no AI; once one is picked its description
+    """2026-11-14: roles are sorted into tracks by title alone, with no AI; once one is picked its description
     is read, with no AI, for the skills it asks for (a column of their own) and for a track that fits it better."""
     pg = page_all
     server.req("PUT", "/api/hunt/scan-settings", {"tracks": [{"name": "AI 全栈", "keywords": ["AI+应用开发"]},
@@ -4200,7 +4200,7 @@ def test_a_long_table_scrolls_with_its_page_under_a_heading_row_that_stays(page_
 
 def test_back_from_a_company_page_the_table_is_where_it_was_left(page_all, server):
     """Reading down the companies table, opening one and coming back lands at the same place, not the top
-    (user, 2026-11-04). The company's own page opens at its top."""
+    (2026-11-04). The company's own page opens at its top."""
     pg = page_all
     for i in range(40):
         server.req("POST", "/api/hunt/companies", {"name": f"公司 {i:02d}"})
@@ -4336,7 +4336,7 @@ def test_career_ops_is_an_optional_plugin(connected, page_all, server, data_file
 
 
 def test_a_plugins_gear_opens_its_own_settings(page_all, server):
-    """Every plugin has a gear in Settings → Plugins that opens its own page (user, 2026-11-14): its switch, its
+    """Every plugin has a gear in Settings → Plugins that opens its own page (2026-11-14): its switch, its
     tables and their records, where it comes from."""
     pg = page_all
     settings_page(pg, "plugins")
@@ -4362,7 +4362,7 @@ def test_a_plugins_gear_opens_its_own_settings(page_all, server):
 
 
 def test_workspaces_are_dragged_into_any_order(page_all, server):
-    """The top bar's workspaces are dragged into another order like a browser's tabs (user, 2026-11-14); the end
+    """The top bar's workspaces are dragged into another order like a browser's tabs (2026-11-14); the end
     of a drag doesn't switch the workspace, and the order outlives a reload."""
     pg = page_all
     order = lambda: pg.eval_on_selector_all("#ws-switch .ws-btn:not(.ws-more)", "bs => bs.map(b => b.dataset.ws)")   # noqa: E731
@@ -4545,7 +4545,7 @@ def pick_site(pg, sid):
 
 
 def test_the_platforms_table_shows_each_platforms_logo(page_all, server):
-    """Like the Companies table (user, 2026-11-15): the logo found on the platform's site sits before its name,
+    """Like the Companies table (2026-11-15): the logo found on the platform's site sits before its name,
     the row with none keeps the empty slot so the names line up, and a logo found later shows without a reload."""
     pg = page_all
     import struct
@@ -4949,12 +4949,12 @@ def test_an_ai_button_checks_its_work_when_the_chat_ends(page_all):
       api = async (m, p, b) => p.endsWith('/learn-tried') ? (window.tried.push([p, b]), {}) : real(m, p, b); }""")
     out = pg.evaluate(AI_CHECK, {"run": "askLearn([{id: 'C91', name: '测试大学', unrouted: ['https://join.test.example/Default.aspx']}])",
                                  "data": {"companies": [c], "applications": []}})
-    # it says what is so, never whose fault it is (思摩尔国际, 2026-11-04: the AI found the list, the scan didn't know it)
+    # it says what is so, never whose fault it is (2026-11-04: the AI found the list, the scan didn't know it)
     assert out["warn"] and out["say"] == "AI 已尝试，扫描仍无法读取：join.test.example/Default.aspx。其调查结果见对话。", out
     assert pg.evaluate("window.tried") == [["/api/hunt/companies/C91/learn-tried", {"sites": ["https://join.test.example/Default.aspx"]}]] * 3
     # the AI is handed the sites no scan reads, by name, and told to leave the others alone (星河科技, 2026-11-03)
     assert "仅限这些：测试大学（https://join.test.example/Default.aspx）" in out["sent"][0] and "请勿改动" in out["sent"][0], out["sent"]
-    # not done is never handed in ("AI老是不负责任地撂挑子", 2026-11-09): sent back by itself twice, with what is
+    # not done is never handed in (the AI at times stopped halfway, 2026-11-09): sent back by itself twice, with what is
     # missing and that stopping needs proof, before the window asks the user
     assert len(out["sent"]) == 3 and len(out["autos"]) == 2, out
     assert all(a.startswith("尚未完成，") and "join.test.example" in a for a in out["autos"]), out["autos"]
@@ -4971,7 +4971,7 @@ def test_an_ai_button_checks_its_work_when_the_chat_ends(page_all):
 
 
 def test_a_chat_the_user_stopped_is_never_sent_back_by_itself(page_all):
-    """User, 2026-11-30: pressing Stop on a button's chat was answered with "尚未完成，Claude 继续处理" and the
+    """2026-11-30: pressing Stop on a button's chat was answered with "尚未完成，Claude 继续处理" and the
     same prompt sent again. The server's chat.done says cancelled (error is null then), and a stopped chat's
     work is over: no check, nothing sent, the button stops spinning."""
     pg = page_all
@@ -5007,11 +5007,11 @@ def test_every_hunt_ai_button_checks_its_own_result(page_all):
     out = pg.evaluate(AI_CHECK, {"run": "askFill([{id: 'C92', name: '星河'}])", "data": data})
     assert out["warn"] and "星河：尚未填写：总部、招聘城市、Logo" in out["say"] and "星河：缺少出处：主营业务" in out["say"], out
     assert "规模" not in out["say"]
-    # its roles are part of filling it in (user, 2026-11-04): asked for in the same message, and a site the scan
+    # its roles are part of filling it in (2026-11-04): asked for in the same message, and a site the scan
     # still can't read is not done
     assert "导入其在招岗位" in out["sent"][0] and "需先学习读取方式再扫描" in out["sent"][0], out["sent"]
     assert out["sent"][0].startswith("填写 星河（C92）"), out["sent"]
-    # short (user, 2026-11-10): one line for the fields, one for its roles; the check names any field left empty
+    # short (2026-11-10): one line for the fields, one for its roles; the check names any field left empty
     assert len(out["sent"][0]) < 90, out["sent"]
     # added from the window: its row is written before the chat starts, and the AI is told it is new, with its id, or
     # it finds the row and says the company was already on the list (小米集团, 2026-11-09)
@@ -5132,7 +5132,7 @@ def test_a_site_the_scan_missed_is_named_on_the_status_and_its_row(page_all):
 
 
 def test_scan_wording_names_sites_never_a_company(page_all):
-    """User, 2026-11-03: "1 家公司还没有扫描路线" for a company whose Feishu site scans and whose two own sites
+    """2026-11-03: "1 家公司还没有扫描路线" was said of a company whose Feishu site scans and whose two own sites
     don't. Every scan message names the sites; every site's row says whether it is scanned automatically."""
     pg = page_all
     out = pg.evaluate("""() => {
@@ -5151,7 +5151,7 @@ def test_scan_wording_names_sites_never_a_company(page_all):
     }""")
     assert out["toastSay"] == "扫描完成：0 个新增 · 0 个已关闭 · 2 个网址尚不支持自动扫描：campus.xinghe.example、careers.xinghe.example", out
     assert out["cell"] == "campus.xinghe.example、careers.xinghe.example 尚不支持自动扫描：需先由 AI 学习读取方式", out
-    # read by code built into the app, or by a route the AI recorded once: told apart (user, 2026-11-12)
+    # read by code built into the app, or by a route the AI recorded once: told apart (2026-11-12)
     assert out["rows"] == [["尚不支持自动扫描", "site-scan warn"], ["支持自动扫描（内置读取方式）", "site-scan ok"],
                            ["支持自动扫描（AI 记录的读取方式）", "site-scan ok"], ["未检查", "site-scan "]], out
     assert out["system"] == "公司自建"                                       # never the AI's English "own site"
@@ -5178,7 +5178,7 @@ def test_postings_probably_over_are_folded_away_with_their_dates(page_all):
 
 def test_one_piece_of_work_shows_one_spinner(page_all):
     """A scan or a read going on spins in its button only: no second "Scanning" or "Reading" beside it. A spinning
-    button's words end with no "…" (user, 2026-11-17): the spinner says it goes on."""
+    button's words end with no "…" (2026-11-17): the spinner says it goes on."""
     pg = page_all
     counts = pg.evaluate("""() => {
       const drawn = (b) => getComputedStyle(b, '::before').content;
@@ -5201,7 +5201,7 @@ def test_one_piece_of_work_shows_one_spinner(page_all):
 
 
 def test_a_scan_shows_how_far_it_got(page_all):
-    """User, 2026-11-17: a spinner alone gives no idea how long. A company's open roles say, while it is scanned, the
+    """2026-11-17: a spinner alone gives no idea how long. A company's open roles say, while it is scanned, the
     site and page it is on, a bar, the roles read of the list's own count, the time taken and left, and a slow site
     as slow and asked again. A "scan-progress" event repaints that block only: a search being typed is left alone."""
     pg = page_all
@@ -5314,7 +5314,7 @@ def test_working_timer_restarts_for_each_reply(page_all):
 
 
 def test_tracks_are_set_in_a_dialog_and_pick_roles_from_every_company(page, server):
-    """2026-11-04: scanned roles weren't narrowed to the ones they'd want, for more than one kind of role.
+    """2026-11-04: scanned roles weren't narrowed to the ones that fit, for more than one kind of role.
     Tracks are set in a dialog (saved on Done), and "Matching roles" lists every company's roles in a track."""
     pg = page
     hunt = server.inst.hunt
@@ -5377,7 +5377,7 @@ def test_matching_roles_follow_a_new_day_in_an_open_window(page, server, monkeyp
 
 
 def test_the_tracks_fold_to_one_row_and_keep_the_picked_one(page, server):
-    """User, 2026-12-17: "这些赛道应当可以选择收起，现在占太多空间了" (43 tracks took six rows above Matching roles).
+    """2026-12-17: the tracks can be folded, as many of them (about 40) took six rows above Matching roles.
     Folded, the tracks take one row and "More tracks" says how many are hidden; open, they wrap and "Fewer" folds
     them; the choice is kept. A track picked further on stays in the folded row. Few tracks: no button."""
     pg = page
@@ -5445,7 +5445,7 @@ def test_the_tracks_fold_to_one_row_and_keep_the_picked_one(page, server):
 
 
 def test_role_search_finds_every_word_a_row_shows(page, server):
-    """User, 2026-11-30: typing "校招" in a company's role search found nothing (it read only title, place and kind)
+    """2026-11-30: typing "校招" in a company's role search found nothing (it read only title, place and kind)
     and then said "none of its roles is in your tracks". Every word a row shows is searched, on the company's page
     and in Matching roles, and a search that finds nothing says so, not that the tracks hide them."""
     pg = page
@@ -5487,7 +5487,7 @@ def test_role_search_finds_every_word_a_row_shows(page, server):
 
 
 def test_a_roles_progress_is_one_card_with_what_is_ahead_and_what_is_over(page, server):
-    """User, 2026-12-30: Events and Progress on a role's page were two cards for one thing. One card: what is ahead,
+    """2026-12-30: Events and Progress on a role's page were two cards for one thing. One card: what is ahead,
     soonest first, then the history, where a round that is over stands among the other lines by its day."""
     import datetime
     pg = page
@@ -5551,7 +5551,7 @@ def test_a_meeting_link_wraps_inside_the_progress_card(page, server):
 
 
 def test_applying_and_the_directory_are_fetched_before_they_are_opened(page, server):
-    """User, 2026-12-30: could the tables load faster, the employer directory above all? What each shows first is asked
+    """2026-12-30: the tables, the employer directory above all, were slow to open. What each shows first is asked
     for ahead: Applying's while another workspace is open, the directory's while the companies are."""
     pg = page
     server.inst.hunt.add_company({"name": "预先读取测试公司"})
@@ -5567,7 +5567,7 @@ def test_applying_and_the_directory_are_fetched_before_they_are_opened(page, ser
 
 
 def test_latest_leaves_the_progress_table_and_a_saved_sort_by_it_stays(page, server):
-    """User, 2026-12-30: Latest ("Applied → Interview") said the Status over again. It is Last updated now, shown only
+    """2026-12-30: Latest ("Applied → Interview") said the Status over again. It is Last updated now, shown only
     when asked for, on tables saved with Latest too; their sort by it goes on."""
     pg = page
     hunt = server.inst.hunt
@@ -5593,7 +5593,7 @@ def test_latest_leaves_the_progress_table_and_a_saved_sort_by_it_stays(page, ser
 
 
 def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
-    """User, 2026-12-18: an offer received the day before was put in today, and its time could not be changed.
+    """2026-12-18: an offer received the day before was put in today, and its time could not be changed.
     Each line of the timeline has Edit (and a note Delete): its date, time and text, with Esc and Ctrl+Enter."""
     pg = page
     hunt = server.inst.hunt
@@ -5643,7 +5643,7 @@ def test_a_timeline_line_is_corrected_on_the_roles_page(page, server):
 
 
 def test_want_to_apply_asks_the_ai_to_assess_the_role(page, server, fake_claude):
-    """2026-11-14 (user): "先用不消耗 AI 的方式读 JD 给出初始匹配分，点击想投之后再 AI 读 JD 然后给出进一步的匹配分".
+    """2026-11-14: a first match score comes from the JD with no AI; after Want to apply the AI reads the JD for a closer one.
     Want to apply adds the role and, with an agent there, starts a chat of its own that assesses it."""
     pg = page
     hunt = server.inst.hunt
@@ -5731,14 +5731,14 @@ def test_skills_are_chips_with_how_well_you_have_them(page, server, data_file):
     assert tech[-2:] == ["Python (NumPy, SciPy)", "Docker"]
 
     # four levels named as job descriptions name them; what each means (how an interview would go) shows only in
-    # the line under them while the pointer is on one: no second tooltip on the buttons (2026-11-15, "双重悬浮显示")
+    # the line under them while the pointer is on one: no second tooltip on the buttons (2026-11-15: two showed at once)
     pg.click("#active .skx-chip:has(.skx-name:text-is('Docker'))")
     assert pg.locator(".skx-pop .skx-lvl").all_inner_texts() == ["精通", "熟练", "熟悉", "了解"]
     assert pg.inner_text(".skx-pop .skx-lv-means") == "将鼠标悬停于档位上可查看其实际含义"
     pg.hover(".skx-pop .skx-lvl:text-is('熟悉')")
     assert "脱离资料或被追问时即暴露不足" in pg.inner_text(".skx-pop .skx-lv-means")
     assert pg.evaluate("() => [...document.querySelectorAll('.skx-pop .skx-lvl')].filter((b) => b.title || b.dataset.tip).length") == 0
-    # one scrollbar: the panel scrolls as a whole, no list inside it scrolls on its own ("两个滚动条，真的好么？")
+    # one scrollbar: the panel scrolls as a whole, no list inside it scrolls on its own (two scrollbars side by side leave it unclear which one moves what)
     assert pg.evaluate("""() => [document.querySelector('.skx-pop'), ...document.querySelectorAll('.skx-pop *')]
         .filter((n) => /auto|scroll/.test(getComputedStyle(n).overflowY)).map((n) => n.classList.contains('skx-pop'))""") == [True]
     pg.click(".skx-pop .skx-lvl:text-is('熟练')")
@@ -5843,7 +5843,7 @@ def test_typing_a_skill_searches_the_ones_you_have_and_enter_makes_a_new_one(pag
 
 
 def test_a_scroll_over_a_panel_is_measured_into_the_data_folder(page, server, data_file):
-    """2026-11-15: the outline's panel felt late under a touchpad, which only the user's window shows. Every scroll
+    """2026-11-15: the outline's panel felt late under a touchpad, which only a real window shows. Every scroll
     gesture over a floating panel is measured by the page (timings only) and kept beside the data file."""
     pg = page
     pg.evaluate("() => setOutline(false)")
@@ -6182,7 +6182,7 @@ def test_supporting_documents_page(page_all, server, tmp_path):
 
 def test_a_sites_fields_are_matched_to_applicant_information_on_its_page(page_all, server):
     """A site's personal-information fields are listed on its page under 网申 (the copy): which applicant item answers
-    each and what goes in. 申请人信息 lists the user's own facts only, never a site's columns (成绩, 分数: user,
+    each and what goes in. 申请人信息 lists the user's own facts only, never a site's columns (成绩, 分数;
     2026-12-17). A field no item answers is marked; it is matched from a list, or answered for this site only; a
     rule shows how a site's question is worked out; an item not answered yet leads to its box."""
     pg = page_all
@@ -6245,7 +6245,7 @@ def test_a_sites_fields_are_matched_to_applicant_information_on_its_page(page_al
         assert not over, (w, over)
 
 def test_a_date_is_picked_from_a_calendar_and_a_fields_kind_can_change(page_all, server):
-    """出生日期 was a text box (user, 2026-12-17): a date is picked like the resume's months, years a page at a
+    """出生日期 was a text box (2026-12-17): a date is picked like the resume's months, years a page at a
     time; a field taken in can be made a date or a choice; and the page's back bar stays at the top while it scrolls."""
     pg = page_all
     pg.evaluate("() => openPersonalInfo()")
@@ -6305,8 +6305,8 @@ def test_a_date_is_picked_from_a_calendar_and_a_fields_kind_can_change(page_all,
 
 @needs_tex
 def test_the_subtitle_and_tech_line_is_measured_only_where_the_range_holds(page, server):
-    # (user, 2026-12-17: "副标题+技术关键词一行" not shorter than the range's least, never past one line;
-    # "长度要求是只约束实习经历和项目经历的")
+    # (2026-12-17: the subtitle and tech line is not shorter than the range's least, never past one line;
+    # the range holds internships, work and projects only)
     open_entry(page, "EXP-002")                                    # QuizLoom: "Solo developer | Next.js, Prisma, SQLite"
     page.wait_for_selector("#active .meta-chip.short")
     assert "过短" in page.inner_text("#active .meta-chip")
@@ -6335,7 +6335,7 @@ def test_the_subtitle_and_tech_line_is_measured_only_where_the_range_holds(page,
 
 
 def test_a_listed_companys_market_value_is_todays(page_all, server):
-    """User, 2026-12-23: a market value changes every day, so it is read from the exchange when it is shown (in the
+    """2026-12-23: a market value changes every day, so it is read from the exchange when it is shown (in the
     table, on the company's page, in the directory), and how the revenue is going is worked out from its growth."""
     from jobhunt import quotes
     answer = {"cap": "19127.50"}
